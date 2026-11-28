@@ -19,14 +19,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from api.donations import EXPORT_COLUMNS, SCHEMA_VERSION, _timestamp, _validated_database_path, review_export_row
+from api.donations import (
+    EXPORT_COLUMNS,
+    MAX_EXPORT_BYTES,
+    MAX_EXPORT_ROWS,
+    SCHEMA_VERSION,
+    _timestamp,
+    _validated_database_path,
+    review_export_row,
+)
 from src.consented_data import RATIFIED_NOTICE, normalize_intake_columns
 
 if TYPE_CHECKING:
     import pandas as pd
-
-MAX_EXPORT_BYTES = 50 * 1024 * 1024
-MAX_EXPORT_ROWS = 20_000
 
 
 def _private_file(path: Path) -> Path:

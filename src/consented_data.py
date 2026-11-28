@@ -303,7 +303,7 @@ def validate_batch(
         ):
             findings.append(Finding(row_number, "retention_expired_or_invalid"))
         if (
-            values["consent_version"] == RATIFIED_NOTICE
+            values["consent_version"].casefold() == RATIFIED_NOTICE.casefold()
             and consent_date is not None
             and retention_until is not None
             and retention_until - consent_date > timedelta(days=RATIFIED_RETENTION_DAYS)

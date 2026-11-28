@@ -240,3 +240,12 @@ register-only inputs retain their separate consent-register policy. Before any
 further reuse, reconcile current consent and withdrawals, remove stale copies
 under the custodian's control, and repeat the check. No physical backup erasure
 or real field approval is implied.
+
+
+Review export publication now holds a bounded SQLite write reservation through
+exclusive file creation. It refuses exports beyond 20,000 candidate rows or
+50 MiB, and refuses a staged snapshot if an included donation expires before
+publication. Concurrent withdrawals may wait or receive a retryable storage
+error while the export finishes. An already-published file can still become
+stale immediately afterward: recheck at consumption and remove stale copies
+according to the independent consent and withdrawal register.
