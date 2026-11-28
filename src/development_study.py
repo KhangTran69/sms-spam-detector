@@ -371,7 +371,12 @@ def main(argv: list[str] | None = None) -> int:
                 folds=args.folds,
             )
         else:
-            if args.split_manifest or args.current_database or args.review_export or args.confirm_independent_development:
+            if (
+                args.split_manifest
+                or args.current_database
+                or args.review_export
+                or args.confirm_independent_development
+            ):
                 raise ValueError("Consented development arguments are not applicable to this role.")
             corpus = load_corpus(args.role, [args.development])
             report = study(corpus, args.approved_sha256, folds=args.folds)
