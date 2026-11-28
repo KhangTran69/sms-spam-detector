@@ -137,6 +137,8 @@ def _load_one(
     require_both_classes: bool,
     strict: bool,
     min_class_count: int,
+    current_database: Path | None = None,
+    review_export: Path | None = None,
 ) -> Dataset:
     path = Path(path)
     source_label = _source_label(role)
@@ -200,6 +202,7 @@ def _load_one(
     review_quality: dict[str, Any] = {}
     if consented_mask.any():
         from src.consented_data import validate_batch
+        from src.review_reconciliation import current_intake_rows
 
         consented_rows = df.loc[consented_mask].reset_index(drop=True).copy()
         consented_rows["data_kind"] = "consented"
@@ -218,6 +221,11 @@ def _load_one(
             raise DatasetError(
                 f"{source_label}: consented rows failed consent/privacy checks; correct these rule codes: {rules}."
             )
+        try:
+            with current_intake_rows(consented_rows, current_database, review_export):
+                pass
+        except (OSError, ValueError, RuntimeError):
+            raise DatasetError("Current donation reconciliation required or refused before dataset use.") from None
     for column in ("source", "category", "language"):
         invalid = ~working[column].astype(str).str.fullmatch(METADATA_TOKEN_RE)
         if invalid.any():
@@ -323,6 +331,8 @@ def load_dataset(
     require_both_classes: bool = True,
     strict: bool = True,
     min_class_count: int = MIN_CLASS_COUNT,
+    current_database: Path | None = None,
+    review_export: Path | None = None,
 ) -> Dataset:
     """Load and validate one CSV.
 
@@ -336,6 +346,8 @@ def load_dataset(
         require_both_classes=require_both_classes,
         strict=strict,
         min_class_count=min_class_count,
+        current_database=current_database,
+        review_export=review_export,
     )
 
 

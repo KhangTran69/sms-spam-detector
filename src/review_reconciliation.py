@@ -7,6 +7,7 @@ repeated before reuse and cannot establish that a restored store is current.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import os
 import re
@@ -16,8 +17,14 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from api.donations import EXPORT_COLUMNS, SCHEMA_VERSION, _timestamp, _validated_database_path, review_export_row
+
+from src.consented_data import RATIFIED_NOTICE, normalize_intake_columns
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 MAX_EXPORT_BYTES = 50 * 1024 * 1024
 MAX_EXPORT_ROWS = 20_000
@@ -63,6 +70,8 @@ def verify_export(database: Path, export: Path, *, require_model_research: bool 
     unavailable = changed = research_missing = matched = 0
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2.0)) as connection:
+            if str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "delete":
+                raise ValueError("Current donation store must use DELETE journaling.")
             connection.execute("BEGIN")
             if int(connection.execute("PRAGMA user_version").fetchone()[0]) != SCHEMA_VERSION:
                 raise ValueError("Current supported donation schema required.")
@@ -112,6 +121,8 @@ def current_review_rows(database: Path, export: Path) -> Iterator[dict[str, dict
         raise ValueError("Nonempty review export required.")
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=2.0)) as connection:
+            if str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "delete":
+                raise ValueError("Current donation store must use DELETE journaling.")
             connection.execute("BEGIN IMMEDIATE")
             if int(connection.execute("PRAGMA user_version").fetchone()[0]) != SCHEMA_VERSION:
                 raise ValueError("Current supported donation schema required.")
@@ -133,3 +144,67 @@ def current_review_rows(database: Path, export: Path) -> Iterator[dict[str, dict
             connection.rollback()
     except sqlite3.Error as exc:
         raise RuntimeError(f"Current review reservation unavailable ({type(exc).__name__}).") from None
+
+
+def donation_record_digest(record_id: str) -> str:
+    """Link private derivatives without copying the withdrawal credential."""
+    if not re.fullmatch(r"[a-f0-9]{32}", record_id):
+        raise ValueError("Invalid donation record identifier.")
+    return hashlib.sha256(f"smsd-donation-record-v1:{record_id}".encode("ascii")).hexdigest()
+
+
+def needs_current_intake(frame: pd.DataFrame) -> bool:
+    normalized = normalize_intake_columns(frame)
+    return bool(
+        normalized["consent_version"].astype(str).str.strip().str.casefold().eq(RATIFIED_NOTICE.casefold()).any()
+        or (
+            "donation_record_digest" in normalized
+            and normalized["donation_record_digest"].astype(str).str.strip().ne("").any()
+        )
+    )
+
+
+@contextmanager
+def current_intake_rows(
+    frame: pd.DataFrame, database: Path | None, export: Path | None
+) -> Iterator[None]:
+    """Require a live reservation when consuming donation-linked intake.
+
+    Historical register-only batches retain their existing policy. This is a
+    point-of-use check, not proof of the legal register or backup currency.
+    """
+    if (database is None) != (export is None):
+        raise ValueError("Current database and review export must be supplied together.")
+    if not needs_current_intake(frame):
+        yield
+        return
+    if database is None or export is None:
+        raise ValueError("Current donation database and review export required.")
+    normalized = normalize_intake_columns(frame)
+    if "donation_record_digest" not in normalized:
+        raise ValueError("Donation linkage missing; regenerate the intake from current review.")
+    with current_review_rows(database, export) as current:
+        by_digest = {donation_record_digest(key): value for key, value in current.items()}
+        seen: set[str] = set()
+        for row in normalized.to_dict("records"):
+            digest = str(row["donation_record_digest"]).strip()
+            version = str(row["consent_version"]).strip()
+            if not digest and version.casefold() != RATIFIED_NOTICE.casefold():
+                continue
+            source = by_digest.get(digest)
+            now = datetime.now(UTC)
+            retention = str(row["retention_until"]).strip()
+            if (
+                source is None
+                or digest in seen
+                or str(row["message"]) != source["message"]
+                or str(row["language"]).strip() != source["language"]
+                or version != source["consent_notice_version"]
+                or str(row["consent_date"]).strip() != source["consented_at"][:10]
+                or retention > source["expires_at"][:10]
+                or retention < now.date().isoformat()
+                or source["expires_at"] <= _timestamp(now)
+            ):
+                raise ValueError("Current donation linkage or eligibility mismatch.")
+            seen.add(digest)
+        yield

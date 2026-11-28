@@ -21,6 +21,7 @@ import pandas as pd
 from src.consented_data import _read_intake_csv, normalize_intake_columns, validate_batch
 from src.data import LABEL_ALIASES, ROOT, DatasetError
 from src.privacy.storage import ensure_private_directory
+from src.review_reconciliation import current_intake_rows
 
 TEMPLATE = ROOT / "data" / "templates" / "consented_ph_sms_template.csv"
 CONSENTED_DIR = ROOT / "data" / "raw" / "consented"
@@ -49,6 +50,8 @@ def import_consented(
     role: str | None = None,
     output_dir: Path = CONSENTED_DIR,
     today=None,
+    current_database: Path | None = None,
+    review_export: Path | None = None,
 ) -> dict[str, Any]:
     """Validate and write one batch for training or final evaluation.
 
@@ -113,7 +116,12 @@ def import_consented(
             os.fsync(handle.fileno())
         # Same-directory hard-link creation publishes atomically and fails if
         # another run already created this content-addressed destination.
-        os.link(temporary, destination)
+        with current_intake_rows(normalized, current_database, review_export):
+            os.link(temporary, destination)
+    except (ValueError, RuntimeError) as exc:
+        if not _remove_temporary(temporary):
+            raise DatasetError("Temporary consented data cleanup failed; inspect the protected output directory.") from None
+        raise DatasetError(f"Current donation reconciliation refused ({type(exc).__name__}).") from None
     except OSError:
         cleaned = _remove_temporary(temporary)
         if not cleaned:
@@ -148,9 +156,17 @@ def main(argv: list[str] | None = None) -> int:
         default=CONSENTED_DIR,
         help="Protected directory for the imported batch (default: data/raw/consented).",
     )
+    parser.add_argument("--current-database", type=Path, help="Current authoritative donation store.")
+    parser.add_argument("--review-export", type=Path, help="Unmodified current private review export.")
     args = parser.parse_args(argv)
     try:
-        report = import_consented(args.input, purpose=args.purpose, output_dir=args.output_dir)
+        report = import_consented(
+            args.input,
+            purpose=args.purpose,
+            output_dir=args.output_dir,
+            current_database=args.current_database,
+            review_export=args.review_export,
+        )
     except DatasetError as exc:
         print(f"data error: {exc}")
         return 2

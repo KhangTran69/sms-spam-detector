@@ -720,3 +720,59 @@ def test_modified_worksheet_cannot_pass_current_review(tmp_path, capsys):
     assert main([*argv, "--current-database", str(database), "--review-export", str(export)]) == 1
     assert "current_review_evidence_mismatch" in capsys.readouterr().err
     assert not (tmp_path / "intake.csv").exists()
+
+
+def test_derived_intake_rechecks_withdrawal_at_import_and_load(tmp_path, capsys):
+    import pytest
+
+    from api.donations import delete_donation
+    from src.data import DatasetError, load_dataset
+    from src.import_consented import import_consented
+    from src.review_reconciliation import donation_record_digest
+
+    database, export, receipt, argv = _current_review_fixture(tmp_path)
+    assert main([*argv, "--current-database", str(database), "--review-export", str(export)]) == 0
+    capsys.readouterr()
+    intake = tmp_path / "intake.csv"
+    assert _read_csv(intake).iloc[0]["donation_record_digest"] == donation_record_digest(receipt)
+    assert receipt not in intake.read_text()
+    with pytest.raises(DatasetError, match="reconciliation"):
+        import_consented(intake, output_dir=tmp_path / "blocked")
+    with pytest.raises(DatasetError, match="reconciliation"):
+        load_dataset(intake, require_both_classes=False, min_class_count=0)
+    options = {"current_database": database, "review_export": export}
+    imported_dir = tmp_path / "imported"
+    result = import_consented(intake, output_dir=imported_dir, **options)
+    imported = imported_dir / result["output"]
+    assert len(load_dataset(imported, require_both_classes=False, min_class_count=0, **options)) == 1
+    assert delete_donation(database, receipt)
+    with pytest.raises(DatasetError, match="reconciliation"):
+        import_consented(intake, output_dir=tmp_path / "withdrawn", **options)
+    assert not list((tmp_path / "withdrawn").glob("*"))
+    with pytest.raises(DatasetError, match="reconciliation"):
+        load_dataset(imported, require_both_classes=False, min_class_count=0, **options)
+
+
+def test_derived_intake_missing_or_changed_linkage_refused(tmp_path, capsys):
+    import pytest
+
+    from src.data import DatasetError
+    from src.import_consented import import_consented
+
+    database, export, _, argv = _current_review_fixture(tmp_path)
+    assert main([*argv, "--current-database", str(database), "--review-export", str(export)]) == 0
+    capsys.readouterr()
+    intake = tmp_path / "intake.csv"
+    frame = _read_csv(intake)
+    for changed in (
+        frame.drop(columns=["donation_record_digest"]),
+        frame.assign(donation_record_digest="0" * 64),
+        frame.assign(message=MSG_D),
+        frame.assign(consent_version="v1"),
+    ):
+        changed.to_csv(intake, index=False)
+        with pytest.raises(DatasetError, match="reconciliation"):
+            import_consented(
+                intake, output_dir=tmp_path / "blocked", current_database=database, review_export=export
+            )
+        assert not list((tmp_path / "blocked").glob("*"))

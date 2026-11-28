@@ -58,7 +58,7 @@ REQUIRED_COLUMNS = (
     "review_status",
 )
 CONSENT_SCOPES = {"training", "evaluation", "training_and_evaluation", "model_research"}
-OPTIONAL_COLUMNS = {"received_at", "labeling_confidence"}
+OPTIONAL_COLUMNS = {"received_at", "labeling_confidence", "donation_record_digest"}
 MAX_INTAKE_BYTES = 50 * 1024 * 1024
 MAX_INTAKE_ROWS = 20_000
 MAX_INTAKE_MESSAGE_LENGTH = 10_000

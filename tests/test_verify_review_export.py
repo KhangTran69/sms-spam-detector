@@ -133,3 +133,18 @@ def test_reservation_releases_on_consumer_failure(tmp_path):
     with pytest.raises(OSError, match="fictional publication failure"), current_review_rows(database, export):
         raise OSError("fictional publication failure")
     assert delete_donation(database, receipt)
+
+
+def test_current_reconciliation_refuses_wal_store(tmp_path):
+    from src.review_reconciliation import current_review_rows
+
+    database = tmp_path / "private.sqlite3"
+    export = tmp_path / "review.csv"
+    _create(database)
+    export_donations(database, export)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        with pytest.raises(ValueError, match="DELETE journaling"):
+            verify_export(database, export)
+        with pytest.raises(ValueError, match="DELETE journaling"), current_review_rows(database, export):
+            pytest.fail("WAL store must not grant an intake reservation")

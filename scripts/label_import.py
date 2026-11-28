@@ -111,7 +111,7 @@ from src.consented_data import (
 )
 from src.dataset_schema import _normalized_message_key
 from src.privacy.storage import ensure_private_directory
-from src.review_reconciliation import current_review_rows
+from src.review_reconciliation import current_review_rows, donation_record_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -731,11 +731,12 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
     database, export = args.current_database, args.review_export
     if bool(database) != bool(export):
         raise LabelImportError("current_database_and_export_required")
-    if RATIFIED_NOTICE in set(build.frame["consent_version"]) and not database:
+    if build.frame["consent_version"].str.casefold().eq(RATIFIED_NOTICE.casefold()).any() and not database:
         raise LabelImportError("current_database_and_export_required")
     try:
         if database and export:
             with current_review_rows(database, export) as current:
+                digests = []
                 for index, row_number in enumerate(build.worksheet_rows):
                     original = worksheet.iloc[row_number - 2]
                     record_id = str(original["record_id"]).strip()
@@ -752,6 +753,8 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
                         or source_row["expires_at"] <= datetime.now(UTC).isoformat(timespec="seconds")
                     ):
                         raise LabelImportError("current_review_evidence_mismatch")
+                    digests.append(donation_record_digest(record_id))
+                build.frame["donation_record_digest"] = digests
                 write_intake_csv(build.frame, destination)
         else:
             write_intake_csv(build.frame, destination)

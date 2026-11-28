@@ -207,3 +207,36 @@ Run `python -m scripts.verify_review_export --database /private/current.sqlite3 
 ### Guarded v4 worksheet consumption
 
 For current-notice local donations the label importer requires both `--current-database /private/current.sqlite3` and `--review-export /private/review.csv`. It checks every unmodified staging row against the authoritative store and binds accepted worksheet content, language, notice and consent dates to that snapshot while holding a short SQLite write reservation through exclusive CSV publication. A stale, changed or research-ineligible export is refused; a competing withdrawal waits or returns a retryable storage error. Never hold a reservation during human review or training. Derived copies are still revocable: the custodian must reconcile again before further processing and quarantine/delete affected private copies after withdrawal or expiry. Earlier notice imports retain their historical register-only compatibility; do not use that route for v4 donations. This is not approval of the notice, consent or backup freshness. The database connection verifies DELETE journal mode and secure_delete rather than assuming PRAGMA requests took effect; inaccessible filesystem backups are not securely erased by this check.
+
+
+### Reconciliation at downstream intake consumption
+
+Guarded worksheet imports carry a private, domain-separated SHA-256 donation
+record digest. The digest is linkable private metadata, not an anonymous
+identifier or a replacement for the legal consent register. The raw withdrawal
+receipt is not added to the intake schema. Keep all derived CSVs private.
+
+For a v4 or donation-linked batch, use the current authoritative store and
+unmodified private review export at each subsequent intake import:
+
+```sh
+python -m src.import_consented --input /private/intake.csv \
+  --current-database /private/current.sqlite3 \
+  --review-export /private/review.csv --output-dir /private/imported
+```
+
+Old v4 intake without linkage must be regenerated from the original worksheet
+and current eligible review export. A withdrawal, changed record, missing
+linkage, or non-DELETE journal blocks use. Explicit local Python dataset reads
+can provide the same two paths to `load_dataset`; ordinary training and
+split commands refuse linked/v4 input until an authorized research workflow
+passes current-store context. This keeps generic training and sealed evaluation
+entry points closed for these inputs. A successful read does not authorize a
+later training run or release, and a stale restored database remains
+indistinguishable from a current store without custodian reconciliation.
+
+Never remove linkage or change notice metadata to bypass these checks. Historical
+register-only inputs retain their separate consent-register policy. Before any
+further reuse, reconcile current consent and withdrawals, remove stale copies
+under the custodian's control, and repeat the check. No physical backup erasure
+or real field approval is implied.
