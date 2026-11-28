@@ -150,8 +150,9 @@ def test_export_serializes_withdrawal_through_publication(tmp_path, monkeypatch)
     original_link = donations.os.link
 
     def publish(source, destination):
-        with closing(sqlite3.connect(database, timeout=0.01)) as competing, pytest.raises(
-            sqlite3.OperationalError, match="locked"
+        with (
+            closing(sqlite3.connect(database, timeout=0.01)) as competing,
+            pytest.raises(sqlite3.OperationalError, match="locked"),
         ):
             competing.execute("BEGIN IMMEDIATE")
         original_link(source, destination)
