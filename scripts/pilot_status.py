@@ -268,7 +268,9 @@ def pool_intake(
     for (language, category), rows in ham.groupby(["language", "category"]):
         strata[(str(language), str(category))] = (len(rows), int(rows.loc[rows["group"] != "", "group"].nunique()))
     private_sources = [pooled["consent_record_id"].astype(str), pooled["group"].astype(str)]
-    private_sources.extend(frame["donation_record_digest"].astype(str) for frame in guarded if "donation_record_digest" in frame)
+    private_sources.extend(
+        frame["donation_record_digest"].astype(str) for frame in guarded if "donation_record_digest" in frame
+    )
     if has_message:
         private_sources.append(pooled[MESSAGE_COLUMN].astype(str))
     forbidden = tuple(sorted({value.strip() for series in private_sources for value in series if value.strip()}))
