@@ -184,3 +184,17 @@ optional research choices in their own words. Do not record real messages.
 ### Pending donation and interrupted-response walkthrough (fictional only)
 
 Use the disposable service and generated text, never participant messages. Ask the participant to explain why the form cannot be edited while a submission is in progress, what an uncertain receipt means, and what they would do if a later attempt is rejected. Filipino draft: “Ano ang gagawin mo kung hindi tiyak kung natanggap ang unang ipinadalang form?” Do not give the expected answer first. Record keyboard access after the pending operation, announcement of the status, and whether the user understands that a later rejection does not establish the earlier outcome. Native-speaker and actual screen-reader evaluation remain outstanding.
+
+
+### Receipt and keyboard recovery (draft; fictional walkthrough only)
+
+After a successful submission, check that keyboard focus moves to the withdrawal
+ID and that the participant can locate, copy or note it privately before
+beginning another donation. After a simulated timeout or rejection, check that
+the retry control is reachable without starting from the top of the page.
+Ask, without suggesting an answer: “What happens to the displayed ID when you
+start another submission?” Filipino draft: “Ano ang mangyayari sa nakikitang
+withdrawal ID kapag nagsumite ka ng panibagong mensahe?” Record whether the
+participant understands that the field is cleared even if the new submission
+fails. Native-language and physical assistive-technology review are still
+required. Do not record any actual withdrawal ID.

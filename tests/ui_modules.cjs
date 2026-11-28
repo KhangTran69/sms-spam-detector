@@ -88,6 +88,7 @@ async function main() {
   assert.equal(stalledSubmitRequests, 1, 'a timed-out donation request is never automatically resent');
   assert.equal(stalledSubmitDocument.nodes['#donation-submit'].disabled, false,
     'submission control is restored after timeout');
+  assert.equal(stalledSubmitDocument.nodes['#donation-submit'].focused, true);
   assert.match(stalledSubmitDocument.nodes['#donation-status'].textContent, /outcome may be uncertain/i,
     'timeout explains that server-side acceptance may have happened');
   assert.equal(stalledSubmitDocument.nodes['#donation-message'].value, 'Synthetic local fixture',
@@ -174,6 +175,7 @@ async function main() {
   await submit(stalledWithdrawalDocument.nodes['#donation-form']);
   assert.equal(stalledWithdrawalDocument.nodes['#donation-withdrawal-id'].value, 'a'.repeat(32),
     'withdrawal ID is displayed in a user-copyable field');
+  assert.equal(stalledWithdrawalDocument.nodes['#donation-withdrawal-id'].focused, true);
   assert.equal(stalledWithdrawalDocument.nodes['#donation-consent'].checked, false,
     'review consent must be re-selected for each donation');
   assert.equal(stalledWithdrawalDocument.nodes['#donation-authorized'].checked, false,
@@ -184,6 +186,7 @@ async function main() {
   assert.equal(stalledWithdrawalRequests, 2, 'a timed-out withdrawal is never automatically resent');
   assert.equal(stalledWithdrawalDocument.nodes['#donation-withdraw'].disabled, false,
     'withdrawal control is restored after timeout');
+  assert.equal(stalledWithdrawalDocument.nodes['#donation-withdraw'].focused, true);
   assert.match(stalledWithdrawalDocument.nodes['#donation-status'].textContent, /could not confirm/i,
     'withdrawal timeout does not claim deletion failed or succeeded');
 

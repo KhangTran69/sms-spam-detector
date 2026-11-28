@@ -71,3 +71,19 @@ def test_redis_connection_overrides_are_refused(value):
     assert review({**VALID, "SMSD_REDIS_URL": value}, workers=2, gateway_confirmed=True) == [
         "shared_rate_limiter_required"
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "finding"),
+    [
+        ("SMSD_METRICS_TOKEN", "a" * 32 + "\x00", "operator_metrics_token_required"),
+        ("SMSD_METRICS_TOKEN", "a" * 513, "operator_metrics_token_required"),
+        ("SMSD_CORS_ORIGINS", "https://fixture.example.test\\other", "invalid_public_cors_origin"),
+        ("SMSD_CORS_ORIGINS", "https://fixture%2eexample.test", "invalid_public_cors_origin"),
+        ("SMSD_RATE_LIMIT", "-1", "invalid_smsd_rate_limit"),
+        ("SMSD_RATE_LIMIT_WINDOW", "0", "invalid_smsd_rate_limit_window"),
+        ("SMSD_TRANSFORMER_MODEL_PATH", "/private/unapproved-transformer", "unapproved_transformer_routing_configured"),
+    ],
+)
+def test_gateway_review_refuses_ambiguous_or_unapproved_configuration(name, value, finding):
+    assert review({**VALID, name: value}, workers=2, gateway_confirmed=True) == [finding]

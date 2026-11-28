@@ -147,6 +147,7 @@ export function createDonationForm({
       pendingSubmission = { body, key: globalThis.crypto.randomUUID().replaceAll("-", ""), uncertain: false };
     }
     withdrawalId.value = "";
+    let focusAfter = submitButton;
     setSubmitting(true);
     setStatus("Submitting once to this local detector service…");
     try {
@@ -171,6 +172,7 @@ export function createDonationForm({
           renderPiiFindings(findings, error.details, documentRef);
           message.setAttribute("aria-invalid", "true");
           message.setAttribute("aria-describedby", "donation-message-help donation-pii-findings");
+          focusAfter = message;
           message.focus();
         }
         const failure = error?.message || "Could not submit. Review the form and choose Submit again to retry manually.";
@@ -185,6 +187,7 @@ export function createDonationForm({
       }
       pendingSubmission = null;
       withdrawalId.value = recordId;
+      focusAfter = withdrawalId;
       message.value = "";
       consent.checked = false;
       authorizedToShare.checked = false;
@@ -202,6 +205,11 @@ export function createDonationForm({
       }
     } finally {
       setSubmitting(false);
+      // Move focus to the newly available receipt on success. For a failed
+      // request restore the disabled trigger only when focus was lost.
+      if (focusAfter === withdrawalId || !documentRef.activeElement || documentRef.activeElement === documentRef.body) {
+        focusAfter.focus();
+      }
     }
   });
 
@@ -235,6 +243,7 @@ export function createDonationForm({
       withdrawalButton.disabled = false;
       withdrawalId.disabled = false;
       submitButton.disabled = false;
+      if (!documentRef.activeElement || documentRef.activeElement === documentRef.body) withdrawalButton.focus();
     }
   });
 }

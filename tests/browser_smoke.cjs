@@ -900,6 +900,9 @@ async function main() {
     const savedWithdrawalId = await donationPage.locator('#donation-withdrawal-id').inputValue();
     if (!/^[a-f0-9]{32}$/.test(savedWithdrawalId)) throw new Error('withdrawal ID was not displayed for donor control');
     if (savedWithdrawalId !== lostReceipt) throw new Error('retry did not recover the original stored receipt');
+    if (!(await donationPage.locator('#donation-withdrawal-id').evaluate((item) => document.activeElement === item))) {
+      throw new Error('successful donation did not move focus to its withdrawal ID');
+    }
     for (const selector of ['#donation-consent', '#donation-authorized', '#donation-research-consent']) {
       if (await donationPage.locator(selector).isChecked()) {
         throw new Error('donation consent choices remained selected after successful submission');
@@ -921,6 +924,9 @@ async function main() {
     await donationPage.waitForFunction(() => document.querySelector('#donation-status').textContent.includes('not automatically resent'));
     if (await donationPage.locator('#donation-withdrawal-id').inputValue()) {
       throw new Error('a failed new donation left an older withdrawal ID visible');
+    }
+    if (!(await donationPage.locator('#donation-submit').evaluate((item) => document.activeElement === item))) {
+      throw new Error('failed donation did not restore keyboard focus to the retry trigger');
     }
     if (donationRequests.filter((request) => request.method() === 'POST').length !== 4) {
       throw new Error('a failed new donation was retried or generated an unexpected request');

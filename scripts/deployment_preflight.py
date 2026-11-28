@@ -32,10 +32,18 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
     if not re.fullmatch(r"[a-fA-F0-9]{64}", env.get("SMSD_MODEL_SHA256", "")):
         findings.append("independent_model_digest_required")
     token = env.get("SMSD_METRICS_TOKEN", "")
-    if len(token) < 32 or not token.isascii() or any(char.isspace() for char in token):
+    if not 32 <= len(token) <= 512 or any(not 33 <= ord(char) <= 126 for char in token):
         findings.append("operator_metrics_token_required")
     if workers < 1:
         findings.append("invalid_worker_count")
+    if env.get("SMSD_TRANSFORMER_MODEL_PATH", "").strip():
+        findings.append("unapproved_transformer_routing_configured")
+    for name, minimum, default in (("SMSD_RATE_LIMIT", 0, "0"), ("SMSD_RATE_LIMIT_WINDOW", 1, "60")):
+        try:
+            if int(env.get(name, default)) < minimum:
+                raise ValueError
+        except ValueError:
+            findings.append("invalid_" + name.lower())
     try:
         validate_redis_url(env.get("SMSD_REDIS_URL", "").strip())
     except ValueError:
@@ -69,7 +77,9 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
                 or parsed.fragment
                 or parsed.port == 0
                 or "*" in value
-                or any(char.isspace() for char in value)
+                or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in value)
+                or "\\" in value
+                or "%" in parsed.netloc
             ):
                 raise ValueError
         except ValueError:
