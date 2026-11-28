@@ -403,7 +403,7 @@ def export_donations(path: Path, output: Path) -> dict[str, int]:
     except FileExistsError:
         raise
     except (OSError, sqlite3.Error) as exc:
-        raise RuntimeError(f"Could not publish donation export ({type(exc).__name__}).") from None
+        raise RuntimeError(f"Could not write donation export ({type(exc).__name__}).") from None
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

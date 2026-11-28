@@ -124,3 +124,66 @@ def test_recovery_purges_expired_and_rolls_back_on_malformed_retention(tmp_path)
         assert connection.execute("SELECT COUNT(*) FROM donations").fetchone() == (2,)
         connection.execute("DELETE FROM donations WHERE record_id=?", (malformed,))
     assert reconcile_restored_store(database, register, isolated=True)["expired_purged"] == 1
+
+
+def test_recovery_membership_only_register_cannot_restore_research_scope(tmp_path):
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE donations SET model_research_consent=1 WHERE record_id=?", (receipt,))
+    register = _register(tmp_path / "current.json", [donation_record_digest(receipt)])
+    result = reconcile_restored_store(database, register, isolated=True)
+    assert result["research_permissions_downgraded"] == 1
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT model_research_consent FROM donations").fetchone() == (0,)
+
+
+def test_recovery_scope_register_never_grants_new_permission(tmp_path):
+    database = tmp_path / "restored.sqlite3"
+    revoked_scope = _donate(database, "a" * 32)
+    never_granted = _donate(database, "b" * 32)
+    retained_scope = _donate(database, "c" * 32)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            "UPDATE donations SET model_research_consent=1 WHERE record_id IN (?, ?)",
+            (revoked_scope, retained_scope),
+        )
+    register = tmp_path / "current.json"
+    register.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "as_of_utc": datetime.now(UTC).isoformat(),
+                "complete": True,
+                "active_records": {
+                    donation_record_digest(revoked_scope): False,
+                    donation_record_digest(never_granted): True,
+                    donation_record_digest(retained_scope): True,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    register.chmod(0o600)
+    assert reconcile_restored_store(database, register, isolated=True)["research_permissions_downgraded"] == 1
+    with closing(sqlite3.connect(database)) as connection:
+        permissions = dict(connection.execute("SELECT record_id, model_research_consent FROM donations"))
+    assert permissions == {revoked_scope: 0, never_granted: 0, retained_scope: 1}
+
+
+def test_recovery_scrubs_inconsistent_tombstone_and_refuses_extended_retention(tmp_path):
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    assert delete_donation(database, receipt)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE donations SET message='Fictional residual content' WHERE record_id=?", (receipt,))
+    register = _register(tmp_path / "current.json", [])
+    assert reconcile_restored_store(database, register, isolated=True)["withdrawn_content_scrubbed"] == 1
+    with closing(sqlite3.connect(database)) as connection, connection:
+        assert connection.execute("SELECT message FROM donations").fetchone() == ("",)
+        connection.execute(
+            "UPDATE donations SET expires_at=? WHERE record_id=?",
+            ((datetime.now(UTC) + timedelta(days=91)).isoformat(timespec="seconds"), receipt),
+        )
+    with pytest.raises(ValueError, match="retention policy"):
+        reconcile_restored_store(database, register, isolated=True)

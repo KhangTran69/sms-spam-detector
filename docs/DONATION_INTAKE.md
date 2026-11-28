@@ -298,3 +298,16 @@ retention check runs immediately before the atomic intake link is created.
 Supplying current-store context without linkage is refused rather than treated
 as a historical register-only input. These checks serialize short publication
 operations, not human review or subsequent training.
+
+
+A schema-v1 membership register cannot establish model-research permission:
+reconciliation conservatively removes any surviving research permission.
+To preserve a previously granted permission, the independently verified
+register must use schema v2 with `active_records` instead of
+`active_record_digests`, mapping each active donation digest to a literal
+boolean for current model-research consent. The other fields stay unchanged.
+A true value never upgrades a review-only stored donation; false revokes
+research use. Review/sharing withdrawal still requires removing the digest
+from the complete active set. Recovery additionally rejects retention
+extensions beyond 90 days and scrubs residual content in existing tombstones.
+Neither schema authenticates itself, nor authorizes resuming the service.
