@@ -249,3 +249,42 @@ publication. Concurrent withdrawals may wait or receive a retryable storage
 error while the export finishes. An already-published file can still become
 stale immediately afterward: recheck at consumption and remove stale copies
 according to the independent consent and withdrawal register.
+
+
+### Offline restore reconciliation
+
+Keep a restored copy offline, with collection, review, exports and model
+processing disabled. The custodian must independently reconcile the current
+legal consent and withdrawal register, including records newer than the
+backup. In an owner-only directory, prepare an owner-only JSON register:
+
+```json
+{"schema_version": 1, "as_of_utc": "<actual current UTC ISO timestamp>",
+ "complete": true, "active_record_digests": []}
+```
+
+The empty array is valid only when the independent current register confirms
+that no donation remains active. Use the domain-separated digest computed by
+`src.review_reconciliation.donation_record_digest` for each approved active
+receipt. Do not derive this list from the restored snapshot. This private
+linkage is not anonymous and must not be published. The register must be at
+most 15 minutes old at reconciliation; this is an operator freshness guard,
+not proof of authenticity or consent.
+
+```sh
+python -m src.donation_recovery --database /private/isolated-restored.sqlite3 \
+  --current-register /private/current-register.json --confirm-isolated-restore
+```
+
+The command checks integrity, schema, journal mode and secure deletion; it
+transactionally purges expired rows and tombstones unapproved active rows,
+retaining their original retry-key hashes until the original expiry. It
+never resurrects withdrawn records or creates missing records. Missing or
+ineligible approved records return exit 1; malformed input or failed
+reconciliation returns exit 2. Exit 0 means the supplied register matched
+the surviving active set, not that the store is authorized to reopen.
+All outcomes leave the restore quarantined. Reconcile missing newer
+donations, missing retry tombstones, current consent and external copies
+independently before any authorized return to service. Delete stale exports
+and inaccessible-backup copies according to the custodian's retention and
+recovery policy; the tool cannot verify their erasure.

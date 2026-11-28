@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from api.donations import DonationConflict, create_donation, delete_donation, export_donations
+from src.donation_recovery import main, reconcile_restored_store
+from src.review_reconciliation import donation_record_digest
+
+
+def _donate(database, key):
+    return create_donation(
+        database,
+        message="Fictional isolated recovery fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
+        submission_key=key,
+    )
+
+
+def _register(path, digests, **overrides):
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "as_of_utc": datetime.now(UTC).isoformat(),
+                "complete": True,
+                "active_record_digests": digests,
+                **overrides,
+            }
+        ),
+        encoding="utf-8",
+    )
+    path.chmod(0o600)
+    return path
+
+
+def test_recovery_preserves_approved_and_tombstones_revoked_retry(tmp_path):
+    source = tmp_path / "original.sqlite3"
+    restored = tmp_path / "restored.sqlite3"
+    revoked = _donate(source, "a" * 32)
+    retained = _donate(source, "b" * 32)
+    with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(restored)) as backup:
+        original.backup(backup)
+    restored.chmod(0o600)
+    assert delete_donation(source, revoked)
+    register = _register(tmp_path / "current.json", [donation_record_digest(retained)])
+    result = reconcile_restored_store(restored, register, isolated=True)
+    assert result["unapproved_tombstoned"] == 1
+    assert result["approved_retained"] == 1
+    assert result["approved_missing_or_ineligible"] == 0
+    assert result["service_reopened"] is False
+    assert revoked not in str(result) and retained not in str(result)
+    with closing(sqlite3.connect(restored)) as connection:
+        assert connection.execute(
+            "SELECT message, label_hint, language FROM donations WHERE record_id=?", (revoked,)
+        ).fetchone() == ("", None, None)
+    with pytest.raises(DonationConflict):
+        _donate(restored, "a" * 32)
+    assert export_donations(restored, tmp_path / "review.csv")["exported"] == 1
+    assert reconcile_restored_store(restored, register, isolated=True)["unapproved_tombstoned"] == 0
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"complete": False},
+        {"schema_version": True},
+        {"as_of_utc": "2020-01-01T00:00:00+00:00"},
+        {"as_of_utc": "2026-01-01T00:00:00"},
+        {"active_record_digests": ["not-a-digest"]},
+        {"active_record_digests": ["a" * 64, "a" * 64]},
+    ],
+)
+def test_bad_register_leaves_store_unchanged(tmp_path, capsys, overrides):
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    register = _register(tmp_path / "current.json", [], **overrides)
+    args = ["--database", str(database), "--current-register", str(register), "--confirm-isolated-restore"]
+    assert main(args) == 2
+    assert json.loads(capsys.readouterr().err) == {"status": "recovery_refused"}
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(
+            "SELECT withdrawn_at FROM donations WHERE record_id=?", (receipt,)
+        ).fetchone() == (None,)
+
+
+def test_missing_approved_records_reported_without_resurrection(tmp_path, capsys):
+    database = tmp_path / "restored.sqlite3"
+    revoked = _donate(database, "a" * 32)
+    assert delete_donation(database, revoked)
+    register = _register(tmp_path / "current.json", [donation_record_digest(revoked), "c" * 64])
+    args = ["--database", str(database), "--current-register", str(register)]
+    assert main(args) == 2
+    capsys.readouterr()
+    assert main([*args, "--confirm-isolated-restore"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["approved_missing_or_ineligible"] == 2
+    assert report["approved_retained"] == 0
+    assert report["service_reopened"] is False
+
+
+def test_recovery_purges_expired_and_rolls_back_on_malformed_retention(tmp_path):
+    database = tmp_path / "restored.sqlite3"
+    expired = _donate(database, "a" * 32)
+    malformed = _donate(database, "b" * 32)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            "UPDATE donations SET expires_at=? WHERE record_id=?",
+            ((datetime.now(UTC) - timedelta(days=1)).isoformat(timespec="seconds"), expired),
+        )
+        connection.execute("UPDATE donations SET expires_at='invalid' WHERE record_id=?", (malformed,))
+    register = _register(tmp_path / "current.json", [])
+    with pytest.raises(ValueError):
+        reconcile_restored_store(database, register, isolated=True)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        assert connection.execute("SELECT COUNT(*) FROM donations").fetchone() == (2,)
+        connection.execute("DELETE FROM donations WHERE record_id=?", (malformed,))
+    assert reconcile_restored_store(database, register, isolated=True)["expired_purged"] == 1
