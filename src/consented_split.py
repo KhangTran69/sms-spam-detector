@@ -10,6 +10,8 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,7 @@ from src.dataset_loading import load_dataset
 from src.dataset_schema import ROOT, DatasetError, _normalized_message_key
 from src.dataset_splits import grouped_splits
 from src.privacy.storage import ensure_private_directory
+from src.review_reconciliation import current_intake_rows, needs_current_intake
 
 
 def _sha256(value: bytes) -> str:
@@ -72,22 +75,36 @@ def _private_output_directory(path: str | Path) -> Path:
         raise DatasetError(f"Private split output directory is not safe ({type(exc).__name__}).") from None
 
 
-def _write_private_outputs(outputs: list[tuple[Path, bytes]]) -> None:
+def _write_private_outputs(
+    outputs: list[tuple[Path, bytes]], *, before_publish: Callable[[], None]
+) -> None:
+    """Stage complete private files, publish the aggregate manifest last.
+
+    No cross-directory filesystem transaction exists. A hard interruption can
+    leave orphaned complete files, which are unusable without the manifest.
+    """
     if any(path.exists() for path, _ in outputs):
         raise DatasetError("A consented split output already exists; refusing to overwrite private data.")
     created: list[Path] = []
+    staged: list[tuple[Path, Path]] = []
     try:
         for path, content in outputs:
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            created.append(path)
-            with os.fdopen(descriptor, "wb") as handle:
+            with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, prefix=".split-", delete=False) as handle:
+                staged.append((Path(handle.name), path))
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
-    except OSError as exc:
+        for temporary, path in staged:
+            before_publish()
+            os.link(temporary, path)
+            created.append(path)
+    except (OSError, ValueError, RuntimeError) as exc:
         for path in created:
             path.unlink(missing_ok=True)
-        raise DatasetError(f"Could not write protected split output ({type(exc).__name__}).") from None
+        raise DatasetError(f"Could not publish protected split output ({type(exc).__name__}).") from None
+    finally:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
 
 
 def _membership_hash(source_sha256: str, name: str, indices: list[int]) -> str:
@@ -128,6 +145,8 @@ def split_consented_dataset(
     validation_size: float = 0.15,
     test_size: float = 0.15,
     seed: int = 42,
+    current_database: Path | None = None,
+    review_export: Path | None = None,
 ) -> dict[str, Any]:
     """Validate consent and write disjoint development and sealed test CSVs.
 
@@ -146,7 +165,14 @@ def split_consented_dataset(
     if findings:
         raise DatasetError(f"Consented split rejected; fix these row/rule findings first: {json.dumps(findings)}")
 
-    dataset = load_dataset(source_path, role="holdout", require_both_classes=True, min_class_count=0)
+    dataset = load_dataset(
+        source_path,
+        role="holdout",
+        require_both_classes=True,
+        min_class_count=0,
+        current_database=current_database,
+        review_export=review_export,
+    )
     if not dataset.records or dataset.records[0].sha256 != source_sha256:
         raise DatasetError("Consented input changed after preflight; rerun with a stable private file.")
     if set(dataset.frame["data_kind"].astype(str)) != {"consented"}:
@@ -244,6 +270,7 @@ def split_consented_dataset(
             "cross_split_duplicate_preflight": "passed",
             "temporal_ordering": "chronological_campaign_holdout",
             "strict_row_chronology": True,
+            "current_donation_reconciliation_required": needs_current_intake(normalized_frame),
         },
         "run": _source_metadata(),
         "message_text_included": False,
@@ -258,7 +285,13 @@ def split_consented_dataset(
         (evaluation_dir / evaluation_name, evaluation_bytes),
         (development_dir / manifest_name, manifest_bytes),
     ]
-    _write_private_outputs(outputs)
+    try:
+        with current_intake_rows(normalized_frame, current_database, review_export) as check:
+            _write_private_outputs(outputs, before_publish=check)
+    except (OSError, ValueError, RuntimeError) as exc:
+        if isinstance(exc, DatasetError):
+            raise
+        raise DatasetError("Current donation reconciliation refused before split publication.") from None
     return {
         "status": "split",
         "development": split_manifest["development"],
@@ -288,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--validation-size", type=float, default=0.15)
     parser.add_argument("--test-size", type=float, default=0.15)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--current-database", type=Path, help="Current authoritative donation store.")
+    parser.add_argument("--review-export", type=Path, help="Unmodified current private review export.")
     args = parser.parse_args(argv)
     try:
         result = split_consented_dataset(
@@ -297,6 +332,8 @@ def main(argv: list[str] | None = None) -> int:
             validation_size=args.validation_size,
             test_size=args.test_size,
             seed=args.seed,
+            current_database=args.current_database,
+            review_export=args.review_export,
         )
     except (DatasetError, ValueError) as exc:
         print(f"consented split blocked: {exc}", file=sys.stderr)

@@ -320,3 +320,16 @@ The status report also includes aggregate campaign concentration and legitimate
 language/category intersection counts. These are private diagnostic counts,
 not independent donors, sampling weights, or evidence of representativeness.
 Historical coverage-only inputs remain supported with explicit limitations.
+
+
+Chronological split preparation accepts explicit current-store context
+(`--current-database` and `--review-export`) for v4 or donation-linked
+inputs. It rechecks current eligibility at publication, stages complete
+private outputs, publishes exclusively, and publishes the manifest last.
+This does not authorize creating or opening an actual sealed evaluation;
+obtain custodian approval first. A process crash can leave uncommitted
+outputs in either private directory: quarantine them, verify absence of the
+completed manifest and remove them before retrying. A later withdrawal
+invalidates affected derived batches; do not alter the frozen manifest or
+open a sealed evaluation to investigate. Reconcile via the independent
+custodian under the approved procedure.

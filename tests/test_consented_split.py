@@ -240,3 +240,83 @@ def test_splitter_rejects_long_running_campaign_crossing_temporal_boundary(tmp_p
         )
     assert not (tmp_path / "development").exists()
     assert not (tmp_path / "evaluation").exists()
+
+
+def _linked_split_fixture(tmp_path):
+    from api.donations import create_donation, export_donations
+    from src.review_reconciliation import donation_record_digest
+
+    source = write_consent_fixture(tmp_path / "linked.csv", row_count=12)
+    frame = pd.read_csv(source, dtype=str, keep_default_na=False)
+    database = tmp_path / "current.sqlite3"
+    export = tmp_path / "review.csv"
+    accepted = datetime.now(UTC).replace(microsecond=0)
+    receipts = [
+        create_donation(
+            database,
+            message=row.message,
+            label_hint=None,
+            language=row.language,
+            notice_version="2026-11-01-v4",
+            review_consent=True,
+            authorized_to_share=True,
+            model_research_consent=True,
+            consented_at=accepted,
+        )
+        for row in frame.itertuples(index=False)
+    ]
+    frame["consent_version"] = "2026-11-01-v4"
+    frame["consent_date"] = accepted.date().isoformat()
+    frame["retention_until"] = (accepted + timedelta(days=90)).date().isoformat()
+    frame["donation_record_digest"] = [donation_record_digest(receipt) for receipt in receipts]
+    frame.to_csv(source, index=False)
+    export_donations(database, export)
+    return source, database, export, receipts
+
+
+def test_linked_split_requires_current_consent_and_preserves_linkage(tmp_path):
+    from api.donations import delete_donation
+
+    source, database, export, receipts = _linked_split_fixture(tmp_path)
+    dev = tmp_path / "development"
+    sealed = tmp_path / "sealed-fixture-only"
+    options = {"development_output_dir": dev, "evaluation_output_dir": sealed}
+    with pytest.raises(ValueError, match="reconciliation"):
+        split_consented_dataset(source, **options)
+    assert not dev.exists() and not sealed.exists()
+    result = split_consented_dataset(source, current_database=database, review_export=export, **options)
+    manifest = json.loads((dev / result["manifest"]).read_text())
+    assert manifest["split"]["current_donation_reconciliation_required"] is True
+    assert "donation_record_digest" in pd.read_csv(dev / result["development"]["filename"]).columns
+    assert delete_donation(database, receipts[0])
+    with pytest.raises(ValueError, match="reconciliation"):
+        split_consented_dataset(
+            source,
+            development_output_dir=tmp_path / "withdrawn-dev",
+            evaluation_output_dir=tmp_path / "withdrawn-eval",
+            current_database=database,
+            review_export=export,
+        )
+
+
+def test_split_publication_rolls_back_created_outputs_on_midway_failure(tmp_path, monkeypatch):
+    import src.consented_split as module
+
+    source = write_consent_fixture(tmp_path / "intake.csv")
+    dev = tmp_path / "development"
+    sealed = tmp_path / "sealed-fixture-only"
+    real_link = os.link
+    calls = 0
+
+    def interrupted(temporary, destination):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("Fictional publication interruption.")
+        real_link(temporary, destination)
+
+    monkeypatch.setattr(module.os, "link", interrupted)
+    with pytest.raises(ValueError, match="publish protected split"):
+        split_consented_dataset(source, development_output_dir=dev, evaluation_output_dir=sealed)
+    assert not list(dev.iterdir())
+    assert not list(sealed.iterdir())
