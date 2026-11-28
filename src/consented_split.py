@@ -75,9 +75,7 @@ def _private_output_directory(path: str | Path) -> Path:
         raise DatasetError(f"Private split output directory is not safe ({type(exc).__name__}).") from None
 
 
-def _write_private_outputs(
-    outputs: list[tuple[Path, bytes]], *, before_publish: Callable[[], None]
-) -> None:
+def _write_private_outputs(outputs: list[tuple[Path, bytes]], *, before_publish: Callable[[], None]) -> None:
     """Stage complete private files, publish the aggregate manifest last.
 
     No cross-directory filesystem transaction exists. A hard interruption can
