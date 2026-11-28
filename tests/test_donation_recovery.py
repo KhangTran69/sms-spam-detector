@@ -87,9 +87,9 @@ def test_bad_register_leaves_store_unchanged(tmp_path, capsys, overrides):
     assert main(args) == 2
     assert json.loads(capsys.readouterr().err) == {"status": "recovery_refused"}
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute(
-            "SELECT withdrawn_at FROM donations WHERE record_id=?", (receipt,)
-        ).fetchone() == (None,)
+        assert connection.execute("SELECT withdrawn_at FROM donations WHERE record_id=?", (receipt,)).fetchone() == (
+            None,
+        )
 
 
 def test_missing_approved_records_reported_without_resurrection(tmp_path, capsys):

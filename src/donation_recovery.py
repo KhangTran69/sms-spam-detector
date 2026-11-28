@@ -139,9 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--confirm-isolated-restore", action="store_true")
     args = parser.parse_args(argv)
     try:
-        report = reconcile_restored_store(
-            args.database, args.current_register, isolated=args.confirm_isolated_restore
-        )
+        report = reconcile_restored_store(args.database, args.current_register, isolated=args.confirm_isolated_restore)
     except (OSError, ValueError, RuntimeError, RecursionError, OverflowError):
         print(json.dumps({"status": "recovery_refused"}), file=sys.stderr)
         return 2
