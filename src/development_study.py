@@ -12,6 +12,7 @@ import csv
 import hashlib
 import importlib.metadata
 import json
+import math
 import platform
 import re
 import sys
@@ -70,6 +71,10 @@ def error_transitions(labels: list[str], before: list[float], after: list[float]
     """Paired error transitions, without individual probabilities or messages."""
     if not len(labels) == len(before) == len(after):
         raise ValueError("Paired score vectors must align.")
+    if any(label not in {"ham", "spam"} for label in labels) or any(
+        not math.isfinite(score) or not 0 <= score <= 1 for score in (*before, *after)
+    ):
+        raise ValueError("Paired scores or labels are invalid.")
     counts = {
         "new_false_positives": 0,
         "corrected_false_positives": 0,
