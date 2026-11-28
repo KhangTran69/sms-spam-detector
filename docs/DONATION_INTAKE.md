@@ -311,3 +311,12 @@ research use. Review/sharing withdrawal still requires removing the digest
 from the complete active set. Recovery additionally rejects retention
 extensions beyond 90 days and scrubs residual content in existing tombstones.
 Neither schema authenticates itself, nor authorizes resuming the service.
+
+
+Coverage reports for v4 or linked intake now require the same current-store
+arguments as import. They fail closed if technical preflight or reconciliation
+fails and check duplicate donation linkage across all linked input batches.
+The status report also includes aggregate campaign concentration and legitimate
+language/category intersection counts. These are private diagnostic counts,
+not independent donors, sampling weights, or evidence of representativeness.
+Historical coverage-only inputs remain supported with explicit limitations.

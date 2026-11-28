@@ -583,3 +583,23 @@ def test_pilot_status_refuses_duplicate_raw_header_and_existing_report(tmp_path,
     assert main([str(good), "--output", str(output)]) == 2
     assert output.read_text(encoding="utf-8") == "unchanged"
     assert not list(tmp_path.glob(".pilot-status-*"))
+
+
+def test_sampling_diagnostics_distinguish_concentrated_campaigns_and_empty_strata(tmp_path):
+    path = _write_csv(tmp_path / "intake.csv", BELOW_ROWS)
+    code, report, _, _ = _run_with_output(tmp_path, [str(path)])
+    assert code == 1
+    diagnostics = report["sampling_diagnostics"]
+    assert diagnostics["largest_campaign_fraction"] == pytest.approx(2 / 3)
+    assert diagnostics["effective_campaign_count"] == pytest.approx(9 / 5)
+    assert diagnostics["representativeness_established"] is False
+    assert diagnostics["legitimate_language_category_support"]["en"]["otp"] == {"rows": 1, "campaign_groups": 1}
+    assert diagnostics["legitimate_language_category_support"]["tl"]["delivery"] == {"rows": 0, "campaign_groups": 0}
+
+
+def test_status_refuses_incomplete_v4_metadata(tmp_path, capsys):
+    path = _write_csv(tmp_path / "intake.csv", [BELOW_ROWS[0] | {"consent_version": "2026-11-01-v4"}])
+    assert main([str(path)]) == 2
+    captured = capsys.readouterr()
+    assert "failed consent preflight" in captured.err
+    _assert_message_free(captured.err)

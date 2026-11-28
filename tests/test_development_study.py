@@ -140,3 +140,20 @@ def test_development_input_preserves_declared_campaigns(tmp_path):
         encoding="utf-8",
     )
     assert load_corpus("synthetic_training", [path]).groups == ("campaign_a",)
+
+
+@pytest.mark.parametrize(
+    ("labels", "first", "second"),
+    [
+        (["unknown"], [0.2], [0.8]),
+        (["ham"], [float("nan")], [0.8]),
+        (["spam"], [0.8], [float("inf")]),
+        (["ham"], [0.2], [-0.1]),
+        (["spam"], [1.1], [0.8]),
+    ],
+)
+def test_paired_error_transitions_refuse_invalid_scores_or_labels(labels, first, second):
+    from src.development_study import error_transitions
+
+    with pytest.raises(ValueError, match="invalid"):
+        error_transitions(labels, first, second)
