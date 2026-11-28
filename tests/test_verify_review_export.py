@@ -168,14 +168,16 @@ def test_mixed_export_only_selected_rows_need_research_consent(tmp_path):
     export_donations(database, export)
     with current_review_rows(database, export, required_digests={donation_record_digest(research)}) as rows:
         assert set(rows) == {research}
-    with pytest.raises(ValueError, match="research"), current_review_rows(
-        database, export, required_digests={donation_record_digest(review_only)}
+    with (
+        pytest.raises(ValueError, match="research"),
+        current_review_rows(database, export, required_digests={donation_record_digest(review_only)}),
     ):
         pytest.fail("Review-only consent must not permit research")
     with pytest.raises(ValueError, match="absent"), current_review_rows(database, export, required_digests={"0" * 64}):
         pytest.fail("Missing linkage must not be accepted")
     assert delete_donation(database, review_only)
-    with pytest.raises(ValueError, match="no longer eligible"), current_review_rows(
-        database, export, required_digests={donation_record_digest(research)}
+    with (
+        pytest.raises(ValueError, match="no longer eligible"),
+        current_review_rows(database, export, required_digests={donation_record_digest(research)}),
     ):
         pytest.fail("A stale original export must be regenerated")

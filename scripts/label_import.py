@@ -764,6 +764,7 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
                         raise LabelImportError("current_review_evidence_mismatch")
                     digests.append(donation_record_digest(record_id))
                 build.frame["donation_record_digest"] = digests
+
                 def before_publish() -> None:
                     check_current_expiry(current.values())
                     if build.frame["retention_until"].lt(datetime.now(UTC).date().isoformat()).any():

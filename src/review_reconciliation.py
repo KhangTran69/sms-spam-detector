@@ -232,6 +232,7 @@ def current_intake_rows(
             ):
                 raise ValueError("Current donation linkage or eligibility mismatch.")
             seen.add(digest)
+
         def check() -> None:
             check_current_expiry(current.values())
             today = datetime.now(UTC).date().isoformat()
