@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from api.donations import EXPORT_COLUMNS, SCHEMA_VERSION, _timestamp, _validated_database_path, review_export_row
-
 from src.consented_data import RATIFIED_NOTICE, normalize_intake_columns
 
 if TYPE_CHECKING:
@@ -165,9 +164,7 @@ def needs_current_intake(frame: pd.DataFrame) -> bool:
 
 
 @contextmanager
-def current_intake_rows(
-    frame: pd.DataFrame, database: Path | None, export: Path | None
-) -> Iterator[None]:
+def current_intake_rows(frame: pd.DataFrame, database: Path | None, export: Path | None) -> Iterator[None]:
     """Require a live reservation when consuming donation-linked intake.
 
     Historical register-only batches retain their existing policy. This is a

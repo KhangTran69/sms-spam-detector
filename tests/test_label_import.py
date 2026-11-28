@@ -772,7 +772,5 @@ def test_derived_intake_missing_or_changed_linkage_refused(tmp_path, capsys):
     ):
         changed.to_csv(intake, index=False)
         with pytest.raises(DatasetError, match="reconciliation"):
-            import_consented(
-                intake, output_dir=tmp_path / "blocked", current_database=database, review_export=export
-            )
+            import_consented(intake, output_dir=tmp_path / "blocked", current_database=database, review_export=export)
         assert not list((tmp_path / "blocked").glob("*"))

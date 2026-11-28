@@ -120,7 +120,9 @@ def import_consented(
             os.link(temporary, destination)
     except (ValueError, RuntimeError) as exc:
         if not _remove_temporary(temporary):
-            raise DatasetError("Temporary consented data cleanup failed; inspect the protected output directory.") from None
+            raise DatasetError(
+                "Temporary consented data cleanup failed; inspect the protected output directory."
+            ) from None
         raise DatasetError(f"Current donation reconciliation refused ({type(exc).__name__}).") from None
     except OSError:
         cleaned = _remove_temporary(temporary)
