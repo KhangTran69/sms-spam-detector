@@ -116,7 +116,8 @@ def import_consented(
             os.fsync(handle.fileno())
         # Same-directory hard-link creation publishes atomically and fails if
         # another run already created this content-addressed destination.
-        with current_intake_rows(normalized, current_database, review_export):
+        with current_intake_rows(normalized, current_database, review_export) as check:
+            check()
             os.link(temporary, destination)
     except (ValueError, RuntimeError) as exc:
         if not _remove_temporary(temporary):

@@ -774,3 +774,37 @@ def test_derived_intake_missing_or_changed_linkage_refused(tmp_path, capsys):
         with pytest.raises(DatasetError, match="reconciliation"):
             import_consented(intake, output_dir=tmp_path / "blocked", current_database=database, review_export=export)
         assert not list((tmp_path / "blocked").glob("*"))
+
+
+def test_label_import_accepts_research_subset_of_mixed_current_export(tmp_path, capsys):
+    from api.donations import create_donation, export_donations
+
+    database, export, _, argv = _current_review_fixture(tmp_path)
+    create_donation(
+        database,
+        message=MSG_D,
+        label_hint=None,
+        language="en",
+        notice_version="2026-11-01-v4",
+        review_consent=True,
+        authorized_to_share=True,
+        model_research_consent=False,
+    )
+    export.unlink()
+    export_donations(database, export)
+    assert main([*argv, "--current-database", str(database), "--review-export", str(export)]) == 0
+    capsys.readouterr()
+    assert len(_read_csv(tmp_path / "intake.csv")) == 1
+
+
+def test_label_publication_rechecks_expiry_after_staging(tmp_path, capsys, monkeypatch):
+    database, export, _, argv = _current_review_fixture(tmp_path)
+
+    def expired(_rows):
+        raise ValueError("Fictional expiry at publication.")
+
+    monkeypatch.setattr(label_import_module, "check_current_expiry", expired)
+    assert main([*argv, "--current-database", str(database), "--review-export", str(export)]) == 1
+    assert "current_review_reconciliation_refused" in capsys.readouterr().err
+    assert not (tmp_path / "intake.csv").exists()
+    assert not list(tmp_path.glob(".intake-*"))

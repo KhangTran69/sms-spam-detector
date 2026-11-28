@@ -288,3 +288,13 @@ donations, missing retry tombstones, current consent and external copies
 independently before any authorized return to service. Delete stale exports
 and inaccessible-backup copies according to the custodian's retention and
 recovery policy; the tool cannot verify their erasure.
+
+
+For mixed review-only and research-consented staging exports, a guarded import
+requires research consent on the selected donation digests only. Every row of
+the original export must still match the current store; regenerate it after
+any withdrawal or expiry rather than editing the file. A final wall-clock
+retention check runs immediately before the atomic intake link is created.
+Supplying current-store context without linkage is refused rather than treated
+as a historical register-only input. These checks serialize short publication
+operations, not human review or subsequent training.

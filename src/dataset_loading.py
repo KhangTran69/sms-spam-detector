@@ -222,8 +222,8 @@ def _load_one(
                 f"{source_label}: consented rows failed consent/privacy checks; correct these rule codes: {rules}."
             )
         try:
-            with current_intake_rows(consented_rows, current_database, review_export):
-                pass
+            with current_intake_rows(consented_rows, current_database, review_export) as check:
+                check()
         except (OSError, ValueError, RuntimeError):
             raise DatasetError("Current donation reconciliation required or refused before dataset use.") from None
     for column in ("source", "category", "language"):
