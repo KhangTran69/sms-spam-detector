@@ -87,6 +87,7 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -111,7 +112,7 @@ from src.consented_data import (
 )
 from src.dataset_schema import _normalized_message_key
 from src.privacy.storage import ensure_private_directory
-from src.review_reconciliation import current_review_rows
+from src.review_reconciliation import check_current_expiry, current_review_rows, donation_record_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -644,7 +645,9 @@ def build_intake_frame(
     )
 
 
-def write_intake_csv(frame: pd.DataFrame, destination: Path) -> None:
+def write_intake_csv(
+    frame: pd.DataFrame, destination: Path, *, before_publish: Callable[[], None] | None = None
+) -> None:
     """Create the intake CSV exclusively with private permissions (never overwrites).
 
     Mirrors ``api.donations.export_donations``: exclusive create, owner-only file
@@ -662,6 +665,8 @@ def write_intake_csv(frame: pd.DataFrame, destination: Path) -> None:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
+        if before_publish is not None:
+            before_publish()
         os.link(temporary, destination)
     finally:
         if temporary is not None:
@@ -731,11 +736,16 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
     database, export = args.current_database, args.review_export
     if bool(database) != bool(export):
         raise LabelImportError("current_database_and_export_required")
-    if RATIFIED_NOTICE in set(build.frame["consent_version"]) and not database:
+    if build.frame["consent_version"].str.casefold().eq(RATIFIED_NOTICE.casefold()).any() and not database:
         raise LabelImportError("current_database_and_export_required")
     try:
         if database and export:
-            with current_review_rows(database, export) as current:
+            selected = {
+                donation_record_digest(str(worksheet.iloc[number - 2]["record_id"]).strip())
+                for number in build.worksheet_rows
+            }
+            with current_review_rows(database, export, required_digests=selected) as current:
+                digests = []
                 for index, row_number in enumerate(build.worksheet_rows):
                     original = worksheet.iloc[row_number - 2]
                     record_id = str(original["record_id"]).strip()
@@ -752,7 +762,15 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
                         or source_row["expires_at"] <= datetime.now(UTC).isoformat(timespec="seconds")
                     ):
                         raise LabelImportError("current_review_evidence_mismatch")
-                write_intake_csv(build.frame, destination)
+                    digests.append(donation_record_digest(record_id))
+                build.frame["donation_record_digest"] = digests
+
+                def before_publish() -> None:
+                    check_current_expiry(current.values())
+                    if build.frame["retention_until"].lt(datetime.now(UTC).date().isoformat()).any():
+                        raise ValueError("Intake retention expired before publication.")
+
+                write_intake_csv(build.frame, destination, before_publish=before_publish)
         else:
             write_intake_csv(build.frame, destination)
     except FileExistsError:

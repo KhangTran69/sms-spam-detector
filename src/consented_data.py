@@ -58,7 +58,7 @@ REQUIRED_COLUMNS = (
     "review_status",
 )
 CONSENT_SCOPES = {"training", "evaluation", "training_and_evaluation", "model_research"}
-OPTIONAL_COLUMNS = {"received_at", "labeling_confidence"}
+OPTIONAL_COLUMNS = {"received_at", "labeling_confidence", "donation_record_digest"}
 MAX_INTAKE_BYTES = 50 * 1024 * 1024
 MAX_INTAKE_ROWS = 20_000
 MAX_INTAKE_MESSAGE_LENGTH = 10_000
@@ -303,7 +303,7 @@ def validate_batch(
         ):
             findings.append(Finding(row_number, "retention_expired_or_invalid"))
         if (
-            values["consent_version"] == RATIFIED_NOTICE
+            values["consent_version"].casefold() == RATIFIED_NOTICE.casefold()
             and consent_date is not None
             and retention_until is not None
             and retention_until - consent_date > timedelta(days=RATIFIED_RETENTION_DAYS)

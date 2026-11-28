@@ -133,3 +133,51 @@ def test_reservation_releases_on_consumer_failure(tmp_path):
     with pytest.raises(OSError, match="fictional publication failure"), current_review_rows(database, export):
         raise OSError("fictional publication failure")
     assert delete_donation(database, receipt)
+
+
+def test_current_reconciliation_refuses_wal_store(tmp_path):
+    from src.review_reconciliation import current_review_rows
+
+    database = tmp_path / "private.sqlite3"
+    export = tmp_path / "review.csv"
+    _create(database)
+    export_donations(database, export)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        with pytest.raises(ValueError, match="DELETE journaling"):
+            verify_export(database, export)
+        with pytest.raises(ValueError, match="DELETE journaling"), current_review_rows(database, export):
+            pytest.fail("WAL store must not grant an intake reservation")
+
+
+def test_mixed_export_only_selected_rows_need_research_consent(tmp_path):
+    from src.review_reconciliation import current_review_rows, donation_record_digest
+
+    database = tmp_path / "private.sqlite3"
+    export = tmp_path / "review.csv"
+    research = _create(database)
+    review_only = create_donation(
+        database,
+        message="Fictional review only fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture-v1",
+        review_consent=True,
+        authorized_to_share=True,
+    )
+    export_donations(database, export)
+    with current_review_rows(database, export, required_digests={donation_record_digest(research)}) as rows:
+        assert set(rows) == {research}
+    with (
+        pytest.raises(ValueError, match="research"),
+        current_review_rows(database, export, required_digests={donation_record_digest(review_only)}),
+    ):
+        pytest.fail("Review-only consent must not permit research")
+    with pytest.raises(ValueError, match="absent"), current_review_rows(database, export, required_digests={"0" * 64}):
+        pytest.fail("Missing linkage must not be accepted")
+    assert delete_donation(database, review_only)
+    with (
+        pytest.raises(ValueError, match="no longer eligible"),
+        current_review_rows(database, export, required_digests={donation_record_digest(research)}),
+    ):
+        pytest.fail("A stale original export must be regenerated")

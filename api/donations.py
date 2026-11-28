@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DONATION_DB = ROOT / "data" / "donations" / "donations.sqlite3"
 SCHEMA_VERSION = 3
 EXPORT_SCHEMA_VERSION = 2
+MAX_EXPORT_BYTES = 50 * 1024 * 1024
+MAX_EXPORT_ROWS = 20_000
 RETENTION_DAYS = 90
 _LANGUAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,15}$")
 _SUBMISSION_KEY_RE = re.compile(r"^[a-f0-9]{32}$")
@@ -331,7 +333,7 @@ def review_export_row(
 
 
 def export_donations(path: Path, output: Path) -> dict[str, int]:
-    """Create an exclusive, restrictive, unlabelled review-staging CSV."""
+    """Publish bounded review staging while withdrawals are serialized."""
     destination = Path(output).expanduser().resolve()
     private_root = (ROOT / "data" / "donations").resolve()
     if ROOT.resolve() in destination.parents and private_root not in destination.parents:
@@ -339,51 +341,68 @@ def export_donations(path: Path, output: Path) -> dict[str, int]:
     path = _validated_database_path(path)
     bootstrap_database(path)
     _secure_parent(destination)
-    now = _timestamp(datetime.now(UTC))
+    temporary: Path | None = None
+    pii_blocked = exported = 0
     try:
         with _connect(Path(path)) as connection:
-            connection.execute("BEGIN")
+            connection.execute("BEGIN IMMEDIATE")
+            now = _timestamp(datetime.now(UTC))
             rows = connection.execute(
                 """SELECT record_id, message, language, notice_version, consented_at, expires_at,
                           review_consent, model_research_consent, authorized_to_share
                    FROM donations WHERE withdrawn_at IS NULL AND expires_at > ?
                      AND review_consent=1 AND authorized_to_share=1
-                   ORDER BY created_at, record_id""",
-                (now,),
-            ).fetchall()
+                   ORDER BY created_at, record_id LIMIT ?""",
+                (now, MAX_EXPORT_ROWS + 1),
+            )
             withdrawn = int(
                 connection.execute("SELECT COUNT(*) FROM donations WHERE withdrawn_at IS NOT NULL").fetchone()[0]
             )
-    except sqlite3.Error as exc:
-        raise RuntimeError(f"Could not read donation storage for export ({type(exc).__name__}).") from None
+            # Stage one row at a time to bound memory and disk use. No
+            # human interaction occurs while the write reservation is held.
+            stream = StringIO(newline="")
+            writer = csv.DictWriter(stream, fieldnames=EXPORT_COLUMNS)
+            writer.writeheader()
+            earliest_expiry: str | None = None
+            total_bytes = 0
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=destination.parent, prefix=".review-", delete=False
+            ) as handle:
+                temporary = Path(handle.name)
 
-    stream = StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=EXPORT_COLUMNS)
-    writer.writeheader()
-    pii_blocked = 0
-    exported = 0
-    for stored in rows:
-        row = review_export_row(stored)
-        if row is None:
-            pii_blocked += 1
-            continue
-        writer.writerow(row)
-        exported += 1
-    # Publish a complete file exclusively; never unlink a destination we did
-    # not create. A same-directory hard link prevents partial CSV visibility.
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="", dir=destination.parent, prefix=".review-", delete=False
-        ) as handle:
-            temporary = Path(handle.name)
-            handle.write(stream.getvalue())
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.link(temporary, destination)
+                def flush_row() -> None:
+                    nonlocal total_bytes
+                    payload = stream.getvalue().encode("utf-8")
+                    total_bytes += len(payload)
+                    if total_bytes > MAX_EXPORT_BYTES:
+                        raise ValueError("Review export exceeds byte budget.")
+                    handle.write(payload)
+                    stream.seek(0)
+                    stream.truncate(0)
+
+                flush_row()
+                for index, stored in enumerate(rows, start=1):
+                    if index > MAX_EXPORT_ROWS:
+                        raise ValueError("Review export exceeds row budget.")
+                    row = review_export_row(stored)
+                    if row is None:
+                        pii_blocked += 1
+                        continue
+                    writer.writerow(row)
+                    flush_row()
+                    exported += 1
+                    expiry = row["expires_at"]
+                    earliest_expiry = min(earliest_expiry, expiry) if earliest_expiry else expiry
+                handle.flush()
+                os.fsync(handle.fileno())
+            # A reservation excludes competing withdrawals, but elapsed
+            # wall-clock time can still make the staged snapshot ineligible.
+            if earliest_expiry is not None and earliest_expiry <= _timestamp(datetime.now(UTC)):
+                raise ValueError("Donation expired during export; retry with a fresh snapshot.")
+            os.link(temporary, destination)
     except FileExistsError:
         raise
-    except OSError as exc:
+    except (OSError, sqlite3.Error) as exc:
         raise RuntimeError(f"Could not write donation export ({type(exc).__name__}).") from None
     finally:
         if temporary is not None:

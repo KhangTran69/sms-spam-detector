@@ -128,3 +128,97 @@ def test_export_command_defaults_to_ignored_database(tmp_path, monkeypatch, caps
 
     assert "1" in capsys.readouterr().out
     assert DEFAULT_DONATION_DB.name == "donations.sqlite3"
+
+
+def test_export_serializes_withdrawal_through_publication(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import closing
+
+    from api import donations
+
+    database = tmp_path / "donations.sqlite3"
+    receipt = create_donation(
+        database,
+        message="Fictional review transaction fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
+    )
+    output = tmp_path / "review.csv"
+    original_link = donations.os.link
+
+    def publish(source, destination):
+        with (
+            closing(sqlite3.connect(database, timeout=0.01)) as competing,
+            pytest.raises(sqlite3.OperationalError, match="locked"),
+        ):
+            competing.execute("BEGIN IMMEDIATE")
+        original_link(source, destination)
+
+    monkeypatch.setattr(donations.os, "link", publish)
+    assert export_donations(database, output)["exported"] == 1
+    assert delete_donation(database, receipt)
+
+
+@pytest.mark.parametrize(("limit", "value"), [("MAX_EXPORT_BYTES", 10), ("MAX_EXPORT_ROWS", 0)])
+def test_export_budget_refuses_publication_and_cleans_staging(tmp_path, monkeypatch, limit, value):
+    from api import donations
+
+    database = tmp_path / "donations.sqlite3"
+    create_donation(
+        database,
+        message="Fictional bounded review fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
+    )
+    monkeypatch.setattr(donations, limit, value)
+    output = tmp_path / "review.csv"
+    with pytest.raises(ValueError, match="budget"):
+        export_donations(database, output)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".review-*"))
+
+
+def test_expiry_during_export_refuses_staged_snapshot(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from api import donations
+
+    database = tmp_path / "donations.sqlite3"
+    accepted = datetime.now(UTC).replace(microsecond=0)
+    receipt = create_donation(
+        database,
+        message="Fictional expiring review fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
+        consented_at=accepted,
+    )
+    original = donations.review_export_row
+
+    def encode(stored):
+        row = original(stored)
+
+        class FutureClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return accepted + timedelta(days=91)
+
+        monkeypatch.setattr(donations, "datetime", FutureClock)
+        return row
+
+    monkeypatch.setattr(donations, "review_export_row", encode)
+    output = tmp_path / "review.csv"
+    with pytest.raises(ValueError, match="expired during export"):
+        export_donations(database, output)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".review-*"))
+    monkeypatch.setattr(donations, "datetime", datetime)
+    assert delete_donation(database, receipt)
