@@ -22,11 +22,14 @@ from typing import Any
 
 from sklearn.linear_model import LogisticRegression
 
+from src.consented_data import _norm_label, _read_intake_csv, normalize_intake_columns, validate_batch
+from src.consented_split import _file_membership_hash
 from src.corpus_audit import PUBLIC_IDS, Corpus, compare_corpora, load_corpus
 from src.dataset_schema import _normalized_message_key, make_group_key
 from src.features import make_model, messages_to_frame
 from src.metrics import binary_metrics, calibration_metrics
 from src.model_selection import cv_splits
+from src.review_reconciliation import _private_file, current_intake_rows, needs_current_intake
 from src.robustness_audit import FORMATS
 
 # Historical input hashes from docs/benchmarks/v2-1-0-gates-20261128.json.
@@ -119,7 +122,7 @@ def development_groups(corpus: Corpus) -> list[int]:
 def study(corpus: Corpus, expected_sha256: str, *, folds: int = 3) -> dict[str, Any]:
     """Fit fixed comparison recipes on disjoint development folds only."""
     if (
-        corpus.role not in {*PUBLIC_IDS, "synthetic_training"}
+        corpus.role not in {*PUBLIC_IDS, "synthetic_training", "consented_development"}
         or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
         or corpus.source_hashes != (expected_sha256,)
         or expected_sha256 in FROZEN_INPUTS
@@ -245,19 +248,134 @@ def study(corpus: Corpus, expected_sha256: str, *, folds: int = 3) -> dict[str, 
     }
 
 
+def _unique_manifest_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate split manifest key.")
+        result[key] = value
+    return result
+
+
+def study_consented_development(
+    development: Path,
+    manifest: Path,
+    expected_sha256: str,
+    *,
+    current_database: Path,
+    review_export: Path,
+    independent_development_confirmed: bool = False,
+    folds: int = 3,
+) -> dict[str, Any]:
+    """Use an independently approved development derivative, never a sealed input.
+
+    The manifest and digest bind the selected bytes, not the custodian's
+    approval or the independence of the underlying population.
+    """
+    if (
+        independent_development_confirmed is not True
+        or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
+        or expected_sha256 in FROZEN_INPUTS
+    ):
+        raise ValueError("Independent development approval or fingerprint refused.")
+    manifest = _private_file(manifest)
+    with manifest.open("rb") as handle:
+        raw = handle.read(128 * 1024 + 1)
+    if len(raw) > 128 * 1024:
+        raise ValueError("Split manifest exceeds byte budget.")
+    record = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_manifest_keys)
+    try:
+        source_hash = record["source_dataset_sha256"]
+        info = record["development"]
+        sealed_info = record["sealed_evaluation"]
+        suffix = source_hash[:12]
+        if (
+            type(record["schema_version"]) is not int
+            or record["schema_version"] != 1
+            or not re.fullmatch(r"[0-9a-f]{64}", source_hash)
+            or manifest.name != f"consented-split-{suffix}.json"
+            or info["filename"] != f"consented-development-{suffix}.csv"
+            or sealed_info["filename"] != f"consented-evaluation-{suffix}.csv"
+            or sealed_info["sealed"] is not True
+            or info["sha256"] != expected_sha256
+            or not re.fullmatch(r"[0-9a-f]{64}", sealed_info["sha256"])
+            or sealed_info["sha256"] == expected_sha256
+            or record["split"]["strict_row_chronology"] is not True
+            or record["split"]["current_donation_reconciliation_required"] is not True
+            or record["split"]["group_leakage"] != 0
+            or type(info["rows"]) is not int
+            or not 4 <= info["rows"] <= MAX_DEVELOPMENT_ROWS
+            or info["membership_sha256"] != _file_membership_hash(expected_sha256, info["rows"])
+        ):
+            raise ValueError("Development split manifest evidence refused.")
+    except (KeyError, TypeError, IndexError):
+        raise ValueError("Development split manifest schema invalid.") from None
+    development = _private_file(development)
+    if development.name != info["filename"] or development.parent != manifest.parent:
+        raise ValueError("Only the manifest's private development member is accepted.")
+    content, raw_frame = _read_intake_csv(development)
+    if hashlib.sha256(content).hexdigest() != expected_sha256 or len(raw_frame) != info["rows"]:
+        raise ValueError("Approved development bytes or membership changed.")
+    if not validate_batch(raw_frame, purpose="training").valid or not needs_current_intake(raw_frame):
+        raise ValueError("Linked consented development preflight refused.")
+    frame = normalize_intake_columns(raw_frame)
+    with current_intake_rows(frame, current_database, review_export) as check:
+        check()
+    corpus = Corpus(
+        "consented_development",
+        tuple(frame["message"].astype(str)),
+        tuple(str(_norm_label(value)) for value in frame["label"]),
+        (expected_sha256,),
+        tuple(frame["group"].astype(str).str.strip()),
+    )
+    report = study(corpus, expected_sha256, folds=folds)
+    # Do not hold a SQLite write reservation during expensive model fitting.
+    # Suppress the aggregate output if a withdrawal or expiry happened since
+    # the first check. This cannot undo computations that already occurred.
+    with current_intake_rows(frame, current_database, review_export) as check:
+        check()
+    report["consented_development"] = {
+        "current_store_rechecked_before_and_after_fit": True,
+        "sealed_input_read": False,
+        "independent_approval_authenticated": False,
+        "model_persisted": False,
+        "split_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--role", required=True, choices=[*PUBLIC_IDS, "synthetic_training"])
+    parser.add_argument("--role", required=True, choices=[*PUBLIC_IDS, "synthetic_training", "consented_development"])
     parser.add_argument("--development", required=True, type=Path)
     parser.add_argument("--approved-sha256", required=True, help="Independently approved development snapshot digest.")
     parser.add_argument("--folds", type=int, default=3)
+    parser.add_argument("--split-manifest", type=Path)
+    parser.add_argument("--current-database", type=Path)
+    parser.add_argument("--review-export", type=Path)
+    parser.add_argument("--confirm-independent-development", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.approved_sha256 in FROZEN_INPUTS:
             raise ValueError("Frozen input refused.")
-        corpus = load_corpus(args.role, [args.development])
-        report = study(corpus, args.approved_sha256, folds=args.folds)
-    except (OSError, ValueError, csv.Error, RuntimeError):
+        if args.role == "consented_development":
+            if not (args.split_manifest and args.current_database and args.review_export):
+                raise ValueError("Current consent and development split evidence required.")
+            report = study_consented_development(
+                args.development,
+                args.split_manifest,
+                args.approved_sha256,
+                current_database=args.current_database,
+                review_export=args.review_export,
+                independent_development_confirmed=args.confirm_independent_development,
+                folds=args.folds,
+            )
+        else:
+            if args.split_manifest or args.current_database or args.review_export or args.confirm_independent_development:
+                raise ValueError("Consented development arguments are not applicable to this role.")
+            corpus = load_corpus(args.role, [args.development])
+            report = study(corpus, args.approved_sha256, folds=args.folds)
+    except (OSError, ValueError, csv.Error, RuntimeError, RecursionError):
         print(
             "Development study refused: check provenance, class support, duplicates and fold separation.",
             file=sys.stderr,

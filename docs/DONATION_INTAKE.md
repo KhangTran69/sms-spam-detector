@@ -333,3 +333,25 @@ completed manifest and remove them before retrying. A later withdrawal
 invalidates affected derived batches; do not alter the frozen manifest or
 open a sealed evaluation to investigate. Reconcile via the independent
 custodian under the approved procedure.
+
+
+An approved, independently separated **development** member of a newly
+prepared linked split may be used for the aggregate-only comparison:
+
+```sh
+python -m src.development_study --role consented_development \
+  --development /private/dev/consented-development-<source-prefix>.csv \
+  --split-manifest /private/dev/consented-split-<source-prefix>.json \
+  --approved-sha256 <independently-approved-development-sha256> \
+  --current-database /private/current.sqlite3 --review-export /private/review.csv \
+  --confirm-independent-development
+```
+
+The development member must match the manifest, its membership and an
+independently approved digest. The sealed member is not read. The study
+checks current-store consent before fitting and again before returning
+aggregate output, rejecting later withdrawal/expiry; no database lock
+is held during the fit and computation already performed cannot be undone.
+No model is persisted, no threshold is selected, and no release is authorized.
+The approval flag is an operator assertion, not authenticated governance
+evidence. Do not run this with real records without the requisite approvals.

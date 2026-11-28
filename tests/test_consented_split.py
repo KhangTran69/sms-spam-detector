@@ -242,12 +242,14 @@ def test_splitter_rejects_long_running_campaign_crossing_temporal_boundary(tmp_p
     assert not (tmp_path / "evaluation").exists()
 
 
-def _linked_split_fixture(tmp_path):
+def _linked_split_fixture(tmp_path, messages=None):
     from api.donations import create_donation, export_donations
     from src.review_reconciliation import donation_record_digest
 
     source = write_consent_fixture(tmp_path / "linked.csv", row_count=12)
     frame = pd.read_csv(source, dtype=str, keep_default_na=False)
+    if messages is not None:
+        frame["message"] = messages
     database = tmp_path / "current.sqlite3"
     export = tmp_path / "review.csv"
     accepted = datetime.now(UTC).replace(microsecond=0)
@@ -320,3 +322,54 @@ def test_split_publication_rolls_back_created_outputs_on_midway_failure(tmp_path
         split_consented_dataset(source, development_output_dir=dev, evaluation_output_dir=sealed)
     assert not list(dev.iterdir())
     assert not list(sealed.iterdir())
+
+
+def test_linked_development_study_uses_only_approved_member_and_rechecks_withdrawal(tmp_path, monkeypatch):
+    from api.donations import delete_donation
+    from src import development_study
+
+    messages = [
+        "Please bring the blue folder tomorrow",
+        "Congratulations on the fictional prize",
+        "Dinner is ready in the kitchen",
+        "Exclusive imaginary cash reward",
+        "Our garden needs watering this morning",
+        "Unsolicited promotional offer awaits",
+        "The library closes early on Friday",
+        "Fictional urgent account warning",
+        "Your appointment moved to Thursday",
+        "Pretend advertisement for a giveaway",
+        "We can walk home after school",
+        "Claim the imaginary bonus today",
+    ]
+    source, database, export, receipts = _linked_split_fixture(tmp_path, messages)
+    dev = tmp_path / "development"
+    sealed = tmp_path / "sealed-fixture-only"
+    options = {"current_database": database, "review_export": export}
+    result = split_consented_dataset(source, development_output_dir=dev, evaluation_output_dir=sealed, **options)
+    development = dev / result["development"]["filename"]
+    manifest = dev / result["manifest"]
+    digest = result["development"]["sha256"]
+    # The development study must not need to open even the fictional sealed
+    # member. Removing it also makes any accidental read fail the test.
+    (sealed / result["sealed_evaluation"]["filename"]).unlink()
+    with pytest.raises(ValueError, match="approval"):
+        development_study.study_consented_development(development, manifest, digest, **options)
+    approved = {**options, "independent_development_confirmed": True, "folds": 2}
+    report = development_study.study_consented_development(development, manifest, digest, **approved)
+    assert report["consented_development"]["sealed_input_read"] is False
+    assert report["consented_development"]["model_persisted"] is False
+    assert len(report["recipes"]) == 4
+    with pytest.raises(ValueError, match="fingerprint|manifest"):
+        development_study.study_consented_development(development, manifest, "0" * 64, **approved)
+    assert not list(tmp_path.rglob("*.pkl"))
+    real_study = development_study.study
+
+    def withdraw_after_fit(*args, **kwargs):
+        result = real_study(*args, **kwargs)
+        assert delete_donation(database, receipts[0])
+        return result
+
+    monkeypatch.setattr(development_study, "study", withdraw_after_fit)
+    with pytest.raises(ValueError, match="no longer eligible"):
+        development_study.study_consented_development(development, manifest, digest, **approved)
