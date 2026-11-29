@@ -198,7 +198,7 @@ def reconcile_restored_store(
         "expired_purged": expired,
         "unapproved_tombstoned": tombstoned,
         "approved_retained": len(retained),
-        "approved_missing_or_ineligible": len(set(approved) - retained),
+        "approved_missing_or_ineligible": len(set(approved) - set(retained)),
         "research_permissions_downgraded": downgraded,
         "approved_research_scope_missing": len(missing_scope),
         "withdrawn_content_scrubbed": scrubbed,
