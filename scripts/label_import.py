@@ -778,7 +778,9 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
                         raise LabelImportError("current_review_evidence_mismatch")
                     digests.append(digest)
                 build.frame["donation_record_digest"] = digests
-                receipt_tokens = set(re.findall(r"(?<![a-f0-9])[a-f0-9]{32}(?![a-f0-9])", build.frame.to_csv(index=False)))
+                receipt_tokens = set(
+                    re.findall(r"(?<![a-f0-9])[a-f0-9]{32}(?![a-f0-9])", build.frame.to_csv(index=False))
+                )
                 if receipt_tokens.intersection(current):
                     raise LabelImportError("withdrawal_credential_in_intake")
 

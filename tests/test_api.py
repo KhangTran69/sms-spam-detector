@@ -1022,7 +1022,10 @@ def test_metrics_routes_are_private_in_production(client, monkeypatch):
         assert allowed.headers["cache-control"] == "no-store"
     monkeypatch.setattr(api_main, "METRICS_TOKEN", "")
     assert (
-        client.get("/metrics/operations", headers={"X-SMSD-Metrics-Token": "fictional-operator-metrics-token-for-test"}).status_code == 404
+        client.get(
+            "/metrics/operations", headers={"X-SMSD-Metrics-Token": "fictional-operator-metrics-token-for-test"}
+        ).status_code
+        == 404
     )
 
 

@@ -223,7 +223,9 @@ def _combine_reviews(
         pseudonym = reviewer_record_id(record_id)
         review_a = first[pseudonym]
         review_b = second[pseudonym]
-        if any(row["message"] != staged["message"] or row["language"] != staged["language"] for row in (review_a, review_b)):
+        if any(
+            row["message"] != staged["message"] or row["language"] != staged["language"] for row in (review_a, review_b)
+        ):
             raise RehearsalError("independent_review")
         expected = created[record_id]
         consent = consent_register.get(record_id)
@@ -422,8 +424,13 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
             stage = "review_only_export"
             staging_path = workspace_path / "review-staging.csv"
             review_only = create_donation(
-                database, message="Fictional review-only notice excluded from research", label_hint=None,
-                language="en", notice_version=NOTICE_VERSION, review_consent=True, authorized_to_share=True,
+                database,
+                message="Fictional review-only notice excluded from research",
+                label_hint=None,
+                language="en",
+                notice_version=NOTICE_VERSION,
+                review_consent=True,
+                authorized_to_share=True,
             )
             export_counts = export_donations(database, staging_path, research_only=True)
             export_rows = _read_rows(staging_path)
@@ -460,7 +467,10 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                 reviewer_inputs = _read_rows(blind_path)
                 if any(row["record_id"] in created or row["record_id"] == review_only for row in reviewer_inputs):
                     raise RehearsalError(stage)
-                if any(row["label"] or row["scam_assessment"] or row["category"] or row["confidence"] for row in reviewer_inputs):
+                if any(
+                    row["label"] or row["scam_assessment"] or row["category"] or row["confidence"]
+                    for row in reviewer_inputs
+                ):
                     raise RehearsalError(stage)
                 _run_reviewer(reviewer_inputs, reviewer, destination)
             reviewer_a_rows = _read_rows(reviewer_a_path)

@@ -28,10 +28,7 @@ def normalize_authority(value: str) -> str:
         try:
             address = ipaddress.ip_address(host)
         except ValueError:
-            if not all(
-                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part)
-                for part in host.split(".")
-            ):
+            if not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) for part in host.split(".")):
                 raise ValueError from None
             normalized = host
         else:

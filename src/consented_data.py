@@ -329,10 +329,12 @@ def validate_batch(
             # Linked research chronology must not infer a timezone or parse
             # ambiguous locale-dependent dates. Legacy records keep their
             # historical parser and acceptance policy.
-            strict_received = not linked or bool(re.fullmatch(
-                r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})",
-                raw_received,
-            ))
+            strict_received = not linked or bool(
+                re.fullmatch(
+                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})",
+                    raw_received,
+                )
+            )
             received = pd.to_datetime(raw_received, errors="coerce", utc=True)
             if not strict_received or pd.isna(received) or received.date() > today:
                 findings.append(Finding(row_number, "received_at_invalid"))

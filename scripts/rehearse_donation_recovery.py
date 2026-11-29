@@ -30,9 +30,7 @@ def rehearse() -> dict[str, object]:
             "submission_key": "a" * 32,
         }
         receipt = create_donation(source, **payload)
-        retained = create_donation(
-            source, **(payload | {"submission_key": "b" * 32, "model_research_consent": True})
-        )
+        retained = create_donation(source, **(payload | {"submission_key": "b" * 32, "model_research_consent": True}))
         with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(backup)) as copy:
             original.backup(copy)
         backup.chmod(0o600)
@@ -46,10 +44,17 @@ def rehearse() -> dict[str, object]:
         # In a real recovery the custodian must reconcile against current
         # consent/withdrawal records BEFORE reopening or exporting the store.
         register = Path(root) / "independent-current.json"
-        register.write_text(json.dumps({
-            "schema_version": 2, "complete": True, "as_of_utc": datetime.now(UTC).isoformat(),
-            "active_records": {donation_record_digest(retained): False},
-        }), encoding="utf-8")
+        register.write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "complete": True,
+                    "as_of_utc": datetime.now(UTC).isoformat(),
+                    "active_records": {donation_record_digest(retained): False},
+                }
+            ),
+            encoding="utf-8",
+        )
         register.chmod(0o600)
         result = reconcile_restored_store(
             restored, register, isolated=True, expected_sha256=hashlib.sha256(register.read_bytes()).hexdigest()

@@ -143,7 +143,11 @@ def _authorize_metrics(request: Request) -> None:
     token = state.METRICS_TOKEN
     supplied = request.headers.getlist("x-smsd-metrics-token")
     provided = supplied[0] if len(supplied) == 1 else ""
-    if not valid_operator_token(token) or not valid_operator_token(provided) or not hmac.compare_digest(provided, token):
+    if (
+        not valid_operator_token(token)
+        or not valid_operator_token(provided)
+        or not hmac.compare_digest(provided, token)
+    ):
         raise HTTPException(status_code=404, detail="Not found", headers={"Cache-Control": "no-store"})
 
 
