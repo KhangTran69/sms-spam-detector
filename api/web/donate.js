@@ -162,22 +162,31 @@ export function createDonationForm({
       const error = data?.error;
       if (!response.ok) {
         // A later rejection cannot settle an earlier ambiguous attempt.
-        const definitiveRejection = [400, 415, 422].includes(response.status)
-          || error?.code === "notice_version_mismatch";
+        const rejectionCodes = {
+          400: ["invalid_json", "consent_required", "sharing_authorization_required"],
+          415: ["unsupported_media_type"],
+          422: ["validation_error", "pii_detected"],
+          409: ["notice_version_mismatch"],
+        };
+        // An HTML/proxy rejection can arrive after storage succeeded. Only
+        // the known application error contract settles a first attempt.
+        const definitiveRejection = rejectionCodes[response.status]?.includes(error?.code) === true;
         if (definitiveRejection && !pendingSubmission.uncertain) {
           pendingSubmission = null;
         } else {
           pendingSubmission.uncertain = true;
         }
         setSubmitting(false);
-        if (error?.code === "pii_detected" && Array.isArray(error.details)) {
+        if (definitiveRejection && error?.code === "pii_detected" && Array.isArray(error.details)) {
           renderPiiFindings(findings, error.details, documentRef);
           message.setAttribute("aria-invalid", "true");
           message.setAttribute("aria-describedby", "donation-message-help donation-pii-findings");
           focusAfter = message;
           message.focus();
         }
-        const failure = error?.message || "Could not submit. Review the form and choose Submit again to retry manually.";
+        const failure = definitiveRejection && typeof error?.message === "string"
+          ? error.message
+          : "Could not confirm whether the donation was stored. Review the unchanged form and retry manually or contact the operator.";
         setStatus(pendingSubmission?.uncertain
           ? failure + " The earlier submission outcome may still be uncertain. Keep the same form and check with the operator."
           : failure);

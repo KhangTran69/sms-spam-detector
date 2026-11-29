@@ -534,3 +534,9 @@ research-choice conflict, review-only export exclusion, withdrawal replay
 refusal and stale export reconciliation. Preflight reports use exclusive
 durable publication; select a new output for every run rather than
 overwriting historical evidence.
+
+The browser now distinguishes known application rejection codes paired with
+their expected HTTP status from ambiguous gateway responses. An HTML 400,
+unknown JSON error, or mismatched status/code retains the in-memory same-key
+retry state rather than treating the first request as definitively rejected.
+No automatic retry or browser persistence is introduced.

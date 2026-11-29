@@ -221,3 +221,9 @@ para sa pananaliksik?” Simulate an unexpected server response; observe whether
 the participant can locate the unchanged form and understand why the result
 is uncertain. Do not encourage repeated requests. A native-language reviewer
 and physical assistive-technology checks remain necessary.
+
+Test an ambiguous gateway rejection (rather than a verified validation
+error) and ask whether editing the message and submitting again would be
+safe. Draft Filipino: “Kung hindi tiyak kung natanggap ang mensahe, huwag
+muna itong baguhin; makipag-ugnayan sa operator kung kailangan.” Confirm
+keyboard focus returns to the retry control and the uncertainty is announced.

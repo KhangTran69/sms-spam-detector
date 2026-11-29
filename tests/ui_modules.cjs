@@ -133,6 +133,50 @@ async function main() {
     assert.equal(document.nodes['#donation-withdrawal-id'].value, '');
   }
 
+  for (const failure of [
+    { status: 400, json: async () => { throw new SyntaxError("fictional proxy HTML"); } },
+    { status: 422, json: async () => ({ error: { code: "unknown", message: "Fictional gateway failure" } }) },
+    { status: 400, json: async () => ({ error: { code: "notice_version_mismatch" } }) },
+  ]) {
+    const document = donationDocument();
+    const requests = [];
+    createDonationForm({
+      documentRef: document,
+      fetchImpl: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        if (requests.length === 1) return { ok: false, ...failure };
+        return { ok: true, status: 201, json: async () => ({
+          status: 'received', record_id: 'e'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90,
+        }) };
+      },
+    });
+    await submit(document.nodes['#donation-form']);
+    assert.match(document.nodes['#donation-status'].textContent, /uncertain/i);
+    document.nodes['#donation-message'].value = 'Edited fictional fixture';
+    await submit(document.nodes['#donation-form']);
+    assert.equal(requests.length, 1);
+    document.nodes['#donation-message'].value = 'Synthetic local fixture';
+    await submit(document.nodes['#donation-form']);
+    assert.deepEqual(requests[0], requests[1]);
+  }
+
+  const definitiveDocument = donationDocument();
+  const definitiveRequests = [];
+  createDonationForm({
+    documentRef: definitiveDocument,
+    fetchImpl: async (_url, options) => {
+      definitiveRequests.push(JSON.parse(options.body));
+      return { ok: false, status: 422, json: async () => ({
+        error: { code: 'validation_error', message: 'Fictional validation rejection' },
+      }) };
+    },
+  });
+  await submit(definitiveDocument.nodes['#donation-form']);
+  definitiveDocument.nodes['#donation-message'].value = 'Edited fictional fixture';
+  await submit(definitiveDocument.nodes['#donation-form']);
+  assert.equal(definitiveRequests.length, 2);
+  assert.notEqual(definitiveRequests[0].submission_key, definitiveRequests[1].submission_key);
+
   const uncertainDocument = donationDocument();
   const uncertainRequests = [];
   createDonationForm({
