@@ -138,7 +138,14 @@ def reconcile_restored_store(
                     raise ValueError("Restored store has invalid retention timestamp.")
                 if not isinstance(accepted, str) or _timestamp(datetime.fromisoformat(accepted)) != accepted:
                     raise ValueError("Restored store has invalid consent timestamp.")
-                if datetime.fromisoformat(expiry) > datetime.fromisoformat(accepted) + timedelta(days=RETENTION_DAYS):
+                accepted_at = datetime.fromisoformat(accepted)
+                # Expired historical rows can be purged even if their expiry
+                # predates acceptance. An active row cannot have this shape.
+                if expiry > cutoff and not accepted_at < datetime.fromisoformat(expiry):
+                    raise ValueError("Restored store has invalid active retention interval.")
+                if accepted_at > now + timedelta(minutes=5):
+                    raise ValueError("Restored store has a future consent timestamp.")
+                if datetime.fromisoformat(expiry) > accepted_at + timedelta(days=RETENTION_DAYS):
                     raise ValueError("Restored store exceeds donation retention policy.")
                 if expiry <= cutoff:
                     connection.execute("DELETE FROM donations WHERE record_id=?", (receipt,))

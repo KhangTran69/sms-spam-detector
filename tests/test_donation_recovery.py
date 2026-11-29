@@ -282,3 +282,18 @@ def test_recovery_cli_reports_missing_approved_scope_without_escalation(tmp_path
     assert receipt not in str(report)
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT model_research_consent FROM donations").fetchone() == (0,)
+
+
+def test_recovery_refuses_future_consent_and_rolls_back(tmp_path):
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    register = _register(tmp_path / "current.json", [])
+    future = datetime.now(UTC) + timedelta(minutes=6)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE donations SET consented_at=? WHERE record_id=?", (
+            future.isoformat(timespec="seconds"), receipt,
+        ))
+    with pytest.raises(ValueError, match="future consent"):
+        reconcile_restored_store(database, register, isolated=True)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT withdrawn_at FROM donations").fetchone() == (None,)

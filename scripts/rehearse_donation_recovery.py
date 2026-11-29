@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from api.donations import DonationConflict, create_donation, delete_donation, donation_summary, export_donations
+from src.donation_backup import create_private_backup
 from src.donation_recovery import reconcile_restored_store
 from src.review_reconciliation import donation_record_digest
 
@@ -31,9 +32,9 @@ def rehearse() -> dict[str, object]:
         }
         receipt = create_donation(source, **payload)
         retained = create_donation(source, **(payload | {"submission_key": "b" * 32, "model_research_consent": True}))
-        with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(backup)) as copy:
-            original.backup(copy)
-        backup.chmod(0o600)
+        backup_report = create_private_backup(source, backup, authorized=True)
+        if backup_report["snapshot_sha256"] != hashlib.sha256(backup.read_bytes()).hexdigest():
+            raise RuntimeError("Fixture backup fingerprint mismatch.")
         if not delete_donation(source, receipt):
             raise RuntimeError("Fixture withdrawal failed.")
         with closing(sqlite3.connect(backup)) as copy, closing(sqlite3.connect(restored)) as target:
@@ -77,6 +78,7 @@ def rehearse() -> dict[str, object]:
         return {
             "purpose": "synthetic_recovery_rehearsal_only",
             "sqlite_integrity_ok": integrity,
+            "private_backup_verified": backup_report["integrity_check_passed"],
             "stale_snapshot_resurrection_risk_reproduced": True,
             "withdrawal_reconciled_before_export": True,
             "retry_blocked_after_reconciliation": blocked,

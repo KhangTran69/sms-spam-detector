@@ -464,3 +464,22 @@ public or synthetic are refused. The public/synthetic audit and development
 entry points likewise refuse consent-marker columns. This is defense in depth,
 not detection of a deliberately stripped or falsified provenance history;
 the independent custodian must still verify origins and approved fingerprints.
+
+
+### Bounded private backup (operator-only)
+
+After explicit approval and retention maintenance, in an isolated owner-only
+custodian workspace use `python -m src.donation_backup --database /private/current.sqlite3 --output /private/backup.sqlite3 --confirm-authorized-backup`.
+The tool reads one DELETE-journal SQLite snapshot without migrating or
+mutating the source, checks membership and SQLite integrity, fingerprints
+the private copy and publishes exclusively. It refuses an expired snapshot,
+over 100,000 records, over 256 MiB of database pages, or a copy exceeding the
+15-second progress budget. The copy budget does not bound every filesystem
+or SQLite integrity-check call. These are conservative backup safeguards,
+not real storage sizing or recovery-time objectives. The existing review
+export and register limits are unchanged. The snapshot may contain private
+messages and retry tombstones; the SHA-256 digest is private audit evidence,
+not authentication. A snapshot can become stale immediately after release.
+Never serve it, export from it or treat it as current consent without
+independent recovery reconciliation. The disposable recovery rehearsal uses
+this same backup implementation and only fictional records.
