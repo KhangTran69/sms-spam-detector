@@ -152,7 +152,7 @@ def subgroup_diagnostics(
                 "support_spam": metrics["support_spam"],
                 "f1": metrics["f1"],
                 "brier_score": calibration["brier_score"],
-                "ece": calibration["ece"],
+                "ece": calibration["expected_calibration_error"],
             })
         return result
 
