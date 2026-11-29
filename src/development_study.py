@@ -22,7 +22,7 @@ from typing import Any
 
 from sklearn.linear_model import LogisticRegression
 
-from src.consented_data import _norm_label, _read_intake_csv, normalize_intake_columns, validate_batch
+from src.consented_data import MAX_INTAKE_ROWS, _norm_label, _read_intake_csv, normalize_intake_columns, validate_batch
 from src.consented_split import _file_membership_hash
 from src.corpus_audit import PUBLIC_IDS, Corpus, compare_corpora, load_corpus
 from src.dataset_schema import _normalized_message_key, make_group_key
@@ -315,12 +315,12 @@ def study_consented_development(
             or record["split"]["cross_split_duplicate_preflight"] != "passed"
             or type(record["source_rows"]) is not int
             or type(sealed_info["rows"]) is not int
-            or sealed_info["rows"] < 1
-            or type(info["rows"]) is not int
-            or record["source_rows"] != info["rows"] + sealed_info["rows"]
-            or sealed_info["membership_sha256"] != _file_membership_hash(sealed_info["sha256"], sealed_info["rows"])
+            or not 1 <= sealed_info["rows"] <= MAX_INTAKE_ROWS
             or type(info["rows"]) is not int
             or not 4 <= info["rows"] <= MAX_DEVELOPMENT_ROWS
+            or not 1 <= record["source_rows"] <= MAX_INTAKE_ROWS
+            or record["source_rows"] != info["rows"] + sealed_info["rows"]
+            or sealed_info["membership_sha256"] != _file_membership_hash(sealed_info["sha256"], sealed_info["rows"])
             or info["membership_sha256"] != _file_membership_hash(expected_sha256, info["rows"])
         ):
             raise ValueError("Development split manifest evidence refused.")

@@ -342,6 +342,7 @@ prepared linked split may be used for the aggregate-only comparison:
 python -m src.development_study --role consented_development \
   --development /private/dev/consented-development-<source-prefix>.csv \
   --split-manifest /private/dev/consented-split-<source-prefix>.json \
+  --approved-manifest-sha256 <independently-approved-manifest-sha256> \
   --approved-sha256 <independently-approved-development-sha256> \
   --current-database /private/current.sqlite3 --review-export /private/review.csv \
   --confirm-independent-development
