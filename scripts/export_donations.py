@@ -17,15 +17,18 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="New CSV destination outside the repository or under ignored data/donations/ storage.",
     )
+    parser.add_argument(
+        "--research-only", action="store_true", help="Omit review-only donations from custodian staging."
+    )
     args = parser.parse_args(argv)
     try:
-        counts = export_donations(args.database, args.output)
+        counts = export_donations(args.database, args.output, research_only=args.research_only)
     except (OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
     print(
         f"Exported {counts['exported']} active message(s) to pending review; "
         f"{counts['withdrawn']} withdrawn and {counts['pii_blocked']} PII-flagged record(s) omitted. "
-        "No row is labeled for model use."
+        "No row is labeled for model use. Keep raw withdrawal receipts with the custodian."
     )
     return 0
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
@@ -165,7 +166,15 @@ def test_recovery_scope_register_never_grants_new_permission(tmp_path):
         encoding="utf-8",
     )
     register.chmod(0o600)
-    assert reconcile_restored_store(database, register, isolated=True)["research_permissions_downgraded"] == 1
+    with pytest.raises(ValueError, match="approved register fingerprint"):
+        reconcile_restored_store(database, register, isolated=True)
+    with pytest.raises(ValueError, match="fingerprint mismatch"):
+        reconcile_restored_store(database, register, isolated=True, expected_sha256="0" * 64)
+    digest = hashlib.sha256(register.read_bytes()).hexdigest()
+    result = reconcile_restored_store(database, register, isolated=True, expected_sha256=digest)
+    assert result["research_permissions_downgraded"] == 1
+    assert result["register_fingerprint_matched"] is True
+    assert result["register_authenticity_verified"] is False
     with closing(sqlite3.connect(database)) as connection:
         permissions = dict(connection.execute("SELECT record_id, model_research_consent FROM donations"))
     assert permissions == {revoked_scope: 0, never_granted: 0, retained_scope: 1}
@@ -187,3 +196,47 @@ def test_recovery_scrubs_inconsistent_tombstone_and_refuses_extended_retention(t
         )
     with pytest.raises(ValueError, match="retention policy"):
         reconcile_restored_store(database, register, isolated=True)
+
+
+def test_register_replacement_rolls_back_reconciliation(tmp_path, monkeypatch):
+    from src import donation_recovery
+
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    register = _register(tmp_path / "current.json", [])
+    original = donation_recovery._register_bytes
+    reads = 0
+
+    def changed(path):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            _register(path, [donation_record_digest(receipt)])
+        return original(path)
+
+    monkeypatch.setattr(donation_recovery, "_register_bytes", changed)
+    with pytest.raises(ValueError, match="changed during reconciliation"):
+        reconcile_restored_store(database, register, isolated=True)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT withdrawn_at FROM donations").fetchone() == (None,)
+
+
+def test_recovery_register_freshness_boundaries():
+    from src.donation_recovery import REGISTER_MAX_AGE, _read_register
+
+    now = datetime.now(UTC)
+    for age, allowed in (
+        (timedelta(0), True),
+        (REGISTER_MAX_AGE, True),
+        (REGISTER_MAX_AGE + timedelta(microseconds=1), False),
+        (timedelta(microseconds=-1), False),
+    ):
+        content = json.dumps({
+            "schema_version": 1, "as_of_utc": (now - age).isoformat(),
+            "complete": True, "active_record_digests": [],
+        }).encode()
+        if allowed:
+            assert _read_register(content, now=now, expected_sha256=None)[0] == now - age
+        else:
+            with pytest.raises(ValueError, match="current UTC evidence"):
+                _read_register(content, now=now, expected_sha256=None)

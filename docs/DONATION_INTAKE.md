@@ -355,3 +355,16 @@ is held during the fit and computation already performed cannot be undone.
 No model is persisted, no threshold is selected, and no release is authorized.
 The approval flag is an operator assertion, not authenticated governance
 evidence. Do not run this with real records without the requisite approvals.
+
+
+Use `python -m scripts.export_donations --database /private/current.sqlite3 --output /private/research-staging.csv --research-only`
+for a custodian's research-eligible staging snapshot. Filtering occurs inside
+the reserved SQLite query, before message encoding and row-budget accounting.
+The file still contains raw withdrawal receipts and must not be distributed
+to research reviewers. Review-only consent never authorizes research.
+For schema-v2 recovery, supply `--approved-register-sha256` obtained
+independently from the authorized custodian after verifying the complete
+current register. The command checks the exact bytes and rereads the register
+before commit, refusing changes or expiry. A digest does not authenticate
+consent or the custodian; do not derive the approved digest from the same
+untrusted input. Legacy schema v1 still downgrades research permissions.

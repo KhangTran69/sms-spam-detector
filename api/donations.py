@@ -332,8 +332,10 @@ def review_export_row(
     return {key: _spreadsheet_safe_cell(value) for key, value in row.items()}
 
 
-def export_donations(path: Path, output: Path) -> dict[str, int]:
-    """Publish bounded review staging while withdrawals are serialized."""
+def export_donations(path: Path, output: Path, *, research_only: bool = False) -> dict[str, int]:
+    """Publish bounded custodian staging while withdrawals are serialized."""
+    if type(research_only) is not bool:
+        raise ValueError("Research-only selection must be explicit.")
     destination = Path(output).expanduser().resolve()
     private_root = (ROOT / "data" / "donations").resolve()
     if ROOT.resolve() in destination.parents and private_root not in destination.parents:
@@ -352,8 +354,9 @@ def export_donations(path: Path, output: Path) -> dict[str, int]:
                           review_consent, model_research_consent, authorized_to_share
                    FROM donations WHERE withdrawn_at IS NULL AND expires_at > ?
                      AND review_consent=1 AND authorized_to_share=1
+                     AND (?=0 OR model_research_consent=1)
                    ORDER BY created_at, record_id LIMIT ?""",
-                (now, MAX_EXPORT_ROWS + 1),
+                (now, int(research_only), MAX_EXPORT_ROWS + 1),
             )
             withdrawn = int(
                 connection.execute("SELECT COUNT(*) FROM donations WHERE withdrawn_at IS NOT NULL").fetchone()[0]

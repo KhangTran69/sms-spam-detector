@@ -70,6 +70,12 @@ def test_export_uses_staging_schema_and_counts_withdrawals_and_label_status(tmp_
         rows = list(reader)
         assert tuple(reader.fieldnames or ()) == EXPORT_COLUMNS
     assert counts == {"exported": 2, "withdrawn": 1, "pending_review": 2, "pii_blocked": 0}
+    research = tmp_path / "private" / "research-staging.csv"
+    assert export_donations(database, research, research_only=True)["exported"] == 1
+    with research.open(encoding="utf-8", newline="") as handle:
+        selected = list(csv.DictReader(handle))
+    assert [row["record_id"] for row in selected] == [hinted]
+    assert unlabelled not in research.read_text(encoding="utf-8")
     assert {row["record_id"] for row in rows} == {hinted, unlabelled}
     assert all(row["label"] == "" for row in rows)
     assert all(row["review_status"] == "pending_review" for row in rows)
@@ -222,3 +228,22 @@ def test_expiry_during_export_refuses_staged_snapshot(tmp_path, monkeypatch):
     assert not list(tmp_path.glob(".review-*"))
     monkeypatch.setattr(donations, "datetime", datetime)
     assert delete_donation(database, receipt)
+
+
+def test_research_export_budget_applies_to_selected_scope(tmp_path, monkeypatch, capsys):
+    from api import donations
+
+    database = tmp_path / "donations.sqlite3"
+    for research in (False, True):
+        create_donation(
+            database, message=f"Fictional scope fixture {research}", label_hint=None, language="en",
+            notice_version="fixture", review_consent=True, authorized_to_share=True, model_research_consent=research,
+        )
+    monkeypatch.setattr(donations, "MAX_EXPORT_ROWS", 1)
+    with pytest.raises(ValueError, match="row budget"):
+        export_donations(database, tmp_path / "all.csv")
+    output = tmp_path / "research.csv"
+    assert main(["--database", str(database), "--output", str(output), "--research-only"]) == 0
+    assert "1 active message" in capsys.readouterr().out
+    assert "Fictional scope fixture False" not in output.read_text()
+    assert "Fictional scope fixture True" in output.read_text()

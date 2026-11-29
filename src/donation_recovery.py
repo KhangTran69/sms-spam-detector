@@ -7,6 +7,8 @@ This tool cannot authenticate that claim, reopen a service or erase other backup
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import re
 import sqlite3
@@ -33,11 +35,22 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _read_register(path: Path, *, now: datetime) -> tuple[datetime, dict[str, bool], int]:
+def _register_bytes(path: Path) -> bytes:
     with _private_file(path).open("rb") as handle:
         content = handle.read(MAX_REGISTER_BYTES + 1)
     if len(content) > MAX_REGISTER_BYTES:
         raise ValueError("Recovery register exceeds byte budget.")
+    return content
+
+
+def _read_register(
+    content: bytes, *, now: datetime, expected_sha256: str | None
+) -> tuple[datetime, dict[str, bool], int]:
+    if expected_sha256 is not None and (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
+        or not hmac.compare_digest(hashlib.sha256(content).hexdigest(), expected_sha256)
+    ):
+        raise ValueError("Recovery register fingerprint mismatch.")
     register = json.loads(content.decode("utf-8"), object_pairs_hook=_unique_keys)
     if (
         not isinstance(register, dict)
@@ -66,6 +79,8 @@ def _read_register(path: Path, *, now: datetime) -> tuple[datetime, dict[str, bo
             raise ValueError("Duplicate recovery register linkage.")
         # Membership alone does not establish current research permission.
         return as_of, dict.fromkeys(digests, False), version
+    if expected_sha256 is None:
+        raise ValueError("Scope-aware recovery requires an independently approved register fingerprint.")
     if set(register) != common | {"active_records"} or not isinstance(register["active_records"], dict):
         raise ValueError("Recovery register schema invalid.")
     records = register["active_records"]
@@ -76,7 +91,9 @@ def _read_register(path: Path, *, now: datetime) -> tuple[datetime, dict[str, bo
     return as_of, records, version
 
 
-def reconcile_restored_store(database: Path, register: Path, *, isolated: bool = False) -> dict[str, object]:
+def reconcile_restored_store(
+    database: Path, register: Path, *, isolated: bool = False, expected_sha256: str | None = None
+) -> dict[str, object]:
     """Purge expired rows and tombstone unlisted active rows in one transaction.
 
     Missing or contradictory approved records are counted; they are never
@@ -87,7 +104,10 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
     database = _private_file(_validated_database_path(database))
     if database == register.expanduser().resolve():
         raise ValueError("Recovery register must be separate from the restored database.")
-    as_of, approved, register_version = _read_register(register, now=datetime.now(UTC))
+    content = _register_bytes(register)
+    as_of, approved, register_version = _read_register(
+        content, now=datetime.now(UTC), expected_sha256=expected_sha256
+    )
     retained: set[str] = set()
     expired = tombstoned = downgraded = scrubbed = 0
     try:
@@ -149,6 +169,10 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
                         tombstoned += 1
             if not timedelta(0) <= datetime.now(UTC) - as_of <= REGISTER_MAX_AGE:
                 raise ValueError("Recovery register expired before commit.")
+            if _register_bytes(register) != content:
+                raise ValueError("Recovery register changed during reconciliation.")
+            if not timedelta(0) <= datetime.now(UTC) - as_of <= REGISTER_MAX_AGE:
+                raise ValueError("Recovery register expired before commit.")
             connection.commit()
     except sqlite3.Error as exc:
         raise RuntimeError(f"Restored store reconciliation failed ({type(exc).__name__}).") from None
@@ -161,6 +185,7 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
         "research_permissions_downgraded": downgraded,
         "withdrawn_content_scrubbed": scrubbed,
         "register_schema_version": register_version,
+        "register_fingerprint_matched": expected_sha256 is not None,
         "register_authenticity_verified": False,
         "service_reopened": False,
         "external_backups_erased": False,
@@ -172,9 +197,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--current-register", required=True, type=Path)
     parser.add_argument("--confirm-isolated-restore", action="store_true")
+    parser.add_argument("--approved-register-sha256", help="Separately approved register digest, required for schema v2.")
     args = parser.parse_args(argv)
     try:
-        report = reconcile_restored_store(args.database, args.current_register, isolated=args.confirm_isolated_restore)
+        report = reconcile_restored_store(
+            args.database,
+            args.current_register,
+            isolated=args.confirm_isolated_restore,
+            expected_sha256=args.approved_register_sha256,
+        )
     except (OSError, ValueError, RuntimeError, RecursionError, OverflowError):
         print(json.dumps({"status": "recovery_refused"}), file=sys.stderr)
         return 2
