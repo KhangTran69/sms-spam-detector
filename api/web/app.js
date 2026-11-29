@@ -1,11 +1,11 @@
-import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui22-editorial-polish-20261128";
+import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui24-shell-control-20261129";
 import { createShellUpdates } from "./shell-updates.js?v=ui24-shell-control-20261129";
-import { I18N } from "./i18n.js?v=ui22-editorial-polish-20261128";
-import { applyPrivacyMasks, buildPrivacyReview, clearPrivacyReview, detectSensitiveSpans } from "./privacy-preview.js?v=ui22-editorial-polish-20261128";
-import { createHistoryStore } from "./history-store.js?v=ui22-editorial-polish-20261128";
-import { createConnectionStatus } from "./connection-status.js?v=ui22-editorial-polish-20261128";
-import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui22-editorial-polish-20261128";
-import { EXAMPLES } from "./demo-examples.js?v=ui22-editorial-polish-20261128";
+import { I18N } from "./i18n.js?v=ui24-shell-control-20261129";
+import { applyPrivacyMasks, buildPrivacyReview, clearPrivacyReview, detectSensitiveSpans } from "./privacy-preview.js?v=ui24-shell-control-20261129";
+import { createHistoryStore } from "./history-store.js?v=ui24-shell-control-20261129";
+import { createConnectionStatus } from "./connection-status.js?v=ui24-shell-control-20261129";
+import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui24-shell-control-20261129";
+import { EXAMPLES } from "./demo-examples.js?v=ui24-shell-control-20261129";
 
 /* PH SMS Scam Detector — UI logic (no build step, vanilla JS). */
 "use strict";

@@ -302,6 +302,10 @@ def test_service_worker_installs_complete_static_shell_and_never_caches_api(html
         "shell-updates.js",
     ):
         assert f'"/static/{asset}?v={stamp}"' in sw, f"shell must cache the current {asset}"
+    imported_assets = re.findall(r'from "\./([^"]+\.js\?v=[a-z0-9-]+)"', js)
+    assert imported_assets, "app.js must declare versioned module imports"
+    for imported_asset in imported_assets:
+        assert f'"/static/{imported_asset}"' in sw, "precache must match actual import URLs"
     assert '"/static/theme-init.js?v=theme-v1"' in sw
     donate_html = (ROOT / "api" / "web" / "donate.html").read_text(encoding="utf-8")
     donate_stamp = re.search(r"/static/donate\.css\?v=([a-z0-9-]+)", donate_html)
