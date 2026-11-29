@@ -3,25 +3,25 @@
  */
 "use strict";
 
-const CACHE_NAME = "smsd-shell-v31";
+const CACHE_NAME = "smsd-shell-v37";
 const SHELL_ASSETS = [
   "/",
-  "/static/tokens.css?v=ui23-meter-clip-20261128",
-  "/static/styles.css?v=ui23-meter-clip-20261128",
-  "/static/app.js?v=ui23-meter-clip-20261128",
-  "/static/shell-updates.js?v=ui23-meter-clip-20261128",
+  "/static/tokens.css?v=ui24-shell-control-20261129",
+  "/static/styles.css?v=ui24-shell-control-20261129",
+  "/static/app.js?v=ui24-shell-control-20261129",
+  "/static/shell-updates.js?v=ui24-shell-control-20261129",
   "/static/fonts/BricolageGrotesque-var-latin.woff2",
   "/static/fonts/SourceSerif4-var-latin.woff2",
   "/static/fonts/SourceSerif4-Italic-var-latin.woff2",
   "/static/theme-init.js?v=theme-v1",
-  "/static/api-client.js?v=ui23-meter-clip-20261128",
-  "/static/i18n.js?v=ui23-meter-clip-20261128",
-  "/static/privacy-preview.js?v=ui23-meter-clip-20261128",
-  "/static/history-store.js?v=ui23-meter-clip-20261128",
-  "/static/connection-status.js?v=ui23-meter-clip-20261128",
-  "/static/result-format.js?v=ui23-meter-clip-20261128",
-  "/static/demo-examples.js?v=ui23-meter-clip-20261128",
-  "/static/donate.js?v=donate-v9",
+  "/static/api-client.js?v=ui24-shell-control-20261129",
+  "/static/i18n.js?v=ui24-shell-control-20261129",
+  "/static/privacy-preview.js?v=ui24-shell-control-20261129",
+  "/static/history-store.js?v=ui24-shell-control-20261129",
+  "/static/connection-status.js?v=ui24-shell-control-20261129",
+  "/static/result-format.js?v=ui24-shell-control-20261129",
+  "/static/demo-examples.js?v=ui24-shell-control-20261129",
+  "/static/donate.js?v=donate-v14",
   "/static/donate.css?v=donate-v6",
   "/manifest.webmanifest",
 ];
@@ -99,7 +99,7 @@ self.addEventListener("fetch", (event) => {
   // Serve the immutable release installed by this worker. Do not cache runtime
   // network responses: an online release change must not mix files in this shell.
   event.respondWith((async () => {
-    const cached = await caches.match(request, { cacheName: CACHE_NAME });
+    const cached = await caches.match(request, { cacheName: CACHE_NAME, ignoreVary: true });
     if (cached) return cached;
     try {
       return await fetch(request);

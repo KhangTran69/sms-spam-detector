@@ -85,6 +85,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable
@@ -111,8 +112,13 @@ from src.consented_data import (
     validate_batch,
 )
 from src.dataset_schema import _normalized_message_key
-from src.privacy.storage import ensure_private_directory
-from src.review_reconciliation import check_current_expiry, current_review_rows, donation_record_digest
+from src.privacy.storage import ensure_private_directory, publish_private_file
+from src.review_reconciliation import (
+    check_current_expiry,
+    current_review_rows,
+    donation_record_digest,
+    worksheet_donation_digest,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -344,7 +350,7 @@ def load_scam_assessments(payload: Any) -> ScamAssessments:
     for record_id, values in records.items():
         if (
             not isinstance(record_id, str)
-            or not _is_safe_id(record_id)
+            or not (_is_safe_id(record_id) or re.fullmatch(r"donation_[a-f0-9]{64}", record_id))
             or not isinstance(values, dict)
             or set(values) != {"reviewer_a", "reviewer_b", "adjudicated"}
         ):
@@ -402,7 +408,8 @@ def map_confidence(raw: str) -> str | None:
 
 def derive_group(record_id: str) -> str:
     """Deterministic per-record group from the record_id prefix, not content."""
-    return f"grp_{record_id[:12].strip().lower()}"
+    identity = record_id.removeprefix("donation_") if re.fullmatch(r"donation_[a-f0-9]{64}", record_id) else record_id
+    return f"grp_{identity[:12].strip().lower()}"
 
 
 def _consent_findings(entry: dict[str, str], today: date) -> list[str]:
@@ -667,11 +674,11 @@ def write_intake_csv(
             os.fsync(handle.fileno())
         if before_publish is not None:
             before_publish()
-        os.link(temporary, destination)
+        publish_private_file(temporary, destination)
     finally:
         if temporary is not None:
             with contextlib.suppress(OSError):
-                temporary.unlink()
+                temporary.unlink(missing_ok=True)
 
 
 def _translate_findings(report: Any, worksheet_rows: list[int]) -> list[dict[str, Any]]:
@@ -736,20 +743,27 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
     database, export = args.current_database, args.review_export
     if bool(database) != bool(export):
         raise LabelImportError("current_database_and_export_required")
-    if build.frame["consent_version"].str.casefold().eq(RATIFIED_NOTICE.casefold()).any() and not database:
+    linked_worksheet = worksheet["record_id"].astype(str).str.strip().str.startswith("donation_").any()
+    if (
+        linked_worksheet or build.frame["consent_version"].str.casefold().eq(RATIFIED_NOTICE.casefold()).any()
+    ) and not database:
         raise LabelImportError("current_database_and_export_required")
     try:
         if database and export:
             selected = {
-                donation_record_digest(str(worksheet.iloc[number - 2]["record_id"]).strip())
+                worksheet_donation_digest(str(worksheet.iloc[number - 2]["record_id"]).strip())
                 for number in build.worksheet_rows
             }
+            if len(selected) != len(build.worksheet_rows):
+                raise LabelImportError("duplicate_donation_linkage")
             with current_review_rows(database, export, required_digests=selected) as current:
+                by_digest = {donation_record_digest(key): value for key, value in current.items()}
                 digests = []
                 for index, row_number in enumerate(build.worksheet_rows):
                     original = worksheet.iloc[row_number - 2]
                     record_id = str(original["record_id"]).strip()
-                    source_row = current.get(record_id)
+                    digest = worksheet_donation_digest(record_id)
+                    source_row = by_digest.get(digest)
                     final = build.frame.iloc[index]
                     if (
                         source_row is None
@@ -762,8 +776,13 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
                         or source_row["expires_at"] <= datetime.now(UTC).isoformat(timespec="seconds")
                     ):
                         raise LabelImportError("current_review_evidence_mismatch")
-                    digests.append(donation_record_digest(record_id))
+                    digests.append(digest)
                 build.frame["donation_record_digest"] = digests
+                receipt_tokens = set(
+                    re.findall(r"(?<![a-f0-9])[a-f0-9]{32}(?![a-f0-9])", build.frame.to_csv(index=False))
+                )
+                if receipt_tokens.intersection(current):
+                    raise LabelImportError("withdrawal_credential_in_intake")
 
                 def before_publish() -> None:
                     check_current_expiry(current.values())
@@ -790,6 +809,11 @@ def _assert_report_message_free(summary: dict[str, Any], worksheet: pd.DataFrame
         str(value) for column in ("message", "label_hint") if column in worksheet.columns for value in worksheet[column]
     }
     forbidden = {value for value in forbidden if value.strip()}
+    forbidden.update(
+        value
+        for value in worksheet["record_id"].astype(str)
+        if re.fullmatch(r"(?:donation_[a-f0-9]{64}|[a-f0-9]{32})", value)
+    )
     serialized = json.dumps(summary, sort_keys=True)
     if any(value in serialized for value in forbidden):
         raise LabelImportError("report_safety_check_failed")

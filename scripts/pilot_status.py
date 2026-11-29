@@ -25,13 +25,14 @@ data, ``consent_record_id`` values, or ``group`` values. Before anything is
 printed or written, the payload is scanned against the pooled inputs' message,
 consent, and group values and refused if any appear (mirroring the report
 safety check in ``scripts/label_import.py``). The validator in
-``src/consented_data.py`` is never run here; the tool only reuses its public
-header canonicalization helper so intake headers are interpreted identically.
+``src/consented_data.py`` is run for v4 or donation-linked batches, which also
+require current-store reconciliation. Legacy register-only inputs retain
+coverage-only semantics.
 
 Category and language values must match the intake code format; file paths
 are omitted from reports and routine diagnostics. The data is expected to be
 already intake-ready (validator-clean); this tool
-does not re-check consent, retention, or de-identification, and it never
+does not establish legal consent or representative recruitment, and it never
 prints row values -- only counts, code names, and id-shape statistics.
 
 Exit codes: 0 when every ratified minimum is met, 1 when at least one is not
@@ -55,10 +56,11 @@ from typing import Any
 
 import pandas as pd
 
-from src.consented_data import SAFE_CODE, normalize_intake_columns
+from src.consented_data import RATIFIED_NOTICE, SAFE_CODE, normalize_intake_columns, validate_batch
 from src.consented_data import _read_intake_csv as read_private_snapshot
 from src.dataset_schema import LABEL_ALIASES
 from src.privacy.storage import ensure_private_directory
+from src.review_reconciliation import current_intake_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PLAN = ROOT / "docs" / "templates" / "consented-evaluation-plan.json"
@@ -96,7 +98,8 @@ LIMITATIONS = (
     "Raw counts include duplicates; duplicate or incomplete message checks block minimums_met.",
     "Critical legitimate-category support is counted from ham only; raw category totals are retained separately.",
     "Coverage is counted from the declared label, language, category, group, and "
-    "consent_record_id columns; consent, retention, and de-identification are not re-checked here.",
+    "consent_record_id columns; linked donation input requires fresh technical consent and retention checks.",
+    "Legacy register-only status inputs are not revalidated here. Campaign concentration and stratum counts do not prove representative recruitment.",
     "Exit code 1 is a coverage readiness signal only; it never measures model quality.",
 )
 
@@ -130,6 +133,10 @@ class PooledIntake:
     duplicate_messages: int
     duplicate_detection_applied: bool
     missing_group_or_consent_rows: int
+    current_donation_rows: int
+    largest_campaign_fraction: float | None
+    effective_campaign_count: float | None
+    ham_strata: dict[tuple[str, str], tuple[int, int]]
     forbidden: tuple[str, ...]
 
 
@@ -176,11 +183,14 @@ def _duplicate_message_count(values: pd.Series) -> int:
     return duplicates
 
 
-def pool_intake(paths: Sequence[str | Path]) -> PooledIntake:
+def pool_intake(
+    paths: Sequence[str | Path], *, current_database: Path | None = None, review_export: Path | None = None
+) -> PooledIntake:
     """Pool the operator-supplied intake CSVs into privacy-safe counts."""
     if not paths:
         raise ValueError("At least one intake CSV path is required.")
     frames: list[pd.DataFrame] = []
+    guarded: list[pd.DataFrame] = []
     total_rows = 0
     has_message = False
     complete_message_check = True
@@ -196,7 +206,30 @@ def pool_intake(paths: Sequence[str | Path]) -> PooledIntake:
         complete_message_check = complete_message_check and bool(
             MESSAGE_COLUMN in frame.columns and frame[MESSAGE_COLUMN].astype(str).str.strip().ne("").all()
         )
+        linked = (
+            "donation_record_digest" in frame and frame["donation_record_digest"].astype(str).str.strip().ne("").any()
+        )
+        ratified = (
+            "consent_version" in frame
+            and frame["consent_version"].astype(str).str.strip().str.casefold().eq(RATIFIED_NOTICE.casefold()).any()
+        )
+        if linked or ratified:
+            try:
+                if not validate_batch(frame, purpose="training").valid:
+                    raise ValueError
+            except ValueError:
+                raise ValueError("Donation-linked coverage input failed consent preflight.") from None
+            guarded.append(frame)
         frames.append(frame.reindex(columns=[*STATUS_COLUMNS, MESSAGE_COLUMN], fill_value=""))
+    if guarded:
+        current = pd.concat(guarded, ignore_index=True).fillna("")
+        try:
+            with current_intake_rows(current, current_database, review_export) as check:
+                check()
+        except (OSError, ValueError, RuntimeError):
+            raise ValueError("Current donation reconciliation required or refused for coverage.") from None
+    elif current_database is not None or review_export is not None:
+        raise ValueError("Current donation context supplied without linked coverage input.")
     pooled = pd.concat(frames, ignore_index=True).fillna("")
 
     consent_values = pooled["consent_record_id"].astype(str).str.strip().str.casefold()
@@ -218,7 +251,26 @@ def pool_intake(paths: Sequence[str | Path]) -> PooledIntake:
 
     duplicate_messages = _duplicate_message_count(pooled[MESSAGE_COLUMN]) if has_message else 0
 
+    group_counts = group_values[group_values != ""].value_counts()
+    group_total = int(group_counts.sum())
+    largest_campaign_fraction = float(group_counts.max() / group_total) if group_total else None
+    effective_campaign_count = (
+        float(group_total**2 / sum(int(count) ** 2 for count in group_counts)) if group_total else None
+    )
+    strata: dict[tuple[str, str], tuple[int, int]] = {}
+    ham = pd.DataFrame(
+        {
+            "language": _normalized_codes(pooled["language"]),
+            "category": _normalized_codes(pooled["category"]),
+            "group": group_values,
+        }
+    ).loc[normalized_labels == "ham"]
+    for (language, category), rows in ham.groupby(["language", "category"]):
+        strata[(str(language), str(category))] = (len(rows), int(rows.loc[rows["group"] != "", "group"].nunique()))
     private_sources = [pooled["consent_record_id"].astype(str), pooled["group"].astype(str)]
+    private_sources.extend(
+        frame["donation_record_digest"].astype(str) for frame in guarded if "donation_record_digest" in frame
+    )
     if has_message:
         private_sources.append(pooled[MESSAGE_COLUMN].astype(str))
     forbidden = tuple(sorted({value.strip() for series in private_sources for value in series if value.strip()}))
@@ -236,6 +288,10 @@ def pool_intake(paths: Sequence[str | Path]) -> PooledIntake:
         duplicate_messages=duplicate_messages,
         duplicate_detection_applied=complete_message_check,
         missing_group_or_consent_rows=int(((consent_values == "") | (group_values == "")).sum()),
+        current_donation_rows=sum(len(frame) for frame in guarded),
+        largest_campaign_fraction=largest_campaign_fraction,
+        effective_campaign_count=effective_campaign_count,
+        ham_strata=strata,
         forbidden=forbidden,
     )
 
@@ -380,6 +436,22 @@ def build_report(pooled: PooledIntake, minimums: CoverageMinimums) -> dict[str, 
             "messages": pooled.messages,
             "donors": pooled.donors,
             "campaign_groups": pooled.campaign_groups,
+        },
+        "sampling_diagnostics": {
+            "current_donation_rows_checked": pooled.current_donation_rows,
+            "largest_campaign_fraction": pooled.largest_campaign_fraction,
+            "effective_campaign_count": pooled.effective_campaign_count,
+            "legitimate_language_category_support": {
+                language: {
+                    category: {
+                        "rows": pooled.ham_strata.get((language, category), (0, 0))[0],
+                        "campaign_groups": pooled.ham_strata.get((language, category), (0, 0))[1],
+                    }
+                    for category in ("otp", "bank_alert", "delivery")
+                }
+                for language in minimums.language
+            },
+            "representativeness_established": False,
         },
         "labels": dict(pooled.labels),
         "counts": {
@@ -528,6 +600,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional JSON report destination outside the repository or under ignored data/donations/ storage.",
     )
+    parser.add_argument("--current-database", type=Path, help="Current authoritative donation store.")
+    parser.add_argument("--review-export", type=Path, help="Unmodified current private review export.")
     args = parser.parse_args(argv)
 
     try:
@@ -536,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
             for source in [*args.csv, args.plan]:
                 if output == source.resolve() or (output.exists() and source.exists() and output.samefile(source)):
                     raise ValueError("Status report must not overwrite an intake CSV or coverage plan.")
-        pooled = pool_intake(args.csv)
+        pooled = pool_intake(args.csv, current_database=args.current_database, review_export=args.review_export)
         minimums = load_minimums(args.plan)
         report = build_report(pooled, minimums)
         summary = format_summary(report)

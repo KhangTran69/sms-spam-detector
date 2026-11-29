@@ -342,3 +342,43 @@ def test_case_aliases_cannot_create_separate_campaign_groups():
     )
     report = validate_batch(pd.DataFrame([first, second]), today=date(2026, 10, 21))
     assert "inconsistent_campaign_group_spelling" in {item.rule for item in report.findings}
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "rule"),
+    [
+        ("consent_date", "2026-11-01T00:00:00Z", "consent_date_invalid"),
+        ("retention_until", "2027-01-30T00:00:00Z", "retention_expired_or_invalid"),
+        ("received_at", "11/01/2026", "received_at_invalid"),
+        ("received_at", "2026-11-01T12:00:00", "received_at_invalid"),
+        ("received_at", "2026-11-01T23:59:59-08:00", "received_at_after_consent"),
+        ("donation_record_digest", "a" * 63, "invalid_donation_linkage"),
+    ],
+)
+def test_linked_intake_uses_canonical_dates_and_explicit_receipt_timezone(field, value, rule):
+    row = valid_batch_row(
+        consent_version="2026-11-01-v4",
+        consent_date="2026-11-01",
+        retention_until="2027-01-30",
+        received_at="2026-11-01T12:00:00+08:00",
+        donation_record_digest="a" * 64,
+    )
+    today = date(2026, 11, 28)
+    assert validate_batch(pd.DataFrame([row]), today=today, purpose="training").valid
+    row[field] = value
+    report = validate_batch(pd.DataFrame([row]), today=today, purpose="training")
+    assert rule in {finding.rule for finding in report.findings}
+
+
+def test_duplicate_linkage_and_legacy_notice_cannot_extend_linked_retention():
+    first = valid_batch_row(donation_record_digest="a" * 64)
+    second = valid_batch_row(
+        donation_record_digest="a" * 64,
+        message="Fictional separate delivery notification.",
+        group="campaign_other",
+        consent_record_id="consent_other",
+    )
+    result = validate_batch(pd.DataFrame([first, second]), today=date(2026, 10, 21), purpose="training")
+    assert {"duplicate_donation_linkage", "retention_exceeds_ratified_notice"} <= {
+        finding.rule for finding in result.findings
+    }

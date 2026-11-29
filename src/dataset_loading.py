@@ -42,6 +42,7 @@ from src.dataset_schema import (  # noqa: F401
     make_group_key,
 )
 from src.preprocess import PHONE_RE, URL_RE
+from src.private_provenance import PRIVATE_COLUMNS, PROVENANCE_FIELDS, canonical_column, private_provenance_value
 
 
 def _source_label(role: str) -> str:
@@ -144,6 +145,33 @@ def _load_one(
     source_label = _source_label(role)
     content, df = _read_csv_snapshot(path)
     source_hash = hashlib.sha256(content).hexdigest()
+    # Pandas can silently rename duplicate headers or infer an index from
+    # malformed rows. Reparse consent-bearing snapshots strictly before use.
+    from src.consented_data import normalize_intake_columns, parse_intake_snapshot
+
+    initial_names = {canonical_column(str(column)) for column in df.columns}
+    has_consent_metadata = bool(initial_names & PRIVATE_COLUMNS) or any(
+        private_provenance_value(str(column), str(value))
+        for column in df.columns
+        if canonical_column(str(column)) in PROVENANCE_FIELDS
+        for value in df[column].unique()
+    )
+    kind_column = next(
+        (column for column in df.columns if str(column).strip().lower().replace(" ", "_") == "data_kind"), None
+    )
+    has_consent_kind = (
+        kind_column is not None
+        and df[kind_column].astype(str).str.strip().str.lower().isin({"consented", "real"}).any()
+    )
+    if has_consent_metadata or has_consent_kind:
+        try:
+            df = normalize_intake_columns(parse_intake_snapshot(content))
+        except ValueError:
+            raise DatasetError("Consented dataset must use the strict intake CSV schema.") from None
+        if has_consent_metadata and (
+            "data_kind" not in df or not df["data_kind"].str.strip().str.lower().isin({"consented", "real"}).all()
+        ):
+            raise DatasetError("Consent metadata requires exclusively consented provenance.")
     if df.empty:
         raise DatasetError(f"{source_label} has columns but no data rows.")
     lookup = _column_lookup(df, path)

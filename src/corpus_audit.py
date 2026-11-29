@@ -24,6 +24,7 @@ from src.dataset_schema import (
     _normalized_message_key,
     make_group_key,
 )
+from src.private_provenance import PRIVATE_COLUMNS, canonical_column, private_provenance_value
 
 PUBLIC_IDS = {
     "uci": "uci-sms-spam-collection-228",
@@ -47,6 +48,8 @@ class Corpus:
     labels: tuple[str, ...]
     source_hashes: tuple[str, ...]
     groups: tuple[str, ...] = ()
+    languages: tuple[str, ...] = ()
+    categories: tuple[str, ...] = ()
 
 
 def load_corpus(role: str, paths: list[Path]) -> Corpus:
@@ -59,6 +62,8 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
     labels: list[str] = []
     hashes: list[str] = []
     groups: list[str] = []
+    languages: list[str] = []
+    categories: list[str] = []
     total_bytes = 0
     for path in paths:
         with path.open("rb") as handle:
@@ -72,11 +77,19 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
         required = {"message", "label", "data_kind"}
         if role in PUBLIC_IDS:
             required.add("dataset_id")
-        if len(fields) != len(set(fields)) or not required.issubset(fields):
+        normalized_fields = [canonical_column(field) for field in fields]
+        if (
+            len(normalized_fields) != len(set(normalized_fields))
+            or len(fields) > 64
+            or not required.issubset(fields)
+            or set(normalized_fields) & PRIVATE_COLUMNS
+        ):
             raise ValueError("Expected normalized public or synthetic CSV columns.")
         for row in reader:
             if None in row or any(value is None for value in row.values()):
                 raise ValueError("Malformed CSV row.")
+            if any(private_provenance_value(field, value) for field, value in row.items()):
+                raise ValueError("Private derivative provenance is not permitted in a public or synthetic corpus.")
             expected_kind = "public" if role in PUBLIC_IDS else "synthetic"
             if row["data_kind"] != expected_kind or (role in PUBLIC_IDS and row["dataset_id"] != PUBLIC_IDS[role]):
                 raise ValueError("Corpus provenance does not match its approved role.")
@@ -87,11 +100,15 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
             labels.append(label)
             group = (row.get("group") or "").strip().casefold()
             groups.append("" if group == "unknown" else group)
+            languages.append((row.get("language") or "").strip().casefold())
+            categories.append((row.get("category") or "").strip().casefold())
             if len(messages) > MAX_ROWS:
                 raise ValueError("Corpus exceeds the local audit row budget.")
     if not messages:
         raise ValueError("Corpus is empty.")
-    return Corpus(role, tuple(messages), tuple(labels), tuple(hashes), tuple(groups))
+    return Corpus(
+        role, tuple(messages), tuple(labels), tuple(hashes), tuple(groups), tuple(languages), tuple(categories)
+    )
 
 
 def _overlap(left: list[str], right: list[str]) -> dict[str, int]:

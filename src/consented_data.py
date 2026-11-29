@@ -216,6 +216,7 @@ def validate_batch(
     category_counts: dict[str, int] = {}
     group_ids: set[str] = set()
     consent_ids: set[str] = set()
+    donation_digests: set[str] = set()
     message_keys: dict[str, str | None] = {}
     group_spellings: dict[str, set[str]] = {}
     template_groups: dict[str, list[tuple[int, str]]] = {}
@@ -292,10 +293,22 @@ def validate_batch(
             findings.append(Finding(row_number, "consent_does_not_cover_evaluation"))
         if not SAFE_CODE.fullmatch(values["consent_version"]):
             findings.append(Finding(row_number, "consent_version_missing"))
+        digest = values.get("donation_record_digest", "")
+        linked = bool(digest) or values["consent_version"].casefold() == RATIFIED_NOTICE.casefold()
+        if digest:
+            if not re.fullmatch(r"[a-f0-9]{64}", digest):
+                findings.append(Finding(row_number, "invalid_donation_linkage"))
+            elif digest in donation_digests:
+                findings.append(Finding(row_number, "duplicate_donation_linkage"))
+            donation_digests.add(digest)
         consent_date = _valid_iso_date(values["consent_date"])
+        if linked and (consent_date is None or values["consent_date"] != consent_date.isoformat()):
+            consent_date = None
         if consent_date is None or consent_date > today:
             findings.append(Finding(row_number, "consent_date_invalid"))
         retention_until = _valid_iso_date(values["retention_until"])
+        if linked and (retention_until is None or values["retention_until"] != retention_until.isoformat()):
+            retention_until = None
         if (
             retention_until is None
             or retention_until < today
@@ -303,7 +316,7 @@ def validate_batch(
         ):
             findings.append(Finding(row_number, "retention_expired_or_invalid"))
         if (
-            values["consent_version"].casefold() == RATIFIED_NOTICE.casefold()
+            linked
             and consent_date is not None
             and retention_until is not None
             and retention_until - consent_date > timedelta(days=RATIFIED_RETENTION_DAYS)
@@ -312,8 +325,18 @@ def validate_batch(
         if purpose == "evaluation" and not values.get("received_at", ""):
             findings.append(Finding(row_number, "received_at_required_for_evaluation"))
         elif "received_at" in values and values["received_at"]:
-            received = pd.to_datetime(values["received_at"], errors="coerce", utc=True)
-            if pd.isna(received) or received.date() > today:
+            raw_received = values["received_at"]
+            # Linked research chronology must not infer a timezone or parse
+            # ambiguous locale-dependent dates. Legacy records keep their
+            # historical parser and acceptance policy.
+            strict_received = not linked or bool(
+                re.fullmatch(
+                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})",
+                    raw_received,
+                )
+            )
+            received = pd.to_datetime(raw_received, errors="coerce", utc=True)
+            if not strict_received or pd.isna(received) or received.date() > today:
                 findings.append(Finding(row_number, "received_at_invalid"))
             elif consent_date is not None and received.date() > consent_date:
                 findings.append(Finding(row_number, "received_at_after_consent"))
@@ -439,6 +462,14 @@ def _read_intake_csv(path: str | Path) -> tuple[bytes, pd.DataFrame]:
     try:
         with Path(path).open("rb") as handle:
             content = handle.read(MAX_INTAKE_BYTES + 1)
+        return content, parse_intake_snapshot(content)
+    except OSError as exc:
+        raise ValueError(f"Could not read intake CSV ({type(exc).__name__}).") from None
+
+
+def parse_intake_snapshot(content: bytes) -> pd.DataFrame:
+    """Strictly parse already-read bytes without a second file read."""
+    try:
         if len(content) > MAX_INTAKE_BYTES:
             raise ValueError("Intake CSV exceeds the byte budget.")
         reader = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""), strict=True)
@@ -459,8 +490,8 @@ def _read_intake_csv(path: str | Path) -> tuple[bytes, pd.DataFrame]:
             rows.append(row)
             if len(rows) > MAX_INTAKE_ROWS:
                 raise ValueError("Intake CSV exceeds the row budget.")
-        return content, pd.DataFrame(rows, columns=headers, dtype=str)
-    except (OSError, UnicodeError, csv.Error) as exc:
+        return pd.DataFrame(rows, columns=headers, dtype=str)
+    except (UnicodeError, csv.Error) as exc:
         raise ValueError(f"Could not read intake CSV ({type(exc).__name__}).") from None
 
 

@@ -39,7 +39,7 @@ async function main() {
     const selectors = [
       '#donation-form', '#donation-message', '#donation-label-hint', '#donation-language',
       '#donation-consent', '#donation-authorized', '#donation-research-consent',
-      '#donation-submit', '#donation-status', '#donation-pii-findings',
+      '#donation-submit', '#donation-status', '#withdrawal-status', '#donation-pii-findings',
       '#donation-withdrawal-form', '#donation-withdrawal-id', '#donation-withdraw',
     ];
     const nodes = Object.fromEntries(selectors.map((selector) => [selector, {
@@ -88,6 +88,7 @@ async function main() {
   assert.equal(stalledSubmitRequests, 1, 'a timed-out donation request is never automatically resent');
   assert.equal(stalledSubmitDocument.nodes['#donation-submit'].disabled, false,
     'submission control is restored after timeout');
+  assert.equal(stalledSubmitDocument.nodes['#donation-submit'].focused, true);
   assert.match(stalledSubmitDocument.nodes['#donation-status'].textContent, /outcome may be uncertain/i,
     'timeout explains that server-side acceptance may have happened');
   assert.equal(stalledSubmitDocument.nodes['#donation-message'].value, 'Synthetic local fixture',
@@ -100,9 +101,10 @@ async function main() {
   createDonationForm({
     documentRef: retryDocument,
     fetchImpl: async (_url, options) => {
+      assert.equal(options.redirect, 'error', 'private donation body must not follow redirects');
       sent.push(JSON.parse(options.body));
       if (sent.length === 1) throw new Error('simulated lost receipt');
-      return { ok: true, status: 201, json: async () => ({ record_id: 'c'.repeat(32) }) };
+      return { ok: true, status: 201, json: async () => ({ status: 'received', record_id: 'c'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }) };
     },
   });
   await submit(retryDocument.nodes['#donation-form']);
@@ -114,6 +116,66 @@ async function main() {
   assert.equal(sent.length, 2);
   assert.match(sent[0].submission_key, /^[a-f0-9]{32}$/);
   assert.deepEqual(sent[0], sent[1], 'manual retry reuses the opaque key and exact choices');
+
+  for (const invalid of [
+    { status: 'received', record_id: 'a'.repeat(32), notice_version: 'wrong', retention_days: 90 },
+    { status: 'received', record_id: 'a'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 900 },
+    { status: 'unknown', record_id: 'a'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 },
+  ]) {
+    const document = donationDocument();
+    createDonationForm({
+      documentRef: document,
+      fetchImpl: async () => ({ ok: true, status: 201, json: async () => invalid }),
+    });
+    await submit(document.nodes['#donation-form']);
+    assert.match(document.nodes['#donation-status'].textContent, /could not confirm/i);
+    assert.equal(document.nodes['#donation-message'].value, 'Synthetic local fixture');
+    assert.equal(document.nodes['#donation-withdrawal-id'].value, '');
+  }
+
+  for (const failure of [
+    { status: 400, json: async () => { throw new SyntaxError("fictional proxy HTML"); } },
+    { status: 422, json: async () => ({ error: { code: "unknown", message: "Fictional gateway failure" } }) },
+    { status: 400, json: async () => ({ error: { code: "notice_version_mismatch" } }) },
+  ]) {
+    const document = donationDocument();
+    const requests = [];
+    createDonationForm({
+      documentRef: document,
+      fetchImpl: async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        if (requests.length === 1) return { ok: false, ...failure };
+        return { ok: true, status: 201, json: async () => ({
+          status: 'received', record_id: 'e'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90,
+        }) };
+      },
+    });
+    await submit(document.nodes['#donation-form']);
+    assert.match(document.nodes['#donation-status'].textContent, /uncertain/i);
+    document.nodes['#donation-message'].value = 'Edited fictional fixture';
+    await submit(document.nodes['#donation-form']);
+    assert.equal(requests.length, 1);
+    document.nodes['#donation-message'].value = 'Synthetic local fixture';
+    await submit(document.nodes['#donation-form']);
+    assert.deepEqual(requests[0], requests[1]);
+  }
+
+  const definitiveDocument = donationDocument();
+  const definitiveRequests = [];
+  createDonationForm({
+    documentRef: definitiveDocument,
+    fetchImpl: async (_url, options) => {
+      definitiveRequests.push(JSON.parse(options.body));
+      return { ok: false, status: 422, json: async () => ({
+        error: { code: 'validation_error', message: 'Fictional validation rejection' },
+      }) };
+    },
+  });
+  await submit(definitiveDocument.nodes['#donation-form']);
+  definitiveDocument.nodes['#donation-message'].value = 'Edited fictional fixture';
+  await submit(definitiveDocument.nodes['#donation-form']);
+  assert.equal(definitiveRequests.length, 2);
+  assert.notEqual(definitiveRequests[0].submission_key, definitiveRequests[1].submission_key);
 
   const uncertainDocument = donationDocument();
   const uncertainRequests = [];
@@ -130,7 +192,7 @@ async function main() {
       if (uncertainRequests.length === 2) {
         return { ok: false, status: 422, json: async () => ({ error: { message: 'Fixture rejection' } }) };
       }
-      return { ok: true, status: 201, json: async () => ({ record_id: 'd'.repeat(32) }) };
+      return { ok: true, status: 201, json: async () => ({ status: 'received', record_id: 'd'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }) };
     },
   });
   await submit(uncertainDocument.nodes['#donation-form']);
@@ -152,12 +214,14 @@ async function main() {
   createDonationForm({
     documentRef: stalledWithdrawalDocument,
     timeoutMs: 5,
-    fetchImpl: (url, { method, body, signal }) => {
+    fetchImpl: (url, { method, body, signal, redirect }) => {
+      assert.equal(redirect, 'error');
       stalledWithdrawalRequests += 1;
       if (url === '/donate' && method === 'POST') {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ record_id: 'a'.repeat(32), retention_days: 90 }),
+          status: 201,
+          json: async () => ({ status: 'received', record_id: 'a'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }),
         });
       }
       assert.equal(url, '/donate', 'withdrawal capability is not placed in a URL path');
@@ -174,6 +238,7 @@ async function main() {
   await submit(stalledWithdrawalDocument.nodes['#donation-form']);
   assert.equal(stalledWithdrawalDocument.nodes['#donation-withdrawal-id'].value, 'a'.repeat(32),
     'withdrawal ID is displayed in a user-copyable field');
+  assert.equal(stalledWithdrawalDocument.nodes['#donation-withdrawal-id'].focused, true);
   assert.equal(stalledWithdrawalDocument.nodes['#donation-consent'].checked, false,
     'review consent must be re-selected for each donation');
   assert.equal(stalledWithdrawalDocument.nodes['#donation-authorized'].checked, false,
@@ -184,8 +249,29 @@ async function main() {
   assert.equal(stalledWithdrawalRequests, 2, 'a timed-out withdrawal is never automatically resent');
   assert.equal(stalledWithdrawalDocument.nodes['#donation-withdraw'].disabled, false,
     'withdrawal control is restored after timeout');
-  assert.match(stalledWithdrawalDocument.nodes['#donation-status'].textContent, /could not confirm/i,
+  assert.equal(stalledWithdrawalDocument.nodes['#donation-withdraw'].focused, true);
+  assert.match(stalledWithdrawalDocument.nodes['#withdrawal-status'].textContent, /could not confirm/i,
     'withdrawal timeout does not claim deletion failed or succeeded');
+
+  for (const payload of [null, { status: "ok" }, { status: "withdrawn" }]) {
+    const document = donationDocument();
+    document.nodes['#donation-withdrawal-id'].value = 'c'.repeat(32);
+    createDonationForm({
+      documentRef: document,
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => {
+          if (payload === null) throw new SyntaxError("fictional non-JSON response");
+          return payload;
+        },
+      }),
+    });
+    await submit(document.nodes['#donation-withdrawal-form']);
+    const status = document.nodes['#withdrawal-status'].textContent;
+    assert.match(status, payload?.status === 'withdrawn' ? /erasure is not confirmed/i : /could not confirm/i);
+    assert.equal(document.nodes['#donation-withdrawal-id'].value, 'c'.repeat(32));
+    assert.equal(document.nodes['#donation-withdraw'].disabled, false);
+  }
 
   const researchConsentDocument = donationDocument();
   researchConsentDocument.nodes['#donation-research-consent'].checked = true;
@@ -194,7 +280,7 @@ async function main() {
     documentRef: researchConsentDocument,
     fetchImpl: async (_url, options) => {
       submittedDonation = JSON.parse(options.body);
-      return { ok: true, json: async () => ({ record_id: 'c'.repeat(32), retention_days: 90 }) };
+      return { ok: true, status: 201, json: async () => ({ status: 'received', record_id: 'c'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }) };
     },
   });
   await submit(researchConsentDocument.nodes['#donation-form']);
@@ -402,6 +488,30 @@ async function main() {
       assert.equal(reloads, 1, 'reload guard suppresses a repeat reload for the same generation');
       updates.showBanner();
       assert.equal(updates.snapshot().bannerShown, true, 'banner can be forced (stale-shell API responses)');
+    } finally {
+      updates.dispose();
+    }
+  }
+
+  {
+    // Initial control can arrive before registration resolves and attach runs.
+    const worker = shellFakeServiceWorker(null);
+    const { banner, reloadButton } = shellBannerNodes();
+    const updates = createShellUpdates({
+      serviceWorker: worker,
+      documentRef: shellBannerDocument(false),
+      sessionStorageRef: shellStorage(),
+      translate: (key) => key,
+      banner,
+      reloadButton,
+      updateIntervalMs: 60_000,
+    });
+    try {
+      worker.controller = { scriptURL: 'first' };
+      updates.attach({ update: async () => {} });
+      worker.controller = { scriptURL: 'second' };
+      worker.emit('controllerchange', {});
+      assert.equal(updates.snapshot().bannerShown, true, 'claim before attach must not hide the next update');
     } finally {
       updates.dispose();
     }

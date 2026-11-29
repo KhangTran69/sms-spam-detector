@@ -10,7 +10,7 @@ async function fetchBounded(fetchImpl, url, options, timeoutMs, { parseJson = fa
     controller.abort();
   }, timeoutMs);
   try {
-    const response = await fetchImpl(url, { ...options, signal: controller.signal });
+    const response = await fetchImpl(url, { ...options, redirect: "error", signal: controller.signal });
     let data = null;
     if (parseJson) {
       try {
@@ -86,6 +86,7 @@ export function createDonationForm({
   const modelResearchConsent = documentRef.querySelector("#donation-research-consent");
   const submitButton = documentRef.querySelector("#donation-submit");
   const status = documentRef.querySelector("#donation-status");
+  const withdrawalStatus = documentRef.querySelector("#withdrawal-status");
   const findings = documentRef.querySelector("#donation-pii-findings");
   const withdrawalForm = documentRef.querySelector("#donation-withdrawal-form");
   const withdrawalId = documentRef.querySelector("#donation-withdrawal-id");
@@ -147,6 +148,8 @@ export function createDonationForm({
       pendingSubmission = { body, key: globalThis.crypto.randomUUID().replaceAll("-", ""), uncertain: false };
     }
     withdrawalId.value = "";
+    withdrawalStatus.textContent = "";
+    let focusAfter = submitButton;
     setSubmitting(true);
     setStatus("Submitting once to this local detector service…");
     try {
@@ -159,32 +162,45 @@ export function createDonationForm({
       const error = data?.error;
       if (!response.ok) {
         // A later rejection cannot settle an earlier ambiguous attempt.
-        const definitiveRejection = [400, 415, 422].includes(response.status)
-          || error?.code === "notice_version_mismatch";
+        const rejectionCodes = {
+          400: ["invalid_json", "consent_required", "sharing_authorization_required"],
+          415: ["unsupported_media_type"],
+          422: ["validation_error", "pii_detected"],
+          409: ["notice_version_mismatch"],
+        };
+        // An HTML/proxy rejection can arrive after storage succeeded. Only
+        // the known application error contract settles a first attempt.
+        const definitiveRejection = rejectionCodes[response.status]?.includes(error?.code) === true;
         if (definitiveRejection && !pendingSubmission.uncertain) {
           pendingSubmission = null;
         } else {
           pendingSubmission.uncertain = true;
         }
         setSubmitting(false);
-        if (error?.code === "pii_detected" && Array.isArray(error.details)) {
+        if (definitiveRejection && error?.code === "pii_detected" && Array.isArray(error.details)) {
           renderPiiFindings(findings, error.details, documentRef);
           message.setAttribute("aria-invalid", "true");
           message.setAttribute("aria-describedby", "donation-message-help donation-pii-findings");
+          focusAfter = message;
           message.focus();
         }
-        const failure = error?.message || "Could not submit. Review the form and choose Submit again to retry manually.";
+        const failure = definitiveRejection && typeof error?.message === "string"
+          ? error.message
+          : "Could not confirm whether the donation was stored. Review the unchanged form and retry manually or contact the operator.";
         setStatus(pendingSubmission?.uncertain
           ? failure + " The earlier submission outcome may still be uncertain. Keep the same form and check with the operator."
           : failure);
         return;
       }
       const recordId = typeof data?.record_id === "string" ? data.record_id : null;
-      if (!recordId || !/^[a-f0-9]{32}$/.test(recordId)) {
+      if (response.status !== 201 || data?.status !== "received"
+        || data?.notice_version !== PRIVACY_NOTICE_VERSION || data?.retention_days !== 90
+        || !recordId || !/^[a-f0-9]{32}$/.test(recordId)) {
         throw new Error("The service response did not include a valid withdrawal ID.");
       }
       pendingSubmission = null;
       withdrawalId.value = recordId;
+      focusAfter = withdrawalId;
       message.value = "";
       consent.checked = false;
       authorizedToShare.checked = false;
@@ -192,7 +208,7 @@ export function createDonationForm({
       const researchStatus = payload.model_research_consent
         ? " Your separate model-research choice was recorded; inclusion still requires independent review and approval."
         : " No model-research consent was given.";
-      setStatus(`Received for local review. Stored for up to ${data?.retention_days || 90} days. It is not a verified label.${researchStatus}`);
+      setStatus(`Received for local review. Stored for up to 90 days. It is not a verified label.${researchStatus}`);
     } catch (error) {
       if (pendingSubmission) pendingSubmission.uncertain = true;
       if (error.timeout) {
@@ -202,6 +218,11 @@ export function createDonationForm({
       }
     } finally {
       setSubmitting(false);
+      // Move focus to the newly available receipt on success. For a failed
+      // request restore the disabled trigger only when focus was lost.
+      if (focusAfter === withdrawalId || !documentRef.activeElement || documentRef.activeElement === documentRef.body) {
+        focusAfter.focus();
+      }
     }
   });
 
@@ -213,28 +234,27 @@ export function createDonationForm({
     withdrawalButton.disabled = true;
     withdrawalId.disabled = true;
     submitButton.disabled = true;
-    setStatus("Withdrawing the local donation…");
+    withdrawalStatus.textContent = "Sending withdrawal request…";
     try {
-      const { response } = await fetchBounded(fetchImpl, "/donate", {
+      const { response, data } = await fetchBounded(fetchImpl, "/donate", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ record_id: recordId }),
         cache: "no-store",
-      }, timeoutMs);
-      if (!response.ok) throw new Error("withdrawal failed");
-      setStatus(
-        "Withdrawal request received. The service cannot confirm a “Withdrawn” status or whether this ID matched a record. Keep this ID and contact the operator to confirm whether the message and label hint were erased.",
-      );
+      }, timeoutMs, { parseJson: true });
+      if (!response.ok || data?.status !== "withdrawn") throw new Error("Withdrawal acknowledgment unavailable.");
+      withdrawalStatus.textContent = "Withdrawal request received. Erasure is not confirmed: the service does not reveal whether this ID matched a record. Keep the ID privately and ask the operator to verify erasure.";
     } catch (error) {
       if (error.timeout) {
-        setStatus("The local service timed out. We could not confirm whether withdrawal completed; the request was not automatically retried. Keep the ID and contact the operator if unsure.");
+        withdrawalStatus.textContent = "The local service timed out. We could not confirm whether withdrawal completed; the request was not automatically retried. Keep the ID and contact the operator if unsure.";
       } else {
-        setStatus("Could not confirm whether withdrawal completed. The request was not automatically retried; keep the ID and contact the operator if unsure.");
+        withdrawalStatus.textContent = "Could not confirm whether withdrawal completed. The request was not automatically retried; keep the ID and contact the operator if unsure.";
       }
     } finally {
       withdrawalButton.disabled = false;
       withdrawalId.disabled = false;
       submitButton.disabled = false;
+      if (!documentRef.activeElement || documentRef.activeElement === documentRef.body) withdrawalButton.focus();
     }
   });
 }

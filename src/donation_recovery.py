@@ -7,6 +7,8 @@ This tool cannot authenticate that claim, reopen a service or erase other backup
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import re
 import sqlite3
@@ -33,11 +35,22 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _read_register(path: Path, *, now: datetime) -> tuple[datetime, dict[str, bool], int]:
+def _register_bytes(path: Path) -> bytes:
     with _private_file(path).open("rb") as handle:
         content = handle.read(MAX_REGISTER_BYTES + 1)
     if len(content) > MAX_REGISTER_BYTES:
         raise ValueError("Recovery register exceeds byte budget.")
+    return content
+
+
+def _read_register(
+    content: bytes, *, now: datetime, expected_sha256: str | None
+) -> tuple[datetime, dict[str, bool], int]:
+    if expected_sha256 is not None and (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
+        or not hmac.compare_digest(hashlib.sha256(content).hexdigest(), expected_sha256)
+    ):
+        raise ValueError("Recovery register fingerprint mismatch.")
     register = json.loads(content.decode("utf-8"), object_pairs_hook=_unique_keys)
     if (
         not isinstance(register, dict)
@@ -66,6 +79,8 @@ def _read_register(path: Path, *, now: datetime) -> tuple[datetime, dict[str, bo
             raise ValueError("Duplicate recovery register linkage.")
         # Membership alone does not establish current research permission.
         return as_of, dict.fromkeys(digests, False), version
+    if expected_sha256 is None:
+        raise ValueError("Scope-aware recovery requires an independently approved register fingerprint.")
     if set(register) != common | {"active_records"} or not isinstance(register["active_records"], dict):
         raise ValueError("Recovery register schema invalid.")
     records = register["active_records"]
@@ -76,7 +91,9 @@ def _read_register(path: Path, *, now: datetime) -> tuple[datetime, dict[str, bo
     return as_of, records, version
 
 
-def reconcile_restored_store(database: Path, register: Path, *, isolated: bool = False) -> dict[str, object]:
+def reconcile_restored_store(
+    database: Path, register: Path, *, isolated: bool = False, expected_sha256: str | None = None
+) -> dict[str, object]:
     """Purge expired rows and tombstone unlisted active rows in one transaction.
 
     Missing or contradictory approved records are counted; they are never
@@ -87,8 +104,10 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
     database = _private_file(_validated_database_path(database))
     if database == register.expanduser().resolve():
         raise ValueError("Recovery register must be separate from the restored database.")
-    as_of, approved, register_version = _read_register(register, now=datetime.now(UTC))
-    retained: set[str] = set()
+    content = _register_bytes(register)
+    as_of, approved, register_version = _read_register(content, now=datetime.now(UTC), expected_sha256=expected_sha256)
+    retained: dict[str, str] = {}
+    missing_scope: set[str] = set()
     expired = tombstoned = downgraded = scrubbed = 0
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=2.0)) as connection:
@@ -120,7 +139,14 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
                     raise ValueError("Restored store has invalid retention timestamp.")
                 if not isinstance(accepted, str) or _timestamp(datetime.fromisoformat(accepted)) != accepted:
                     raise ValueError("Restored store has invalid consent timestamp.")
-                if datetime.fromisoformat(expiry) > datetime.fromisoformat(accepted) + timedelta(days=RETENTION_DAYS):
+                accepted_at = datetime.fromisoformat(accepted)
+                # Expired historical rows can be purged even if their expiry
+                # predates acceptance. An active row cannot have this shape.
+                if expiry > cutoff and not accepted_at < datetime.fromisoformat(expiry):
+                    raise ValueError("Restored store has invalid active retention interval.")
+                if accepted_at > now + timedelta(minutes=5):
+                    raise ValueError("Restored store has a future consent timestamp.")
+                if datetime.fromisoformat(expiry) > accepted_at + timedelta(days=RETENTION_DAYS):
                     raise ValueError("Restored store exceeds donation retention policy.")
                 if expiry <= cutoff:
                     connection.execute("DELETE FROM donations WHERE record_id=?", (receipt,))
@@ -134,7 +160,9 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
                         scrubbed += 1
                 else:
                     if digest in approved and review == 1 and share == 1:
-                        retained.add(digest)
+                        retained[digest] = expiry
+                        if approved[digest] and research != 1:
+                            missing_scope.add(digest)
                         if research != 0 and (not approved[digest] or research != 1):
                             connection.execute(
                                 "UPDATE donations SET model_research_consent=0 WHERE record_id=?", (receipt,)
@@ -149,6 +177,19 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
                         tombstoned += 1
             if not timedelta(0) <= datetime.now(UTC) - as_of <= REGISTER_MAX_AGE:
                 raise ValueError("Recovery register expired before commit.")
+            if _register_bytes(register) != content:
+                raise ValueError("Recovery register changed during reconciliation.")
+            final_now = datetime.now(UTC)
+            if not timedelta(0) <= final_now - as_of <= REGISTER_MAX_AGE:
+                raise ValueError("Recovery register expired before commit.")
+            final_cutoff = _timestamp(final_now)
+            # A long reconciliation may span a retention boundary. The
+            # final transaction must not retain rows that expired in flight.
+            expired += connection.execute("DELETE FROM donations WHERE expires_at <= ?", (final_cutoff,)).rowcount
+            for digest in list(retained):
+                if retained[digest] <= final_cutoff:
+                    del retained[digest]
+                    missing_scope.discard(digest)
             connection.commit()
     except sqlite3.Error as exc:
         raise RuntimeError(f"Restored store reconciliation failed ({type(exc).__name__}).") from None
@@ -157,10 +198,12 @@ def reconcile_restored_store(database: Path, register: Path, *, isolated: bool =
         "expired_purged": expired,
         "unapproved_tombstoned": tombstoned,
         "approved_retained": len(retained),
-        "approved_missing_or_ineligible": len(set(approved) - retained),
+        "approved_missing_or_ineligible": len(set(approved) - set(retained)),
         "research_permissions_downgraded": downgraded,
+        "approved_research_scope_missing": len(missing_scope),
         "withdrawn_content_scrubbed": scrubbed,
         "register_schema_version": register_version,
+        "register_fingerprint_matched": expected_sha256 is not None,
         "register_authenticity_verified": False,
         "service_reopened": False,
         "external_backups_erased": False,
@@ -172,14 +215,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--current-register", required=True, type=Path)
     parser.add_argument("--confirm-isolated-restore", action="store_true")
+    parser.add_argument(
+        "--approved-register-sha256", help="Separately approved register digest, required for schema v2."
+    )
     args = parser.parse_args(argv)
     try:
-        report = reconcile_restored_store(args.database, args.current_register, isolated=args.confirm_isolated_restore)
+        report = reconcile_restored_store(
+            args.database,
+            args.current_register,
+            isolated=args.confirm_isolated_restore,
+            expected_sha256=args.approved_register_sha256,
+        )
     except (OSError, ValueError, RuntimeError, RecursionError, OverflowError):
         print(json.dumps({"status": "recovery_refused"}), file=sys.stderr)
         return 2
     print(json.dumps(report, sort_keys=True))
-    return 1 if report["approved_missing_or_ineligible"] else 0
+    return 1 if report["approved_missing_or_ineligible"] or report["approved_research_scope_missing"] else 0
 
 
 if __name__ == "__main__":

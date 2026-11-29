@@ -39,7 +39,8 @@ services:
       # Comma-separated browser origins allowed by CORS. The bundled UI is
       # same-origin; add your reverse-proxy origin (https://...) if you host it
       # elsewhere.
-      SMSD_CORS_ORIGINS: "http://127.0.0.1:8000,http://localhost:8000"
+      SMSD_CORS_ORIGINS: ${SMSD_CORS_ORIGINS:-http://127.0.0.1:8000,http://localhost:8000}
+      SMSD_TRUSTED_HOSTS: ${SMSD_TRUSTED_HOSTS:-}
     restart: unless-stopped
     healthcheck:
       test:

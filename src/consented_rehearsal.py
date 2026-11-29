@@ -23,9 +23,11 @@ import pandas as pd
 from api.donations import create_donation, delete_donation, export_donations
 from src.consented_data import REQUIRED_COLUMNS, validate_batch
 from src.consented_split import split_consented_dataset
+from src.privacy.quarantine import quarantine_workspace
 from src.privacy.scrub import detect_pii
 from src.public_evaluation import evaluate_public_dataset
-from src.review_reconciliation import verify_export
+from src.research_review import prepare_review, verify_review_worksheet
+from src.review_reconciliation import current_intake_rows, donation_record_digest, reviewer_record_id, verify_export
 from src.train import train
 
 SYNTHETIC_CAMPAIGNS = 64
@@ -212,15 +214,20 @@ def _combine_reviews(
     second = {row["record_id"]: row for row in reviewer_b}
     if len(first) != len(reviewer_a) or len(second) != len(reviewer_b):
         raise RehearsalError("independent_review")
-    if set(first) != set(second) or set(first) != {row["record_id"] for row in export_rows}:
+    if set(first) != set(second) or set(first) != {reviewer_record_id(row["record_id"]) for row in export_rows}:
         raise RehearsalError("independent_review")
 
     reviewed_rows: list[dict[str, str]] = []
     adjudications = 0
     for staged in export_rows:
         record_id = staged["record_id"]
-        review_a = first[record_id]
-        review_b = second[record_id]
+        pseudonym = reviewer_record_id(record_id)
+        review_a = first[pseudonym]
+        review_b = second[pseudonym]
+        if any(
+            row["message"] != staged["message"] or row["language"] != staged["language"] for row in (review_a, review_b)
+        ):
+            raise RehearsalError("independent_review")
         expected = created[record_id]
         consent = consent_register.get(record_id)
         if consent is None or not consent["active"]:
@@ -258,7 +265,7 @@ def _combine_reviews(
                 "category": review_a["category"],
                 "language": staged["language"],
                 "group": f"campaign_{expected['campaign_index']:03d}",
-                "consent_record_id": record_id,
+                "consent_record_id": "consent_" + donation_record_digest(record_id)[:24],
                 "consent_verified": "true",
                 "consent_active": "true",
                 "review_consent": "true",
@@ -417,7 +424,16 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
 
             stage = "review_only_export"
             staging_path = workspace_path / "review-staging.csv"
-            export_counts = export_donations(database, staging_path)
+            review_only = create_donation(
+                database,
+                message="Fictional review-only notice excluded from research",
+                label_hint=None,
+                language="en",
+                notice_version=NOTICE_VERSION,
+                review_consent=True,
+                authorized_to_share=True,
+            )
+            export_counts = export_donations(database, staging_path, research_only=True)
             export_rows = _read_rows(staging_path)
             staging_fields = set(export_rows[0]) if export_rows else set()
             if (
@@ -435,18 +451,31 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                 raise RehearsalError(stage)
 
             stage = "independent_review"
-            reviewer_inputs = [
-                {"record_id": row["record_id"], "message": row["message"], "language": row["language"]}
-                for row in export_rows
-            ]
             reviewer_a_dir = workspace_path / "reviewer-a"
             reviewer_b_dir = workspace_path / "reviewer-b"
             reviewer_a_dir.mkdir(mode=0o700)
             reviewer_b_dir.mkdir(mode=0o700)
             reviewer_a_path = reviewer_a_dir / "first-pass.csv"
             reviewer_b_path = reviewer_b_dir / "first-pass.csv"
-            _run_reviewer(reviewer_inputs, "reviewer_a", reviewer_a_path)
-            _run_reviewer(reviewer_inputs, "reviewer_b", reviewer_b_path)
+            for directory, reviewer, destination in (
+                (reviewer_a_dir, "reviewer_a", reviewer_a_path),
+                (reviewer_b_dir, "reviewer_b", reviewer_b_path),
+            ):
+                blind_path = directory / "blank.csv"
+                prepared = prepare_review(database, staging_path, blind_path, approved_review=True)
+                if prepared["rows"] != len(created):
+                    raise RehearsalError(stage)
+                if verify_review_worksheet(database, staging_path, blind_path)["rows"] != len(created):
+                    raise RehearsalError(stage)
+                reviewer_inputs = _read_rows(blind_path)
+                if any(row["record_id"] in created or row["record_id"] == review_only for row in reviewer_inputs):
+                    raise RehearsalError(stage)
+                if any(
+                    row["label"] or row["scam_assessment"] or row["category"] or row["confidence"]
+                    for row in reviewer_inputs
+                ):
+                    raise RehearsalError(stage)
+                _run_reviewer(reviewer_inputs, reviewer, destination)
             reviewer_a_rows = _read_rows(reviewer_a_path)
             reviewer_b_rows = _read_rows(reviewer_b_path)
             output_fields = set(reviewer_a_rows[0]) | set(reviewer_b_rows[0])
@@ -465,6 +494,14 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
             os.chmod(reviewed_path, 0o600)
 
             stage = "consent_preflight"
+            # Exercise the linked derivative separately from the established
+            # fictional benchmark. Real linked intake is not authorized for
+            # generic training or final evaluation.
+            linked = reviewed.assign(
+                donation_record_digest=[donation_record_digest(row["record_id"]) for row in export_rows]
+            )
+            with current_intake_rows(linked, database, staging_path) as check:
+                check()
             training_preflight = validate_batch(reviewed, today=today, purpose="training")
             evaluation_preflight = validate_batch(reviewed, today=today, purpose="evaluation")
             consent_controls = _consent_controls_pass(reviewed, today=today)
@@ -550,6 +587,34 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
             if stale["status"] != "blocked" or stale["unavailable"] != 1:
                 raise RehearsalError(stage)
 
+            try:
+                with current_intake_rows(linked, database, staging_path):
+                    raise RehearsalError(stage)
+            except ValueError:
+                pass
+            try:
+                prepare_review(database, staging_path, workspace_path / "stale-blind.csv", approved_review=True)
+            except ValueError:
+                pass
+            else:
+                raise RehearsalError(stage)
+            try:
+                verify_review_worksheet(database, staging_path, reviewer_a_dir / "blank.csv")
+            except ValueError:
+                pass
+            else:
+                raise RehearsalError(stage)
+            if (workspace_path / "stale-blind.csv").exists():
+                raise RehearsalError(stage)
+
+            quarantine = workspace_path / "quarantined-review"
+            for directory in (reviewer_a_dir, reviewer_b_dir):
+                result = quarantine_workspace(directory, quarantine, isolated=True)
+                if result["status"] != "workspace_quarantined" or directory.exists():
+                    raise RehearsalError(stage)
+            if len(list(quarantine.iterdir())) != 2:
+                raise RehearsalError(stage)
+
             evaluation_metrics = evaluation["metrics"]
             summary = {
                 "status": "completed",
@@ -561,11 +626,17 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                     "consent_controls": consent_controls,
                     "current_export_matched": True,
                     "withdrawn_export_blocked": True,
+                    "withdrawn_linked_intake_blocked": True,
+                    "withdrawn_reviewer_handoff_blocked": True,
+                    "distributed_worksheet_reconciliation_blocked": True,
+                    "stale_reviewer_workspaces_quarantined": True,
+                    "review_only_excluded_from_research": True,
                 },
                 "review": {
                     "reviewer_count": 2,
                     "blind": True,
                     "donor_hints_used_as_labels": False,
+                    "withdrawal_credentials_in_reviewer_inputs": False,
                     "model_results_exposed_to_reviewers": False,
                     "adjudications": adjudications,
                     "rows_adjudicated": len(reviewed),

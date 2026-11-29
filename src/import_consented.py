@@ -20,7 +20,7 @@ import pandas as pd
 
 from src.consented_data import _read_intake_csv, normalize_intake_columns, validate_batch
 from src.data import LABEL_ALIASES, ROOT, DatasetError
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file
 from src.review_reconciliation import current_intake_rows
 
 TEMPLATE = ROOT / "data" / "templates" / "consented_ph_sms_template.csv"
@@ -118,7 +118,7 @@ def import_consented(
         # another run already created this content-addressed destination.
         with current_intake_rows(normalized, current_database, review_export) as check:
             check()
-            os.link(temporary, destination)
+            publish_private_file(temporary, destination)
     except (ValueError, RuntimeError) as exc:
         if not _remove_temporary(temporary):
             raise DatasetError(

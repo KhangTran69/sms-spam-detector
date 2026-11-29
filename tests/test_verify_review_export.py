@@ -181,3 +181,31 @@ def test_mixed_export_only_selected_rows_need_research_consent(tmp_path):
         current_review_rows(database, export, required_digests={donation_record_digest(research)}),
     ):
         pytest.fail("A stale original export must be regenerated")
+
+
+def test_read_only_verification_rechecks_expiry_after_scan(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from src import review_reconciliation
+
+    database = tmp_path / "private.sqlite3"
+    export = tmp_path / "review.csv"
+    _create(database)
+    export_donations(database, export)
+    original = review_reconciliation.review_export_row
+
+    def encode(stored):
+        row = original(stored)
+
+        class FutureClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.now(UTC) + timedelta(days=91)
+
+        monkeypatch.setattr(review_reconciliation, "datetime", FutureClock)
+        return row
+
+    monkeypatch.setattr(review_reconciliation, "review_export_row", encode)
+    report = verify_export(database, export)
+    assert report["status"] == "blocked"
+    assert report["matched"] == 0 and report["unavailable"] == 1

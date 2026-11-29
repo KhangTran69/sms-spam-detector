@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -240,3 +241,173 @@ def test_splitter_rejects_long_running_campaign_crossing_temporal_boundary(tmp_p
         )
     assert not (tmp_path / "development").exists()
     assert not (tmp_path / "evaluation").exists()
+
+
+def _linked_split_fixture(tmp_path, messages=None):
+    from api.donations import create_donation, export_donations
+    from src.review_reconciliation import donation_record_digest
+
+    source = write_consent_fixture(tmp_path / "linked.csv", row_count=12)
+    frame = pd.read_csv(source, dtype=str, keep_default_na=False)
+    if messages is not None:
+        frame["message"] = messages
+    database = tmp_path / "current.sqlite3"
+    export = tmp_path / "review.csv"
+    accepted = datetime.now(UTC).replace(microsecond=0)
+    receipts = [
+        create_donation(
+            database,
+            message=row.message,
+            label_hint=None,
+            language=row.language,
+            notice_version="2026-11-01-v4",
+            review_consent=True,
+            authorized_to_share=True,
+            model_research_consent=True,
+            consented_at=accepted,
+        )
+        for row in frame.itertuples(index=False)
+    ]
+    frame["consent_version"] = "2026-11-01-v4"
+    frame["consent_date"] = accepted.date().isoformat()
+    frame["retention_until"] = (accepted + timedelta(days=90)).date().isoformat()
+    frame["donation_record_digest"] = [donation_record_digest(receipt) for receipt in receipts]
+    frame.to_csv(source, index=False)
+    export_donations(database, export)
+    return source, database, export, receipts
+
+
+def test_linked_split_requires_current_consent_and_preserves_linkage(tmp_path):
+    from api.donations import delete_donation
+
+    source, database, export, receipts = _linked_split_fixture(tmp_path)
+    dev = tmp_path / "development"
+    sealed = tmp_path / "sealed-fixture-only"
+    options = {"development_output_dir": dev, "evaluation_output_dir": sealed}
+    with pytest.raises(ValueError, match="reconciliation"):
+        split_consented_dataset(source, **options)
+    assert not dev.exists() and not sealed.exists()
+    result = split_consented_dataset(source, current_database=database, review_export=export, **options)
+    manifest = json.loads((dev / result["manifest"]).read_text())
+    assert manifest["split"]["current_donation_reconciliation_required"] is True
+    assert "donation_record_digest" in pd.read_csv(dev / result["development"]["filename"]).columns
+    assert delete_donation(database, receipts[0])
+    with pytest.raises(ValueError, match="reconciliation"):
+        split_consented_dataset(
+            source,
+            development_output_dir=tmp_path / "withdrawn-dev",
+            evaluation_output_dir=tmp_path / "withdrawn-eval",
+            current_database=database,
+            review_export=export,
+        )
+
+
+def test_split_publication_rolls_back_created_outputs_on_midway_failure(tmp_path, monkeypatch):
+    import src.consented_split as module
+
+    source = write_consent_fixture(tmp_path / "intake.csv")
+    dev = tmp_path / "development"
+    sealed = tmp_path / "sealed-fixture-only"
+    real_link = os.link
+    calls = 0
+
+    def interrupted(temporary, destination):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("Fictional publication interruption.")
+        real_link(temporary, destination)
+
+    monkeypatch.setattr(module.os, "link", interrupted)
+    with pytest.raises(ValueError, match="publish protected split"):
+        split_consented_dataset(source, development_output_dir=dev, evaluation_output_dir=sealed)
+    assert not list(dev.iterdir())
+    assert not list(sealed.iterdir())
+
+
+def test_linked_development_study_uses_only_approved_member_and_rechecks_withdrawal(tmp_path, monkeypatch):
+    from api.donations import delete_donation
+    from src import development_study
+
+    messages = [
+        "Please bring the blue folder tomorrow",
+        "Congratulations on the fictional prize",
+        "Dinner is ready in the kitchen",
+        "Exclusive imaginary cash reward",
+        "Our garden needs watering this morning",
+        "Unsolicited promotional offer awaits",
+        "The library closes early on Friday",
+        "Fictional urgent account warning",
+        "Your appointment moved to Thursday",
+        "Pretend advertisement for a giveaway",
+        "We can walk home after school",
+        "Claim the imaginary bonus today",
+    ]
+    source, database, export, receipts = _linked_split_fixture(tmp_path, messages)
+    dev = tmp_path / "development"
+    sealed = tmp_path / "sealed-fixture-only"
+    options = {"current_database": database, "review_export": export}
+    result = split_consented_dataset(source, development_output_dir=dev, evaluation_output_dir=sealed, **options)
+    development = dev / result["development"]["filename"]
+    manifest = dev / result["manifest"]
+    digest = result["development"]["sha256"]
+    # The development study must not need to open even the fictional sealed
+    # member. Removing it also makes any accidental read fail the test.
+    (sealed / result["sealed_evaluation"]["filename"]).unlink()
+    with pytest.raises(ValueError, match="approval"):
+        development_study.study_consented_development(development, manifest, digest, **options)
+    manifest_bytes = manifest.read_bytes()
+    manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+    approved = {
+        **options,
+        "independent_development_confirmed": True,
+        "folds": 2,
+        "expected_manifest_sha256": manifest_digest,
+    }
+    with pytest.raises(ValueError, match="manifest fingerprint"):
+        development_study.study_consented_development(
+            development, manifest, digest, **(approved | {"expected_manifest_sha256": None})
+        )
+    manifest.write_bytes(manifest_bytes + b" ")
+    with pytest.raises(ValueError, match="manifest fingerprint"):
+        development_study.study_consented_development(development, manifest, digest, **approved)
+    manifest.write_bytes(manifest_bytes)
+    oversized = json.loads(manifest_bytes)
+    oversized["sealed_evaluation"]["rows"] = 10**12
+    oversized["source_rows"] = 10**12 + oversized["development"]["rows"]
+    manifest.write_text(json.dumps(oversized))
+    with pytest.raises(ValueError, match="manifest evidence"):
+        development_study.study_consented_development(
+            development,
+            manifest,
+            digest,
+            **(approved | {"expected_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()}),
+        )
+    manifest.write_bytes(manifest_bytes)
+    report = development_study.study_consented_development(development, manifest, digest, **approved)
+    assert report["consented_development"]["sealed_input_read"] is False
+    assert report["consented_development"]["model_persisted"] is False
+    assert len(report["recipes"]) == 4
+    with pytest.raises(ValueError, match="fingerprint|manifest"):
+        development_study.study_consented_development(development, manifest, "0" * 64, **approved)
+    assert not list(tmp_path.rglob("*.pkl"))
+    real_study = development_study.study
+
+    def change_manifest_after_fit(*args, **kwargs):
+        result = real_study(*args, **kwargs)
+        manifest.write_bytes(manifest_bytes + b" ")
+        return result
+
+    monkeypatch.setattr(development_study, "study", change_manifest_after_fit)
+    with pytest.raises(ValueError, match="manifest changed"):
+        development_study.study_consented_development(development, manifest, digest, **approved)
+    manifest.write_bytes(manifest_bytes)
+
+    def withdraw_after_fit(*args, **kwargs):
+        result = real_study(*args, **kwargs)
+        assert delete_donation(database, receipts[0])
+        return result
+
+    monkeypatch.setattr(development_study, "study", withdraw_after_fit)
+    with pytest.raises(ValueError, match="no longer eligible"):
+        development_study.study_consented_development(development, manifest, digest, **approved)

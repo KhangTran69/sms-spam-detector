@@ -22,7 +22,7 @@ from io import StringIO
 from pathlib import Path
 
 from src.privacy.scrub import detect_pii
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DONATION_DB = ROOT / "data" / "donations" / "donations.sqlite3"
@@ -306,6 +306,29 @@ def review_export_row(
         model_research_consent,
         authorized_to_share,
     ) = stored
+    # Do not export corrupted or manually extended retention metadata.
+    # SQL lexical comparisons alone are not timestamp validation.
+    try:
+        accepted = datetime.fromisoformat(consented_at)
+        expiry = datetime.fromisoformat(expires_at)
+        if (
+            _timestamp(accepted) != consented_at
+            or _timestamp(expiry) != expires_at
+            or not accepted < expiry <= accepted + timedelta(days=RETENTION_DAYS)
+            or accepted > datetime.now(UTC) + timedelta(minutes=5)
+            or not isinstance(message, str)
+            or not message.strip()
+            or len(message) > 10_000
+            or (language is not None and not _LANGUAGE_RE.fullmatch(language))
+            or not _NOTICE_VERSION_RE.fullmatch(notice_version)
+            or not re.fullmatch(r"[a-f0-9]{32}", record_id)
+            or review_consent != 1
+            or authorized_to_share != 1
+            or model_research_consent not in {0, 1}
+        ):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Donation store contains invalid review eligibility metadata.") from None
     if detect_pii(message, strict=True):
         return None
     row = {
@@ -332,8 +355,10 @@ def review_export_row(
     return {key: _spreadsheet_safe_cell(value) for key, value in row.items()}
 
 
-def export_donations(path: Path, output: Path) -> dict[str, int]:
-    """Publish bounded review staging while withdrawals are serialized."""
+def export_donations(path: Path, output: Path, *, research_only: bool = False) -> dict[str, int]:
+    """Publish bounded custodian staging while withdrawals are serialized."""
+    if type(research_only) is not bool:
+        raise ValueError("Research-only selection must be explicit.")
     destination = Path(output).expanduser().resolve()
     private_root = (ROOT / "data" / "donations").resolve()
     if ROOT.resolve() in destination.parents and private_root not in destination.parents:
@@ -352,8 +377,9 @@ def export_donations(path: Path, output: Path) -> dict[str, int]:
                           review_consent, model_research_consent, authorized_to_share
                    FROM donations WHERE withdrawn_at IS NULL AND expires_at > ?
                      AND review_consent=1 AND authorized_to_share=1
+                     AND (?=0 OR model_research_consent=1)
                    ORDER BY created_at, record_id LIMIT ?""",
-                (now, MAX_EXPORT_ROWS + 1),
+                (now, int(research_only), MAX_EXPORT_ROWS + 1),
             )
             withdrawn = int(
                 connection.execute("SELECT COUNT(*) FROM donations WHERE withdrawn_at IS NOT NULL").fetchone()[0]
@@ -399,7 +425,7 @@ def export_donations(path: Path, output: Path) -> dict[str, int]:
             # wall-clock time can still make the staged snapshot ineligible.
             if earliest_expiry is not None and earliest_expiry <= _timestamp(datetime.now(UTC)):
                 raise ValueError("Donation expired during export; retry with a fresh snapshot.")
-            os.link(temporary, destination)
+            publish_private_file(temporary, destination)
     except FileExistsError:
         raise
     except (OSError, sqlite3.Error) as exc:

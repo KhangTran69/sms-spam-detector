@@ -900,6 +900,9 @@ async function main() {
     const savedWithdrawalId = await donationPage.locator('#donation-withdrawal-id').inputValue();
     if (!/^[a-f0-9]{32}$/.test(savedWithdrawalId)) throw new Error('withdrawal ID was not displayed for donor control');
     if (savedWithdrawalId !== lostReceipt) throw new Error('retry did not recover the original stored receipt');
+    if (!(await donationPage.locator('#donation-withdrawal-id').evaluate((item) => document.activeElement === item))) {
+      throw new Error('successful donation did not move focus to its withdrawal ID');
+    }
     for (const selector of ['#donation-consent', '#donation-authorized', '#donation-research-consent']) {
       if (await donationPage.locator(selector).isChecked()) {
         throw new Error('donation consent choices remained selected after successful submission');
@@ -922,13 +925,58 @@ async function main() {
     if (await donationPage.locator('#donation-withdrawal-id').inputValue()) {
       throw new Error('a failed new donation left an older withdrawal ID visible');
     }
+    if (!(await donationPage.locator('#donation-submit').evaluate((item) => document.activeElement === item))) {
+      throw new Error('failed donation did not restore keyboard focus to the retry trigger');
+    }
     if (donationRequests.filter((request) => request.method() === 'POST').length !== 4) {
       throw new Error('a failed new donation was retried or generated an unexpected request');
     }
     await donationPage.reload({ waitUntil: 'domcontentloaded' });
     await donationPage.locator('#donation-withdrawal-id').fill(savedWithdrawalId);
+    let malformedWithdrawal = true;
+    await donationPage.route('**/donate', async (route) => {
+      if (route.request().method() === 'DELETE' && malformedWithdrawal) {
+        malformedWithdrawal = false;
+        await route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Fictional gateway response</p>' });
+      } else {
+        await route.continue();
+      }
+    });
     await donationPage.locator('#donation-withdraw').click();
-    await donationPage.waitForFunction(() => document.querySelector('#donation-status').textContent.includes('Withdrawn'));
+    await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Could not confirm'));
+    if (await donationPage.locator('#donation-withdrawal-id').inputValue() !== savedWithdrawalId) {
+      throw new Error('ambiguous withdrawal response discarded its receipt');
+    }
+    let redirectedWithdrawal = false;
+    await donationPage.route('**/fictional-redirect-target', async (route) => {
+      redirectedWithdrawal = true;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"withdrawn"}' });
+    });
+    let sendRedirect = true;
+    await donationPage.route('**/donate', async (route) => {
+      if (route.request().method() === 'DELETE' && sendRedirect) {
+        sendRedirect = false;
+        await route.fulfill({ status: 307, headers: { location: '/fictional-redirect-target' }, body: '' });
+      } else {
+        await route.continue({ url: route.request().url() });
+      }
+    });
+    await donationPage.locator('#donation-withdraw').click();
+    await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Could not confirm'));
+    if (redirectedWithdrawal) throw new Error('private withdrawal was forwarded by a redirect');
+    if (await donationPage.locator('#donation-withdrawal-id').inputValue() !== savedWithdrawalId) {
+      throw new Error('redirect discarded the withdrawal receipt');
+    }
+    await donationPage.locator('#donation-withdraw').click();
+    await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Erasure is not confirmed'));
+    if (!(await donationPage.locator('#withdrawal-status').isVisible())) {
+      throw new Error('withdrawal outcome not visible near withdrawal controls');
+    }
+    if (await donationPage.locator('#withdrawal-status').getAttribute('role') !== 'status'
+      || await donationPage.locator('#withdrawal-status').getAttribute('aria-atomic') !== 'true') {
+      throw new Error('withdrawal status lacks an atomic live region');
+    }
+    await assertDomAccessibility(donationPage, 'donation-main');
     const withdrawalRequest = donationRequests.find((request) => request.method() === 'DELETE');
     if (!withdrawalRequest) {
       throw new Error('donation withdrawal did not call the delete endpoint');
@@ -965,6 +1013,9 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await pwaContext.setOffline(true);
     await offlinePage.reload({ waitUntil: 'domcontentloaded' });
+    // Static HTML alone is insufficient: every versioned module must execute
+    // from the offline shell, including its transitive imports.
+    await offlinePage.waitForFunction(() => Boolean(window.phSmsd));
     if (!(await offlinePage.locator('.brand').isVisible())) {
       throw new Error('offline reload did not render the cached shell');
     }
@@ -991,7 +1042,12 @@ async function main() {
       // resolves, so wait for the registered state, not just a controller.
       await updatePage.waitForFunction(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
-        return Boolean(registration && registration.active);
+        return Boolean(registration && registration.active?.state === 'activated' && navigator.serviceWorker.controller);
+      });
+      // Complete any initial discovery before changing the fixture bytes.
+      await updatePage.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration.update();
       });
       await fs.writeFile(swPath, bumpedSw);
       await updatePage.evaluate(async () => {

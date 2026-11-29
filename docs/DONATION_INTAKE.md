@@ -311,3 +311,248 @@ research use. Review/sharing withdrawal still requires removing the digest
 from the complete active set. Recovery additionally rejects retention
 extensions beyond 90 days and scrubs residual content in existing tombstones.
 Neither schema authenticates itself, nor authorizes resuming the service.
+
+
+Coverage reports for v4 or linked intake now require the same current-store
+arguments as import. They fail closed if technical preflight or reconciliation
+fails and check duplicate donation linkage across all linked input batches.
+The status report also includes aggregate campaign concentration and legitimate
+language/category intersection counts. These are private diagnostic counts,
+not independent donors, sampling weights, or evidence of representativeness.
+Historical coverage-only inputs remain supported with explicit limitations.
+
+
+Chronological split preparation accepts explicit current-store context
+(`--current-database` and `--review-export`) for v4 or donation-linked
+inputs. It rechecks current eligibility at publication, stages complete
+private outputs, publishes exclusively, and publishes the manifest last.
+This does not authorize creating or opening an actual sealed evaluation;
+obtain custodian approval first. A process crash can leave uncommitted
+outputs in either private directory: quarantine them, verify absence of the
+completed manifest and remove them before retrying. A later withdrawal
+invalidates affected derived batches; do not alter the frozen manifest or
+open a sealed evaluation to investigate. Reconcile via the independent
+custodian under the approved procedure.
+
+
+An approved, independently separated **development** member of a newly
+prepared linked split may be used for the aggregate-only comparison:
+
+```sh
+python -m src.development_study --role consented_development \
+  --development /private/dev/consented-development-<source-prefix>.csv \
+  --split-manifest /private/dev/consented-split-<source-prefix>.json \
+  --approved-manifest-sha256 <independently-approved-manifest-sha256> \
+  --approved-sha256 <independently-approved-development-sha256> \
+  --current-database /private/current.sqlite3 --review-export /private/review.csv \
+  --confirm-independent-development
+```
+
+The development member must match the manifest, its membership and an
+independently approved digest. The sealed member is not read. The study
+checks current-store consent before fitting and again before returning
+aggregate output, rejecting later withdrawal/expiry; no database lock
+is held during the fit and computation already performed cannot be undone.
+No model is persisted, no threshold is selected, and no release is authorized.
+The approval flag is an operator assertion, not authenticated governance
+evidence. Do not run this with real records without the requisite approvals.
+
+
+Use `python -m scripts.export_donations --database /private/current.sqlite3 --output /private/research-staging.csv --research-only`
+for a custodian's research-eligible staging snapshot. Filtering occurs inside
+the reserved SQLite query, before message encoding and row-budget accounting.
+The file still contains raw withdrawal receipts and must not be distributed
+to research reviewers. Review-only consent never authorizes research.
+For schema-v2 recovery, supply `--approved-register-sha256` obtained
+independently from the authorized custodian after verifying the complete
+current register. The command checks the exact bytes and rereads the register
+before commit, refusing changes or expiry. A digest does not authenticate
+consent or the custodian; do not derive the approved digest from the same
+untrusted input. Legacy schema v1 still downgrades research permissions.
+
+
+### Receipt-free research review
+
+After the authorized custodian has prepared a research-only export, prepare
+two independently delivered blank reviewer sheets using:
+
+```sh
+python -m scripts.prepare_research_review --database /private/current.sqlite3 \
+  --research-export /private/research-staging.csv --output /private/reviewer-a.csv \
+  --confirm-approved-review
+```
+
+Repeat for reviewer B with a new destination. Each sheet contains a private
+`donation_<digest>` pseudonym, spreadsheet-safe message, language and blank
+assessment fields. It does not carry raw withdrawal receipts, donor hints,
+other reviewer decisions or scores. A mixed, stale or expired export is
+refused. A separate consent-register and approval check remains mandatory.
+The coordinator assembles the master worksheet and separate outcome sidecar
+using the same pseudonym as record ID; the independently verified consent
+register must be keyed by that pseudonym too. The importer resolves it
+against the custodian-only current export and verifies content and consent,
+without adding a raw withdrawal receipt to the intake. Keep the pseudonym
+private; it is linkable rather than anonymous. Never distribute the
+authoritative database or raw staging export to independent reviewers.
+These files remain subject to withdrawal and retention; reconcile before
+each handoff/use and quarantine outdated copies. Do not use real data until
+the requisite consent, governance and reviewer approvals are in place.
+
+
+The fictional study rehearsal now prepares separate receipt-free reviewer
+sheets using the installed research-review module, omits a generated
+review-only record, checks linked intake and verifies that subsequent
+withdrawal blocks both linked consumption and a fresh handoff. The separate
+disposable backup rehearsal calls the actual scope-aware recovery function
+and confirms research consent downgrade and retry tombstones. No actual
+participant or sealed field data are used. For linked batches, use canonical
+YYYY-MM-DD UTC consent/retention dates and explicit timezone-bearing
+ISO 8601 received timestamps (when supplied); ambiguous or timezone-free
+chronology, duplicate linkage, and retention beyond 90 days are refused.
+Historical register-only input parsing is unchanged.
+
+
+### Reconcile a previously distributed reviewer worksheet
+
+Use a fresh research-only custodian export, never a restored store of
+unverified currency:
+
+```sh
+python -m scripts.prepare_research_review --database /private/current.sqlite3 \
+  --research-export /private/current-research.csv --verify-worksheet /private/reviewer-a.csv
+```
+
+The check binds each pseudonym, message and language to a current eligible
+record; a partial sheet may be reconciled against a fresh larger export.
+It rejects changed, duplicate, expired, withdrawn or review-only records,
+including changes to worksheet bytes during the check. Only aggregate counts
+are emitted. Assessment fields remain unverified; independent adjudication
+is still required. On refusal, quarantine the entire sheet and coordinate
+with its custodian before any further use. This does not erase distributed
+copies or establish future eligibility. Recovery now also reports a missing
+approved research scope separately from missing active membership, returning
+exit 1 for either discrepancy without ever granting new permission.
+
+
+Private export, handoff, import and split publication now share an exclusive
+same-directory publication helper that removes its temporary link and syncs
+the containing directory on POSIX. A reported sync failure attempts to roll
+back only the file it just linked. Abrupt termination or a filesystem that
+does not honor durability guarantees can still leave an orphan: stop the
+custodian process, isolate the directory, and reconcile or quarantine its
+contents before reuse. No automatic deletion of unrelated or sealed files
+is performed. The split manifest is still published last. Export and
+reconciliation also refuse malformed or extended stored retention timestamps
+and read-only reconciliation rechecks expiry at the end of its scan.
+
+
+Linked development studies additionally require `--approved-manifest-sha256`
+from the independent custodian. The manifest and development bytes are both
+checked before fitting and reread before returning aggregate results.
+Membership counts and sealed-member metadata are checked without opening
+the sealed file. A changed manifest or development derivative suppresses
+the report; this does not undo computation or prove independent approval.
+Withdrawal acknowledgments in the local UI now require the expected JSON
+status. An HTML or unexpected success response remains uncertain; the
+receipt is preserved for a deliberate retry or operator contact.
+
+
+The generic dataset loader now reparses consent-bearing CSV bytes with the
+strict intake parser before interpreting their labels or provenance. Exact
+duplicate headers, ragged records and relabeling consent-bearing records as
+public or synthetic are refused. The public/synthetic audit and development
+entry points likewise refuse consent-marker columns. This is defense in depth,
+not detection of a deliberately stripped or falsified provenance history;
+the independent custodian must still verify origins and approved fingerprints.
+
+
+### Bounded private backup (operator-only)
+
+After explicit approval and retention maintenance, in an isolated owner-only
+custodian workspace use `python -m src.donation_backup --database /private/current.sqlite3 --output /private/backup.sqlite3 --confirm-authorized-backup`.
+The tool reads one DELETE-journal SQLite snapshot without migrating or
+mutating the source, checks membership and SQLite integrity, fingerprints
+the private copy and publishes exclusively. It refuses an expired snapshot,
+over 100,000 records, over 256 MiB of database pages, or a copy exceeding the
+15-second progress budget. The copy budget does not bound every filesystem
+or SQLite integrity-check call. These are conservative backup safeguards,
+not real storage sizing or recovery-time objectives. The existing review
+export and register limits are unchanged. The snapshot may contain private
+messages and retry tombstones; the SHA-256 digest is private audit evidence,
+not authentication. A snapshot can become stale immediately after release.
+Never serve it, export from it or treat it as current consent without
+independent recovery reconciliation. The disposable recovery rehearsal uses
+this same backup implementation and only fictional records.
+
+
+For a stopped, dedicated interrupted-publication workspace outside the
+repository, `python -m src.privacy.quarantine --workspace /private/interrupted --quarantine-root /private/quarantine --confirm-isolated-workspace`
+moves the entire directory into a fresh owner-only quarantine container on
+the same filesystem. Both the workspace and its parent must be private.
+Do not select a live database directory, shared workspace or unrelated files.
+This operation intentionally preserves all members, including complete files,
+without reading or deleting them. If directory sync is uncertain, inspect
+both locations while writers remain stopped; do not automatically retry or
+restore the directory. A new custodian-approved workflow is required before
+reuse. The aggregate report contains no private filenames or message content.
+
+The local donation form also refuses redirect responses, verifies the exact
+receipt acknowledgment status, notice version and retention period before
+clearing the submitted message, and keeps uncertain requests under the
+existing same-key retry policy. Draft Filipino permission explanations
+remain subject to native-speaker and participant validation.
+
+The fictional consented study also quarantines both stale reviewer workspaces
+after withdrawal blocks reconciliation. The generated quarantine identifier
+is a random operation reference for local operator records, not a donor ID.
+
+
+### Verified isolated restore
+
+Use `python -m src.donation_restore --help` for the approved-backup restore
+command. Supply the private snapshot and its separately approved SHA-256,
+the current independent register and its separately approved SHA-256, and
+an unused output in a dedicated isolated quarantine workspace. The command
+copies exact bounded bytes, refuses SQLite sidecars, checks the backup digest,
+reconciles the copy with the current register, rechecks the register before
+exclusive publication, and never opens a service. Any missing approved
+membership or research scope prevents publication (exit 1); invalid evidence
+returns exit 2. A crash can leave a staged private file: isolate the whole
+workspace as documented above. Neither the digest nor this procedure proves
+legal authorization, independent register completeness, future eligibility,
+or deletion of other copies. The rehearsal exercises this path with fictional
+records only. Do not point the command at a serving database.
+
+
+The generic loader and public/synthetic audit now also recognize surviving
+private provenance markers (donation source, consented-private license,
+local donation dataset identity, reviewer pseudonym, consent/scope fields).
+A deliberately stripped derivative containing only text and labels cannot
+be identified by schema inspection; independent source approval remains
+mandatory. The synthetic API preflight exercises same-key replay,
+research-choice conflict, review-only export exclusion, withdrawal replay
+refusal and stale export reconciliation. Preflight reports use exclusive
+durable publication; select a new output for every run rather than
+overwriting historical evidence.
+
+The browser now distinguishes known application rejection codes paired with
+their expected HTTP status from ambiguous gateway responses. An HTML 400,
+unknown JSON error, or mismatched status/code retains the in-memory same-key
+retry state rather than treating the first request as definitively rejected.
+No automatic retry or browser persistence is introduced.
+
+Development recipes also report fixed-vocabulary language diagnostics and
+ham-only OTP, bank-alert and delivery false-positive diagnostics, including
+language strata and paired error transitions versus the unweighted recipe.
+A group needs at least ten observations and five independent campaign
+components to report rates; language-wide calibration also requires at
+least five observations of each class. These are diagnostic disclosure and
+support rules, not revised field-release gates. Small strata are marked
+insufficient rather than assigned zero error. Reports remain private;
+aggregate suppression does not guarantee anonymity or representativeness.
+
+Backups also refuse invalid retention metadata, non-boolean stored scope
+values, or withdrawn rows containing residual message fields. Recovery
+rechecks retention after register reread, purging in-flight expirations
+before commit and reporting newly missing approved membership. Review
+exports reject malformed stored message, language and notice metadata.

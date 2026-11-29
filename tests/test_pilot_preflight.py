@@ -40,6 +40,10 @@ EXPECTED_CHECKS = {
     "pii_intake_rejection_enforced",
     "donation_intake_accepts_consented_synthetic_record",
     "withdrawal_erases_the_synthetic_record",
+    "identical_retry_returns_same_receipt",
+    "conflicting_research_choice_refused",
+    "review_only_export_not_research_eligible",
+    "withdrawn_retry_and_stale_export_blocked",
     "run_logs_are_message_free",
 }
 
@@ -212,3 +216,12 @@ def test_preflight_transport_log_levels_are_restored():
         assert "fictional application diagnostic" in lines
         assert "Fictional transport URL" not in lines
     assert {name: logging.getLogger(name).level for name in names} == levels
+
+
+def test_preflight_report_preserves_existing_audit_evidence(tmp_path):
+    destination = tmp_path / "pilot-preflight.json"
+    destination.write_text("historical fixture")
+    with pytest.raises(FileExistsError):
+        write_report({"status": "passed"}, destination)
+    assert destination.read_text() == "historical fixture"
+    assert not list(tmp_path.glob(".pilot-report-*"))

@@ -29,6 +29,7 @@ from api.blocking import run_blocking
 from api.donations import RETENTION_DAYS, DonationConflict, create_donation, delete_donation
 from api.ops_metrics import operations_monitor
 from api.rate_limiter import RateLimiterUnavailable, RedisRateLimiter, UnavailableRateLimiter
+from api.request_boundary import valid_operator_token
 from api.schemas import (
     _ERROR_RESPONSES,
     AnalyzeResponse,
@@ -142,7 +143,11 @@ def _authorize_metrics(request: Request) -> None:
     token = state.METRICS_TOKEN
     supplied = request.headers.getlist("x-smsd-metrics-token")
     provided = supplied[0] if len(supplied) == 1 else ""
-    if not token or not token.isascii() or not provided.isascii() or not hmac.compare_digest(provided, token):
+    if (
+        not valid_operator_token(token)
+        or not valid_operator_token(provided)
+        or not hmac.compare_digest(provided, token)
+    ):
         raise HTTPException(status_code=404, detail="Not found", headers={"Cache-Control": "no-store"})
 
 

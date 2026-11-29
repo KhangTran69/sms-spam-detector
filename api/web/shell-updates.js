@@ -97,6 +97,9 @@ export function createShellUpdates({
     if (attached || !serviceWorker || !documentRef) return;
     attached = true;
     registrationRef = registration;
+    // Initial control may arrive while register() resolves, before the
+    // listeners are attached. Do not mistake the next update for that claim.
+    hadController = hadController || Boolean(serviceWorker.controller);
     controllerChangeHandler = () => {
       if (!hadController) {
         // First claim after a fresh page load is not an update.

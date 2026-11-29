@@ -6,10 +6,10 @@
   <meta name="referrer" content="no-referrer" />
   <meta name="color-scheme" content="light dark" />
   <title>Optional message donation · PH SMS Spam Detector</title>
-  <link rel="stylesheet" href="/static/tokens.css?v=ui22-editorial-polish-20261128" />
-  <link rel="stylesheet" href="/static/styles.css?v=ui22-editorial-polish-20261128" />
+  <link rel="stylesheet" href="/static/tokens.css?v=ui24-shell-control-20261129" />
+  <link rel="stylesheet" href="/static/styles.css?v=ui24-shell-control-20261129" />
   <link rel="stylesheet" href="/static/donate.css?v=donate-v6" />
-  <script type="module" src="/static/donate.js?v=donate-v9"></script>
+  <script type="module" src="/static/donate.js?v=donate-v14"></script>
 </head>
 <body>
   <a class="skip-link" href="#donation-main">Skip to donation form</a>
@@ -52,7 +52,7 @@
           <legend>Choose how this message may be used</legend>
           <input type="checkbox" id="donation-consent" required aria-describedby="donation-consent-help" />
           <label for="donation-consent">I have read the <a href="/privacy-notice" target="_blank" rel="noopener">privacy notice (version 2026-11-01-v4)</a> and consent to store this message locally for human review and labeling.</label>
-          <p id="donation-consent-help" class="hint">This required choice only allows local review. It does not automatically add the message to a dataset.</p>
+          <p id="donation-consent-help" class="hint">This required choice only allows local review. It does not automatically add the message to a dataset. <span lang="fil">Para lamang ito sa lokal na pagsusuri; hindi awtomatikong isasama ang mensahe sa dataset.</span></p>
 
           <input type="checkbox" id="donation-authorized" required aria-describedby="donation-authorized-help" />
           <label for="donation-authorized">I am authorized to share this message. It was sent directly to me or I wrote it, and it is not someone else's private conversation.</label>
@@ -60,7 +60,7 @@
 
           <input type="checkbox" id="donation-research-consent" aria-describedby="donation-research-help" />
           <label for="donation-research-consent">Optional: I separately consent to this message being considered for future model research, including training or evaluation, after independent review and approval.</label>
-          <p id="donation-research-help" class="hint">Leave unchecked for review-only handling. This choice is not required and does not guarantee inclusion or use.</p>
+          <p id="donation-research-help" class="hint">Leave unchecked for review-only handling. This choice is not required and does not guarantee inclusion or use. <span lang="fil">Opsyonal ang pahintulot sa pananaliksik. Kung hindi ito pipiliin, para lamang sa lokal na pagsusuri ang mensahe.</span></p>
         </fieldset>
         <p class="hint">The server records this notice version and a consent timestamp. Messages expire after 90 days. A random retry-key hash is retained with the record to avoid duplicate storage. You can withdraw after submission using the withdrawal ID below.</p>
 
@@ -72,12 +72,14 @@
       </form>
       <section class="donation-withdrawal" aria-labelledby="donation-withdrawal-title">
         <h2 id="donation-withdrawal-title">Withdraw a donation</h2>
-        <p id="donation-withdrawal-help" class="hint">After submission, copy or note the withdrawal ID shown here. It stays only in this page and is not saved by the browser. To withdraw later, return to this page and enter the ID you kept somewhere private.</p>
+        <p id="donation-withdrawal-help" class="hint">After submission, copy or note the withdrawal ID shown here before starting another donation. A new submission clears this field, even if the request fails. It stays only in this page and is not saved by the browser. To withdraw later, return to this page and enter the ID you kept somewhere private. <span lang="fil">Itabi nang pribado ang withdrawal ID bago magsumite ng panibagong mensahe.</span></p>
         <form id="donation-withdrawal-form" class="donation-actions">
           <label for="donation-withdrawal-id">Withdrawal ID</label>
           <input id="donation-withdrawal-id" type="text" minlength="32" maxlength="32" pattern="[a-f0-9]{32}" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="donation-withdrawal-help" />
-          <button type="submit" id="donation-withdraw" class="btn ghost danger">Withdraw and erase</button>
+          <button type="submit" id="donation-withdraw" class="btn ghost danger">Request withdrawal</button>
         </form>
+        <p id="withdrawal-status" class="donation-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="hint">A received request does not confirm erasure. <span lang="fil">Ang pagtanggap ng kahilingan ay hindi kumpirmasyon na nabura na ang mensahe. Itabi nang pribado ang ID at magtanong sa operator kung hindi tiyak.</span></p>
       </section>
       <p class="hint">No message is submitted until you press the button. The service does not retry automatically. If the result is uncertain, retry the unchanged form on this page; after reloading, check with the operator first. <span lang="fil">Kung hindi tiyak ang resulta, huwag baguhin ang form kung susubukan muli sa pahinang ito.</span> Verify suspicious requests through trusted official channels.</p>
     </section>

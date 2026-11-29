@@ -13,9 +13,9 @@ import math
 import os
 import re
 from collections.abc import Mapping
-from urllib.parse import urlsplit
 
 from api.rate_limiter import validate_redis_url
+from api.request_boundary import public_origins, trusted_authorities, valid_operator_token
 
 
 def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> list[str]:
@@ -32,10 +32,18 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
     if not re.fullmatch(r"[a-fA-F0-9]{64}", env.get("SMSD_MODEL_SHA256", "")):
         findings.append("independent_model_digest_required")
     token = env.get("SMSD_METRICS_TOKEN", "")
-    if len(token) < 32 or not token.isascii() or any(char.isspace() for char in token):
+    if not valid_operator_token(token):
         findings.append("operator_metrics_token_required")
     if workers < 1:
         findings.append("invalid_worker_count")
+    if env.get("SMSD_TRANSFORMER_MODEL_PATH", "").strip():
+        findings.append("unapproved_transformer_routing_configured")
+    for name, minimum, default in (("SMSD_RATE_LIMIT", 0, "0"), ("SMSD_RATE_LIMIT_WINDOW", 1, "60")):
+        try:
+            if int(env.get(name, default)) < minimum:
+                raise ValueError
+        except ValueError:
+            findings.append("invalid_" + name.lower())
     try:
         validate_redis_url(env.get("SMSD_REDIS_URL", "").strip())
     except ValueError:
@@ -56,25 +64,16 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
             raise ValueError
     except ValueError:
         findings.append("invalid_body_deadline")
-    for value in filter(None, (part.strip() for part in env.get("SMSD_CORS_ORIGINS", "").split(","))):
-        try:
-            parsed = urlsplit(value)
-            if (
-                parsed.scheme != "https"
-                or not parsed.hostname
-                or parsed.username is not None
-                or parsed.password is not None
-                or parsed.path
-                or parsed.query
-                or parsed.fragment
-                or parsed.port == 0
-                or "*" in value
-                or any(char.isspace() for char in value)
-            ):
-                raise ValueError
-        except ValueError:
-            findings.append("invalid_public_cors_origin")
-            break
+    try:
+        if not trusted_authorities(env.get("SMSD_TRUSTED_HOSTS", "")):
+            findings.append("trusted_authorities_required")
+    except ValueError:
+        findings.append("invalid_trusted_authority")
+    try:
+        if not public_origins(env.get("SMSD_CORS_ORIGINS", "")):
+            findings.append("public_browser_origins_required")
+    except ValueError:
+        findings.append("invalid_public_cors_origin")
     return sorted(set(findings))
 
 

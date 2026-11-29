@@ -780,3 +780,45 @@ Donation routes reject common forwarding headers even when a peer is loopback an
 Starlette's current TestClient documentation (https://starlette.dev/testclient/) recommends httpx2 instead of its deprecated httpx backend. The dev group and legacy dev requirements include httpx2, with CI constraints pinning the 2.16.2 client/transport and truststore 0.10.5. Retain httpx for older supported FastAPI/Starlette environments and direct legacy test uses. The security workflow audits the added test client and its dependencies; production requirements and model versions are unchanged. These are manually updated constraint entries, not a claim that an entire lockfile was regenerated.
 
 The disposable pilot preflight quiets both legacy and current HTTP client transport logger families only during its in-process fixture run, restores their prior levels afterward, and continues scanning application diagnostics. The transport migration exposed this compatibility issue in CI; the fix does not disable the message-free application-log gate.
+
+
+The offline public-configuration reviewer now also rejects control characters
+and oversized operator tokens, ambiguous origin authority encodings, invalid
+legacy rate-limit settings, and configured optional transformer routing.
+The latter remains outside the currently approved serving configuration;
+a separate research and release decision would be required. The existing
+local runtime and its documented development overrides are unchanged. The
+review is not gateway authentication, a live TLS check, or approval to deploy.
+
+
+### Explicit gateway authority policy
+
+A proposed public gateway must pass offline preflight with explicit
+`SMSD_TRUSTED_HOSTS` (comma-separated exact Host authorities, including ports
+where present) and HTTPS `SMSD_CORS_ORIGINS`. Configure the gateway to preserve
+the approved Host or set a deliberately approved upstream authority. Include
+the exact private health-probe authority if needed. With the authority list
+configured, the app rejects missing, duplicate, invalid and unlisted Host
+headers before admission, and rejects unsafe requests carrying an unapproved
+or ambiguous browser Origin. It never derives trust from forwarding headers.
+Direct API clients may omit Origin; this policy is not authentication or a
+substitute for TLS, origin isolation and independently enforced gateway rate
+limits. The unset list retains local-only compatibility and fails public
+preflight. Production operator metrics now require 32–512 printable ASCII
+characters at request time, matching the offline review; rotate any shorter
+configured token before relying on these endpoints. No credentials are logged.
+
+
+When the public authority policy is enabled, browser requests declaring
+a cross-origin fetch context without an Origin header are refused before
+admission. An explicitly allowed HTTPS Origin still supports approved
+cross-origin clients, and direct API clients may omit browser metadata.
+Operator tokens cannot contain commas, avoiding ambiguity when a proxy
+coalesces repeated headers. Existing local-only behavior is unchanged.
+
+Offline shell validation now waits for the application module graph to execute,
+not just for cached HTML. The service-worker precache uses the exact versioned
+module import URLs; update discovery samples current control on attach so an
+initial claim that occurred before registration resolved cannot hide a later
+update. The update drill waits for an activated controlling worker and settles
+initial discovery before swapping the fictional release bytes.
