@@ -22,7 +22,7 @@ from src.consented_data import _read_intake_csv, normalize_intake_columns, valid
 from src.dataset_loading import load_dataset
 from src.dataset_schema import ROOT, DatasetError, _normalized_message_key
 from src.dataset_splits import grouped_splits
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file, sync_private_directory
 from src.review_reconciliation import current_intake_rows, needs_current_intake
 
 
@@ -94,11 +94,12 @@ def _write_private_outputs(outputs: list[tuple[Path, bytes]], *, before_publish:
                 os.fsync(handle.fileno())
         for temporary, path in staged:
             before_publish()
-            os.link(temporary, path)
+            publish_private_file(temporary, path)
             created.append(path)
     except (OSError, ValueError, RuntimeError) as exc:
         for path in created:
             path.unlink(missing_ok=True)
+            sync_private_directory(path.parent)
         raise DatasetError(f"Could not publish protected split output ({type(exc).__name__}).") from None
     finally:
         for temporary, _ in staged:

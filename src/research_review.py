@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 from api.donations import MAX_EXPORT_BYTES, MAX_EXPORT_ROWS, _validated_database_path
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file
 from src.review_reconciliation import (
     _private_file,
     check_current_expiry,
@@ -58,7 +58,7 @@ def prepare_review(database: Path, export: Path, output: Path, *, approved_revie
                     raise ValueError("Research worksheet exceeds byte budget.")
                 os.fsync(handle.fileno())
             check_current_expiry(current.values())
-            os.link(temporary, destination)
+            publish_private_file(temporary, destination)
             count = len(current)
     finally:
         if temporary is not None:

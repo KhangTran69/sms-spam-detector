@@ -112,7 +112,7 @@ from src.consented_data import (
     validate_batch,
 )
 from src.dataset_schema import _normalized_message_key
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file
 from src.review_reconciliation import (
     check_current_expiry,
     current_review_rows,
@@ -674,11 +674,11 @@ def write_intake_csv(
             os.fsync(handle.fileno())
         if before_publish is not None:
             before_publish()
-        os.link(temporary, destination)
+        publish_private_file(temporary, destination)
     finally:
         if temporary is not None:
             with contextlib.suppress(OSError):
-                temporary.unlink()
+                temporary.unlink(missing_ok=True)
 
 
 def _translate_findings(report: Any, worksheet_rows: list[int]) -> list[dict[str, Any]]:

@@ -72,6 +72,7 @@ def verify_export(database: Path, export: Path, *, require_model_research: bool 
     database = _private_file(_validated_database_path(database))
     rows = _read_export(export)
     unavailable = changed = research_missing = matched = 0
+    matched_expiries: list[str] = []
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2.0)) as connection:
             if str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "delete":
@@ -96,6 +97,12 @@ def verify_export(database: Path, export: Path, *, require_model_research: bool 
                     research_missing += 1
                 else:
                     matched += 1
+                    matched_expiries.append(row["expires_at"])
+            # Read snapshots do not freeze wall-clock time.
+            cutoff = _timestamp(datetime.now(UTC))
+            newly_expired = sum(expiry <= cutoff for expiry in matched_expiries)
+            matched -= newly_expired
+            unavailable += newly_expired
     except sqlite3.Error as exc:
         raise RuntimeError(f"Review reconciliation unavailable ({type(exc).__name__}).") from None
     return {

@@ -431,3 +431,15 @@ with its custodian before any further use. This does not erase distributed
 copies or establish future eligibility. Recovery now also reports a missing
 approved research scope separately from missing active membership, returning
 exit 1 for either discrepancy without ever granting new permission.
+
+
+Private export, handoff, import and split publication now share an exclusive
+same-directory publication helper that removes its temporary link and syncs
+the containing directory on POSIX. A reported sync failure attempts to roll
+back only the file it just linked. Abrupt termination or a filesystem that
+does not honor durability guarantees can still leave an orphan: stop the
+custodian process, isolate the directory, and reconcile or quarantine its
+contents before reuse. No automatic deletion of unrelated or sealed files
+is performed. The split manifest is still published last. Export and
+reconciliation also refuse malformed or extended stored retention timestamps
+and read-only reconciliation rechecks expiry at the end of its scan.

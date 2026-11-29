@@ -22,7 +22,7 @@ from io import StringIO
 from pathlib import Path
 
 from src.privacy.scrub import detect_pii
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DONATION_DB = ROOT / "data" / "donations" / "donations.sqlite3"
@@ -306,6 +306,23 @@ def review_export_row(
         model_research_consent,
         authorized_to_share,
     ) = stored
+    # Do not export corrupted or manually extended retention metadata.
+    # SQL lexical comparisons alone are not timestamp validation.
+    try:
+        accepted = datetime.fromisoformat(consented_at)
+        expiry = datetime.fromisoformat(expires_at)
+        if (
+            _timestamp(accepted) != consented_at
+            or _timestamp(expiry) != expires_at
+            or not accepted < expiry <= accepted + timedelta(days=RETENTION_DAYS)
+            or not re.fullmatch(r"[a-f0-9]{32}", record_id)
+            or review_consent != 1
+            or authorized_to_share != 1
+            or model_research_consent not in {0, 1}
+        ):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Donation store contains invalid review eligibility metadata.") from None
     if detect_pii(message, strict=True):
         return None
     row = {
@@ -402,7 +419,7 @@ def export_donations(path: Path, output: Path, *, research_only: bool = False) -
             # wall-clock time can still make the staged snapshot ineligible.
             if earliest_expiry is not None and earliest_expiry <= _timestamp(datetime.now(UTC)):
                 raise ValueError("Donation expired during export; retry with a fresh snapshot.")
-            os.link(temporary, destination)
+            publish_private_file(temporary, destination)
     except FileExistsError:
         raise
     except (OSError, sqlite3.Error) as exc:
