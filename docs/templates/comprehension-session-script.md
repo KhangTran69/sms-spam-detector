@@ -210,3 +210,14 @@ narrow viewport, and can reach the retry control with keyboard navigation.
 With a physical screen reader, confirm the withdrawal live region announces
 once without repeating the earlier submission result. Do not record actual
 IDs or claim native-speaker or assistive-technology acceptance from automation.
+
+
+### Separate permission and unexpected response (draft)
+
+Use fictional messages only. Ask the participant to explain which checkbox
+permits local review and which separately permits possible research. Filipino
+draft: “Alin ang kailangan para sa lokal na pagsusuri, at alin ang opsyonal
+para sa pananaliksik?” Simulate an unexpected server response; observe whether
+the participant can locate the unchanged form and understand why the result
+is uncertain. Do not encourage repeated requests. A native-language reviewer
+and physical assistive-technology checks remain necessary.

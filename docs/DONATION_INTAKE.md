@@ -483,3 +483,21 @@ not authentication. A snapshot can become stale immediately after release.
 Never serve it, export from it or treat it as current consent without
 independent recovery reconciliation. The disposable recovery rehearsal uses
 this same backup implementation and only fictional records.
+
+
+For a stopped, dedicated interrupted-publication workspace outside the
+repository, `python -m src.privacy.quarantine --workspace /private/interrupted --quarantine-root /private/quarantine --confirm-isolated-workspace`
+moves the entire directory into a fresh owner-only quarantine container on
+the same filesystem. Both the workspace and its parent must be private.
+Do not select a live database directory, shared workspace or unrelated files.
+This operation intentionally preserves all members, including complete files,
+without reading or deleting them. If directory sync is uncertain, inspect
+both locations while writers remain stopped; do not automatically retry or
+restore the directory. A new custodian-approved workflow is required before
+reuse. The aggregate report contains no private filenames or message content.
+
+The local donation form also refuses redirect responses, verifies the exact
+receipt acknowledgment status, notice version and retention period before
+clearing the submitted message, and keeps uncertain requests under the
+existing same-key retry policy. Draft Filipino permission explanations
+remain subject to native-speaker and participant validation.

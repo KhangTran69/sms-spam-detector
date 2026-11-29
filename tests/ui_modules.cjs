@@ -101,9 +101,10 @@ async function main() {
   createDonationForm({
     documentRef: retryDocument,
     fetchImpl: async (_url, options) => {
+      assert.equal(options.redirect, 'error', 'private donation body must not follow redirects');
       sent.push(JSON.parse(options.body));
       if (sent.length === 1) throw new Error('simulated lost receipt');
-      return { ok: true, status: 201, json: async () => ({ record_id: 'c'.repeat(32) }) };
+      return { ok: true, status: 201, json: async () => ({ status: 'received', record_id: 'c'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }) };
     },
   });
   await submit(retryDocument.nodes['#donation-form']);
@@ -115,6 +116,22 @@ async function main() {
   assert.equal(sent.length, 2);
   assert.match(sent[0].submission_key, /^[a-f0-9]{32}$/);
   assert.deepEqual(sent[0], sent[1], 'manual retry reuses the opaque key and exact choices');
+
+  for (const invalid of [
+    { status: 'received', record_id: 'a'.repeat(32), notice_version: 'wrong', retention_days: 90 },
+    { status: 'received', record_id: 'a'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 900 },
+    { status: 'unknown', record_id: 'a'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 },
+  ]) {
+    const document = donationDocument();
+    createDonationForm({
+      documentRef: document,
+      fetchImpl: async () => ({ ok: true, status: 201, json: async () => invalid }),
+    });
+    await submit(document.nodes['#donation-form']);
+    assert.match(document.nodes['#donation-status'].textContent, /could not confirm/i);
+    assert.equal(document.nodes['#donation-message'].value, 'Synthetic local fixture');
+    assert.equal(document.nodes['#donation-withdrawal-id'].value, '');
+  }
 
   const uncertainDocument = donationDocument();
   const uncertainRequests = [];
@@ -131,7 +148,7 @@ async function main() {
       if (uncertainRequests.length === 2) {
         return { ok: false, status: 422, json: async () => ({ error: { message: 'Fixture rejection' } }) };
       }
-      return { ok: true, status: 201, json: async () => ({ record_id: 'd'.repeat(32) }) };
+      return { ok: true, status: 201, json: async () => ({ status: 'received', record_id: 'd'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }) };
     },
   });
   await submit(uncertainDocument.nodes['#donation-form']);
@@ -153,12 +170,14 @@ async function main() {
   createDonationForm({
     documentRef: stalledWithdrawalDocument,
     timeoutMs: 5,
-    fetchImpl: (url, { method, body, signal }) => {
+    fetchImpl: (url, { method, body, signal, redirect }) => {
+      assert.equal(redirect, 'error');
       stalledWithdrawalRequests += 1;
       if (url === '/donate' && method === 'POST') {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ record_id: 'a'.repeat(32), retention_days: 90 }),
+          status: 201,
+          json: async () => ({ status: 'received', record_id: 'a'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }),
         });
       }
       assert.equal(url, '/donate', 'withdrawal capability is not placed in a URL path');

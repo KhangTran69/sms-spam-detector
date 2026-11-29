@@ -10,7 +10,7 @@ async function fetchBounded(fetchImpl, url, options, timeoutMs, { parseJson = fa
     controller.abort();
   }, timeoutMs);
   try {
-    const response = await fetchImpl(url, { ...options, signal: controller.signal });
+    const response = await fetchImpl(url, { ...options, redirect: "error", signal: controller.signal });
     let data = null;
     if (parseJson) {
       try {
@@ -184,7 +184,9 @@ export function createDonationForm({
         return;
       }
       const recordId = typeof data?.record_id === "string" ? data.record_id : null;
-      if (!recordId || !/^[a-f0-9]{32}$/.test(recordId)) {
+      if (response.status !== 201 || data?.status !== "received"
+        || data?.notice_version !== PRIVACY_NOTICE_VERSION || data?.retention_days !== 90
+        || !recordId || !/^[a-f0-9]{32}$/.test(recordId)) {
         throw new Error("The service response did not include a valid withdrawal ID.");
       }
       pendingSubmission = null;
@@ -197,7 +199,7 @@ export function createDonationForm({
       const researchStatus = payload.model_research_consent
         ? " Your separate model-research choice was recorded; inclusion still requires independent review and approval."
         : " No model-research consent was given.";
-      setStatus(`Received for local review. Stored for up to ${data?.retention_days || 90} days. It is not a verified label.${researchStatus}`);
+      setStatus(`Received for local review. Stored for up to 90 days. It is not a verified label.${researchStatus}`);
     } catch (error) {
       if (pendingSubmission) pendingSubmission.uncertain = true;
       if (error.timeout) {
