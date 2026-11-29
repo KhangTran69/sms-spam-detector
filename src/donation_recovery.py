@@ -107,7 +107,7 @@ def reconcile_restored_store(
     content = _register_bytes(register)
     as_of, approved, register_version = _read_register(content, now=datetime.now(UTC), expected_sha256=expected_sha256)
     retained: set[str] = set()
-    expired = tombstoned = downgraded = scrubbed = 0
+    expired = tombstoned = downgraded = scrubbed = scope_missing = 0
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=2.0)) as connection:
             if str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "delete":
@@ -153,6 +153,8 @@ def reconcile_restored_store(
                 else:
                     if digest in approved and review == 1 and share == 1:
                         retained.add(digest)
+                        if approved[digest] and research != 1:
+                            scope_missing += 1
                         if research != 0 and (not approved[digest] or research != 1):
                             connection.execute(
                                 "UPDATE donations SET model_research_consent=0 WHERE record_id=?", (receipt,)
@@ -181,6 +183,7 @@ def reconcile_restored_store(
         "approved_retained": len(retained),
         "approved_missing_or_ineligible": len(set(approved) - retained),
         "research_permissions_downgraded": downgraded,
+        "approved_research_scope_missing": scope_missing,
         "withdrawn_content_scrubbed": scrubbed,
         "register_schema_version": register_version,
         "register_fingerprint_matched": expected_sha256 is not None,
@@ -210,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"status": "recovery_refused"}), file=sys.stderr)
         return 2
     print(json.dumps(report, sort_keys=True))
-    return 1 if report["approved_missing_or_ineligible"] else 0
+    return 1 if report["approved_missing_or_ineligible"] or report["approved_research_scope_missing"] else 0
 
 
 if __name__ == "__main__":

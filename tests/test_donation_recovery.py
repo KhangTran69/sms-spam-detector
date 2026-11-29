@@ -173,6 +173,7 @@ def test_recovery_scope_register_never_grants_new_permission(tmp_path):
     digest = hashlib.sha256(register.read_bytes()).hexdigest()
     result = reconcile_restored_store(database, register, isolated=True, expected_sha256=digest)
     assert result["research_permissions_downgraded"] == 1
+    assert result["approved_research_scope_missing"] == 1
     assert result["register_fingerprint_matched"] is True
     assert result["register_authenticity_verified"] is False
     with closing(sqlite3.connect(database)) as connection:
@@ -244,3 +245,25 @@ def test_recovery_register_freshness_boundaries():
         else:
             with pytest.raises(ValueError, match="current UTC evidence"):
                 _read_register(content, now=now, expected_sha256=None)
+
+
+def test_recovery_cli_reports_missing_approved_scope_without_escalation(tmp_path, capsys):
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    register = tmp_path / "current.json"
+    register.write_text(json.dumps({
+        "schema_version": 2, "complete": True, "as_of_utc": datetime.now(UTC).isoformat(),
+        "active_records": {donation_record_digest(receipt): True},
+    }))
+    register.chmod(0o600)
+    assert main([
+        "--database", str(database), "--current-register", str(register),
+        "--approved-register-sha256", hashlib.sha256(register.read_bytes()).hexdigest(),
+        "--confirm-isolated-restore",
+    ]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["approved_missing_or_ineligible"] == 0
+    assert report["approved_research_scope_missing"] == 1
+    assert receipt not in str(report)
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT model_research_consent FROM donations").fetchone() == (0,)

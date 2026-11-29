@@ -25,7 +25,7 @@ from src.consented_data import REQUIRED_COLUMNS, validate_batch
 from src.consented_split import split_consented_dataset
 from src.privacy.scrub import detect_pii
 from src.public_evaluation import evaluate_public_dataset
-from src.research_review import prepare_review
+from src.research_review import prepare_review, verify_review_worksheet
 from src.review_reconciliation import current_intake_rows, donation_record_digest, reviewer_record_id, verify_export
 from src.train import train
 
@@ -464,6 +464,8 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                 prepared = prepare_review(database, staging_path, blind_path, approved_review=True)
                 if prepared["rows"] != len(created):
                     raise RehearsalError(stage)
+                if verify_review_worksheet(database, staging_path, blind_path)["rows"] != len(created):
+                    raise RehearsalError(stage)
                 reviewer_inputs = _read_rows(blind_path)
                 if any(row["record_id"] in created or row["record_id"] == review_only for row in reviewer_inputs):
                     raise RehearsalError(stage)
@@ -595,6 +597,12 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                 pass
             else:
                 raise RehearsalError(stage)
+            try:
+                verify_review_worksheet(database, staging_path, reviewer_a_dir / "blank.csv")
+            except ValueError:
+                pass
+            else:
+                raise RehearsalError(stage)
             if (workspace_path / "stale-blind.csv").exists():
                 raise RehearsalError(stage)
 
@@ -611,6 +619,7 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                     "withdrawn_export_blocked": True,
                     "withdrawn_linked_intake_blocked": True,
                     "withdrawn_reviewer_handoff_blocked": True,
+                    "distributed_worksheet_reconciliation_blocked": True,
                     "review_only_excluded_from_research": True,
                 },
                 "review": {

@@ -409,3 +409,25 @@ YYYY-MM-DD UTC consent/retention dates and explicit timezone-bearing
 ISO 8601 received timestamps (when supplied); ambiguous or timezone-free
 chronology, duplicate linkage, and retention beyond 90 days are refused.
 Historical register-only input parsing is unchanged.
+
+
+### Reconcile a previously distributed reviewer worksheet
+
+Use a fresh research-only custodian export, never a restored store of
+unverified currency:
+
+```sh
+python -m scripts.prepare_research_review --database /private/current.sqlite3 \
+  --research-export /private/current-research.csv --verify-worksheet /private/reviewer-a.csv
+```
+
+The check binds each pseudonym, message and language to a current eligible
+record; a partial sheet may be reconciled against a fresh larger export.
+It rejects changed, duplicate, expired, withdrawn or review-only records,
+including changes to worksheet bytes during the check. Only aggregate counts
+are emitted. Assessment fields remain unverified; independent adjudication
+is still required. On refusal, quarantine the entire sheet and coordinate
+with its custodian before any further use. This does not erase distributed
+copies or establish future eligibility. Recovery now also reports a missing
+approved research scope separately from missing active membership, returning
+exit 1 for either discrepancy without ever granting new permission.
