@@ -808,3 +808,68 @@ def test_label_publication_rechecks_expiry_after_staging(tmp_path, capsys, monke
     assert "current_review_reconciliation_refused" in capsys.readouterr().err
     assert not (tmp_path / "intake.csv").exists()
     assert not list(tmp_path.glob(".intake-*"))
+
+
+def test_blind_research_handoff_and_digest_keyed_adjudication(tmp_path, capsys):
+    from api.donations import create_donation, delete_donation, export_donations
+    from scripts.prepare_research_review import main as prepare
+    from src.review_reconciliation import donation_record_digest, reviewer_record_id
+
+    database, export, receipt, argv = _current_review_fixture(tmp_path)
+    review_only = create_donation(
+        database, message=MSG_D, label_hint="spam", language="en", notice_version="2026-11-01-v4",
+        review_consent=True, authorized_to_share=True, model_research_consent=False,
+    )
+    export.unlink()
+    export_donations(database, export)
+    output = tmp_path / "blind.csv"
+    options = ["--database", str(database), "--research-export", str(export), "--output", str(output)]
+    assert prepare(options) == 2
+    assert prepare([*options, "--confirm-approved-review"]) == 2
+    assert not output.exists()
+    export.unlink()
+    export_donations(database, export, research_only=True)
+    assert prepare([*options, "--confirm-approved-review"]) == 0
+    report = capsys.readouterr().out
+    raw = output.read_text()
+    assert receipt not in raw and review_only not in raw and MSG_D not in raw
+    assert receipt not in report and MSG_A not in report
+    blind = _read_csv(output)
+    assert list(blind.columns) == ["record_id", "message", "language", "label", "scam_assessment", "category", "confidence"]
+    pseudonym = reviewer_record_id(receipt)
+    assert blind.iloc[0]["record_id"] == pseudonym
+    assert blind.iloc[0]["label"] == ""
+    consent = json.loads((tmp_path / "consent.json").read_text())
+    register = {pseudonym: consent[receipt]}
+    rows = [_row(pseudonym, blind.iloc[0]["message"], hint="")]
+    new_argv = _write_sidecars(tmp_path, rows, register=register)
+    new_argv[new_argv.index("--today") + 1] = argv[argv.index("--today") + 1]
+    assert main(new_argv) == 1
+    assert "current_database_and_export_required" in capsys.readouterr().err
+    assert main([*new_argv, "--current-database", str(database), "--review-export", str(export)]) == 0
+    intake = _read_csv(tmp_path / "intake.csv")
+    assert intake.iloc[0]["donation_record_digest"] == donation_record_digest(receipt)
+    assert receipt not in (tmp_path / "intake.csv").read_text()
+    assert delete_donation(database, receipt)
+    output.unlink()
+    assert prepare([*options, "--confirm-approved-review"]) == 2
+    assert not output.exists()
+
+
+def test_blind_handoff_publication_failure_preserves_existing_file(tmp_path, monkeypatch):
+    from scripts import prepare_research_review
+
+    database, export, _, _ = _current_review_fixture(tmp_path)
+    output = tmp_path / "blind.csv"
+    output.write_text("existing fictional worksheet")
+
+    def fail(*args):
+        raise OSError("Fictional failure.")
+
+    monkeypatch.setattr(prepare_research_review.os, "link", fail)
+    assert prepare_research_review.main([
+        "--database", str(database), "--research-export", str(export), "--output", str(output),
+        "--confirm-approved-review",
+    ]) == 2
+    assert output.read_text() == "existing fictional worksheet"
+    assert not list(tmp_path.glob(".blind-review-*"))

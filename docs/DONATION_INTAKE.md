@@ -368,3 +368,31 @@ current register. The command checks the exact bytes and rereads the register
 before commit, refusing changes or expiry. A digest does not authenticate
 consent or the custodian; do not derive the approved digest from the same
 untrusted input. Legacy schema v1 still downgrades research permissions.
+
+
+### Receipt-free research review
+
+After the authorized custodian has prepared a research-only export, prepare
+two independently delivered blank reviewer sheets using:
+
+```sh
+python -m scripts.prepare_research_review --database /private/current.sqlite3 \
+  --research-export /private/research-staging.csv --output /private/reviewer-a.csv \
+  --confirm-approved-review
+```
+
+Repeat for reviewer B with a new destination. Each sheet contains a private
+`donation_<digest>` pseudonym, spreadsheet-safe message, language and blank
+assessment fields. It does not carry raw withdrawal receipts, donor hints,
+other reviewer decisions or scores. A mixed, stale or expired export is
+refused. A separate consent-register and approval check remains mandatory.
+The coordinator assembles the master worksheet and separate outcome sidecar
+using the same pseudonym as record ID; the independently verified consent
+register must be keyed by that pseudonym too. The importer resolves it
+against the custodian-only current export and verifies content and consent,
+without adding a raw withdrawal receipt to the intake. Keep the pseudonym
+private; it is linkable rather than anonymous. Never distribute the
+authoritative database or raw staging export to independent reviewers.
+These files remain subject to withdrawal and retention; reconcile before
+each handoff/use and quarantine outdated copies. Do not use real data until
+the requisite consent, governance and reviewer approvals are in place.

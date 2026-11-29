@@ -166,6 +166,18 @@ def donation_record_digest(record_id: str) -> str:
     return hashlib.sha256(f"smsd-donation-record-v1:{record_id}".encode("ascii")).hexdigest()
 
 
+def reviewer_record_id(record_id: str) -> str:
+    """Stable private pseudonym, distinct from the withdrawal credential."""
+    return "donation_" + donation_record_digest(record_id)
+
+
+def worksheet_donation_digest(record_id: str) -> str:
+    """Resolve a new reviewer pseudonym or a historical raw receipt."""
+    if re.fullmatch(r"donation_[a-f0-9]{64}", record_id):
+        return record_id.removeprefix("donation_")
+    return donation_record_digest(record_id)
+
+
 def check_current_expiry(rows: Iterable[dict[str, str]]) -> None:
     """Recheck wall-clock expiry immediately before publication or use."""
     cutoff = _timestamp(datetime.now(UTC))
