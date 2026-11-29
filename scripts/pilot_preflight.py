@@ -349,7 +349,8 @@ def _run_flow_checks(checks: list[dict[str, Any]], client: Any, database: Path, 
         counts = export_donations(database, export)
         research = export_donations(database, database.parent / "research.csv", research_only=True)
         done(
-            counts["exported"] == 1 and research["exported"] == 0
+            counts["exported"] == 1
+            and research["exported"] == 0
             and verify_export(database, export)["status"] == "matched"
             and verify_export(database, export, require_model_research=True)["status"] == "blocked",
             "scope_selection_verified",
@@ -372,7 +373,8 @@ def _run_flow_checks(checks: list[dict[str, Any]], client: Any, database: Path, 
     with _check(checks, "withdrawn_retry_and_stale_export_blocked") as done:
         response = client.post("/donate", json=payload)
         done(
-            response.status_code == 409 and _error_code(response) == "submission_conflict"
+            response.status_code == 409
+            and _error_code(response) == "submission_conflict"
             and verify_export(database, export)["status"] == "blocked"
             and donation_summary(database)["active"] == 0,
             f"http_{response.status_code}",

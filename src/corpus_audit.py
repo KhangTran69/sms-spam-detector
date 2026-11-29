@@ -24,7 +24,6 @@ from src.dataset_schema import (
     _normalized_message_key,
     make_group_key,
 )
-
 from src.private_provenance import PRIVATE_COLUMNS, canonical_column, private_provenance_value
 
 PUBLIC_IDS = {

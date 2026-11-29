@@ -4,12 +4,24 @@ from __future__ import annotations
 
 import re
 
-PRIVATE_COLUMNS = frozenset({
-    "consent_record_id", "consent_version", "donation_record_digest", "consent_active",
-    "consent_notice_version", "model_research_consent", "consent_verified",
-    "review_consent", "authorized_to_share", "consent_scope", "consent_date",
-    "retention_until", "consented_at", "eligible_for_modeling",
-})
+PRIVATE_COLUMNS = frozenset(
+    {
+        "consent_record_id",
+        "consent_version",
+        "donation_record_digest",
+        "consent_active",
+        "consent_notice_version",
+        "model_research_consent",
+        "consent_verified",
+        "review_consent",
+        "authorized_to_share",
+        "consent_scope",
+        "consent_date",
+        "retention_until",
+        "consented_at",
+        "eligible_for_modeling",
+    }
+)
 PROVENANCE_FIELDS = frozenset({"source", "data_source", "dataset_id", "license", "licence", "usage_terms", "record_id"})
 
 
