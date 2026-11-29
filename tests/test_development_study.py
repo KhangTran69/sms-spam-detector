@@ -162,8 +162,6 @@ def test_paired_error_transitions_refuse_invalid_scores_or_labels(labels, first,
 @pytest.mark.parametrize("column", ["donation_record_digest", "Consent Version", "consent_active"])
 def test_public_or_synthetic_audit_rejects_reclassified_consent_metadata(tmp_path, column):
     path = tmp_path / "development.csv"
-    path.write_text(
-        f"message,label,data_kind,{column}\nFictional notice,ham,synthetic,fixture\n", encoding="utf-8"
-    )
+    path.write_text(f"message,label,data_kind,{column}\nFictional notice,ham,synthetic,fixture\n", encoding="utf-8")
     with pytest.raises(ValueError, match="normalized public or synthetic"):
         load_corpus("synthetic_training", [path])

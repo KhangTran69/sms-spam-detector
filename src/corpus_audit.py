@@ -77,9 +77,14 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
             len(normalized_fields) != len(set(normalized_fields))
             or len(fields) > 64
             or not required.issubset(fields)
-            or set(normalized_fields) & {
-                "consent_record_id", "consent_version", "donation_record_digest", "consent_active",
-                "consent_notice_version", "model_research_consent",
+            or set(normalized_fields)
+            & {
+                "consent_record_id",
+                "consent_version",
+                "donation_record_digest",
+                "consent_active",
+                "consent_notice_version",
+                "model_research_consent",
             }
         ):
             raise ValueError("Expected normalized public or synthetic CSV columns.")

@@ -148,14 +148,23 @@ def _load_one(
     # malformed rows. Reparse consent-bearing snapshots strictly before use.
     from src.consented_data import normalize_intake_columns, parse_intake_snapshot
 
-    consent_columns = {"consent_record_id", "consent_version", "donation_record_digest", "consent_active",
-                       "consent_notice_version", "model_research_consent"}
+    consent_columns = {
+        "consent_record_id",
+        "consent_version",
+        "donation_record_digest",
+        "consent_active",
+        "consent_notice_version",
+        "model_research_consent",
+    }
     initial_names = {str(column).strip().lower().replace(" ", "_") for column in df.columns}
     has_consent_metadata = bool(initial_names & consent_columns)
-    kind_column = next((column for column in df.columns if str(column).strip().lower().replace(" ", "_") == "data_kind"), None)
-    has_consent_kind = kind_column is not None and df[kind_column].astype(str).str.strip().str.lower().isin(
-        {"consented", "real"}
-    ).any()
+    kind_column = next(
+        (column for column in df.columns if str(column).strip().lower().replace(" ", "_") == "data_kind"), None
+    )
+    has_consent_kind = (
+        kind_column is not None
+        and df[kind_column].astype(str).str.strip().str.lower().isin({"consented", "real"}).any()
+    )
     if has_consent_metadata or has_consent_kind:
         try:
             df = normalize_intake_columns(parse_intake_snapshot(content))
