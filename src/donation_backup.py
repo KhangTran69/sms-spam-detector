@@ -76,7 +76,8 @@ def create_private_backup(database: Path, output: Path, *, authorized: bool = Fa
                     start = datetime.fromisoformat(accepted)
                     end = datetime.fromisoformat(expires)
                     if (
-                        _timestamp(start) != accepted or _timestamp(end) != expires
+                        _timestamp(start) != accepted
+                        or _timestamp(end) != expires
                         or not start < end <= start + timedelta(days=RETENTION_DAYS)
                         or start > now + timedelta(minutes=5)
                         or any(value not in {0, 1} for value in (review, research, share))

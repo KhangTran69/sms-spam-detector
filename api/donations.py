@@ -316,7 +316,9 @@ def review_export_row(
             or _timestamp(expiry) != expires_at
             or not accepted < expiry <= accepted + timedelta(days=RETENTION_DAYS)
             or accepted > datetime.now(UTC) + timedelta(minutes=5)
-            or not isinstance(message, str) or not message.strip() or len(message) > 10_000
+            or not isinstance(message, str)
+            or not message.strip()
+            or len(message) > 10_000
             or (language is not None and not _LANGUAGE_RE.fullmatch(language))
             or not _NOTICE_VERSION_RE.fullmatch(notice_version)
             or not re.fullmatch(r"[a-f0-9]{32}", record_id)

@@ -282,17 +282,27 @@ def test_export_rejects_manually_extended_retention_before_publication(tmp_path)
     assert not list(tmp_path.glob(".review-*"))
 
 
-@pytest.mark.parametrize("field,value", [
-    ("message", ""), ("language", "invalid language"), ("notice_version", "invalid notice"),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("message", ""),
+        ("language", "invalid language"),
+        ("notice_version", "invalid notice"),
+    ],
+)
 def test_export_refuses_corrupted_stored_content_metadata(tmp_path, field, value):
     import sqlite3
     from contextlib import closing
 
     database = tmp_path / "donations.sqlite3"
     create_donation(
-        database, message="Fictional metadata fixture", label_hint=None, language="en",
-        notice_version="fixture", review_consent=True, authorized_to_share=True,
+        database,
+        message="Fictional metadata fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
     )
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(f"UPDATE donations SET {field}=?", (value,))
