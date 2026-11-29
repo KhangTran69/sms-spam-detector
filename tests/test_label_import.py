@@ -817,8 +817,14 @@ def test_blind_research_handoff_and_digest_keyed_adjudication(tmp_path, capsys):
 
     database, export, receipt, argv = _current_review_fixture(tmp_path)
     review_only = create_donation(
-        database, message=MSG_D, label_hint="spam", language="en", notice_version="2026-11-01-v4",
-        review_consent=True, authorized_to_share=True, model_research_consent=False,
+        database,
+        message=MSG_D,
+        label_hint="spam",
+        language="en",
+        notice_version="2026-11-01-v4",
+        review_consent=True,
+        authorized_to_share=True,
+        model_research_consent=False,
     )
     export.unlink()
     export_donations(database, export)
@@ -835,7 +841,15 @@ def test_blind_research_handoff_and_digest_keyed_adjudication(tmp_path, capsys):
     assert receipt not in raw and review_only not in raw and MSG_D not in raw
     assert receipt not in report and MSG_A not in report
     blind = _read_csv(output)
-    assert list(blind.columns) == ["record_id", "message", "language", "label", "scam_assessment", "category", "confidence"]
+    assert list(blind.columns) == [
+        "record_id",
+        "message",
+        "language",
+        "label",
+        "scam_assessment",
+        "category",
+        "confidence",
+    ]
     pseudonym = reviewer_record_id(receipt)
     assert blind.iloc[0]["record_id"] == pseudonym
     assert blind.iloc[0]["label"] == ""
@@ -867,9 +881,19 @@ def test_blind_handoff_publication_failure_preserves_existing_file(tmp_path, mon
         raise OSError("Fictional failure.")
 
     monkeypatch.setattr(prepare_research_review.os, "link", fail)
-    assert prepare_research_review.main([
-        "--database", str(database), "--research-export", str(export), "--output", str(output),
-        "--confirm-approved-review",
-    ]) == 2
+    assert (
+        prepare_research_review.main(
+            [
+                "--database",
+                str(database),
+                "--research-export",
+                str(export),
+                "--output",
+                str(output),
+                "--confirm-approved-review",
+            ]
+        )
+        == 2
+    )
     assert output.read_text() == "existing fictional worksheet"
     assert not list(tmp_path.glob(".blind-review-*"))

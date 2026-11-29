@@ -744,7 +744,9 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
     if bool(database) != bool(export):
         raise LabelImportError("current_database_and_export_required")
     linked_worksheet = worksheet["record_id"].astype(str).str.strip().str.startswith("donation_").any()
-    if (linked_worksheet or build.frame["consent_version"].str.casefold().eq(RATIFIED_NOTICE.casefold()).any()) and not database:
+    if (
+        linked_worksheet or build.frame["consent_version"].str.casefold().eq(RATIFIED_NOTICE.casefold()).any()
+    ) and not database:
         raise LabelImportError("current_database_and_export_required")
     try:
         if database and export:
@@ -805,7 +807,8 @@ def _assert_report_message_free(summary: dict[str, Any], worksheet: pd.DataFrame
     }
     forbidden = {value for value in forbidden if value.strip()}
     forbidden.update(
-        value for value in worksheet["record_id"].astype(str)
+        value
+        for value in worksheet["record_id"].astype(str)
         if re.fullmatch(r"(?:donation_[a-f0-9]{64}|[a-f0-9]{32})", value)
     )
     serialized = json.dumps(summary, sort_keys=True)

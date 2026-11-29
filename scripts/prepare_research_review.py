@@ -22,9 +22,7 @@ from src.review_reconciliation import check_current_expiry, current_review_rows,
 COLUMNS = ("record_id", "message", "language", "label", "scam_assessment", "category", "confidence")
 
 
-def prepare_review(
-    database: Path, export: Path, output: Path, *, approved_review: bool = False
-) -> dict[str, object]:
+def prepare_review(database: Path, export: Path, output: Path, *, approved_review: bool = False) -> dict[str, object]:
     if approved_review is not True:
         raise ValueError("Independent review authorization must be confirmed.")
     destination = _validate_output_path(output)
@@ -42,11 +40,13 @@ def prepare_review(
                 writer = csv.DictWriter(handle, fieldnames=COLUMNS)
                 writer.writeheader()
                 for receipt, row in current.items():
-                    writer.writerow({
-                        "record_id": reviewer_record_id(receipt),
-                        "message": row["message"],
-                        "language": row["language"],
-                    })
+                    writer.writerow(
+                        {
+                            "record_id": reviewer_record_id(receipt),
+                            "message": row["message"],
+                            "language": row["language"],
+                        }
+                    )
                 handle.flush()
                 if os.fstat(handle.fileno()).st_size > MAX_EXPORT_BYTES:
                     raise ValueError("Research worksheet exceeds byte budget.")
