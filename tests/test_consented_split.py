@@ -378,7 +378,9 @@ def test_linked_development_study_uses_only_approved_member_and_rechecks_withdra
     manifest.write_text(json.dumps(oversized))
     with pytest.raises(ValueError, match="manifest evidence"):
         development_study.study_consented_development(
-            development, manifest, digest,
+            development,
+            manifest,
+            digest,
             **(approved | {"expected_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()}),
         )
     manifest.write_bytes(manifest_bytes)
