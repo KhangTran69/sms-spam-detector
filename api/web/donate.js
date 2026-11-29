@@ -86,6 +86,7 @@ export function createDonationForm({
   const modelResearchConsent = documentRef.querySelector("#donation-research-consent");
   const submitButton = documentRef.querySelector("#donation-submit");
   const status = documentRef.querySelector("#donation-status");
+  const withdrawalStatus = documentRef.querySelector("#withdrawal-status");
   const findings = documentRef.querySelector("#donation-pii-findings");
   const withdrawalForm = documentRef.querySelector("#donation-withdrawal-form");
   const withdrawalId = documentRef.querySelector("#donation-withdrawal-id");
@@ -147,6 +148,7 @@ export function createDonationForm({
       pendingSubmission = { body, key: globalThis.crypto.randomUUID().replaceAll("-", ""), uncertain: false };
     }
     withdrawalId.value = "";
+    withdrawalStatus.textContent = "";
     let focusAfter = submitButton;
     setSubmitting(true);
     setStatus("Submitting once to this local detector service…");
@@ -221,7 +223,7 @@ export function createDonationForm({
     withdrawalButton.disabled = true;
     withdrawalId.disabled = true;
     submitButton.disabled = true;
-    setStatus("Withdrawing the local donation…");
+    withdrawalStatus.textContent = "Sending withdrawal request…";
     try {
       const { response } = await fetchBounded(fetchImpl, "/donate", {
         method: "DELETE",
@@ -230,14 +232,12 @@ export function createDonationForm({
         cache: "no-store",
       }, timeoutMs);
       if (!response.ok) throw new Error("withdrawal failed");
-      setStatus(
-        "Withdrawal request received. The service cannot confirm a “Withdrawn” status or whether this ID matched a record. Keep this ID and contact the operator to confirm whether the message and label hint were erased.",
-      );
+      withdrawalStatus.textContent = "Withdrawal request received. Erasure is not confirmed: the service does not reveal whether this ID matched a record. Keep the ID privately and ask the operator to verify erasure.";
     } catch (error) {
       if (error.timeout) {
-        setStatus("The local service timed out. We could not confirm whether withdrawal completed; the request was not automatically retried. Keep the ID and contact the operator if unsure.");
+        withdrawalStatus.textContent = "The local service timed out. We could not confirm whether withdrawal completed; the request was not automatically retried. Keep the ID and contact the operator if unsure.";
       } else {
-        setStatus("Could not confirm whether withdrawal completed. The request was not automatically retried; keep the ID and contact the operator if unsure.");
+        withdrawalStatus.textContent = "Could not confirm whether withdrawal completed. The request was not automatically retried; keep the ID and contact the operator if unsure.";
       }
     } finally {
       withdrawalButton.disabled = false;

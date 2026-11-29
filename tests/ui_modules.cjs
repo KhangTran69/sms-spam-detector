@@ -39,7 +39,7 @@ async function main() {
     const selectors = [
       '#donation-form', '#donation-message', '#donation-label-hint', '#donation-language',
       '#donation-consent', '#donation-authorized', '#donation-research-consent',
-      '#donation-submit', '#donation-status', '#donation-pii-findings',
+      '#donation-submit', '#donation-status', '#withdrawal-status', '#donation-pii-findings',
       '#donation-withdrawal-form', '#donation-withdrawal-id', '#donation-withdraw',
     ];
     const nodes = Object.fromEntries(selectors.map((selector) => [selector, {
@@ -187,7 +187,7 @@ async function main() {
   assert.equal(stalledWithdrawalDocument.nodes['#donation-withdraw'].disabled, false,
     'withdrawal control is restored after timeout');
   assert.equal(stalledWithdrawalDocument.nodes['#donation-withdraw'].focused, true);
-  assert.match(stalledWithdrawalDocument.nodes['#donation-status'].textContent, /could not confirm/i,
+  assert.match(stalledWithdrawalDocument.nodes['#withdrawal-status'].textContent, /could not confirm/i,
     'withdrawal timeout does not claim deletion failed or succeeded');
 
   const researchConsentDocument = donationDocument();

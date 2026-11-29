@@ -198,3 +198,15 @@ withdrawal ID kapag nagsumite ka ng panibagong mensahe?” Record whether the
 participant understands that the field is cleared even if the new submission
 fails. Native-language and physical assistive-technology review are still
 required. Do not record any actual withdrawal ID.
+
+
+### Withdrawal acknowledgment (draft bilingual comprehension probe)
+
+Ask whether a received withdrawal request proves a message was erased. Filipino
+draft: “Kapag natanggap ang kahilingan sa withdrawal, kumpirmado na bang nabura
+ang mensahe?” Use fictional IDs only. Record whether the participant understands
+the distinction, can locate the status next to the withdrawal controls at a
+narrow viewport, and can reach the retry control with keyboard navigation.
+With a physical screen reader, confirm the withdrawal live region announces
+once without repeating the earlier submission result. Do not record actual
+IDs or claim native-speaker or assistive-technology acceptance from automation.

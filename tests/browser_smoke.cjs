@@ -934,7 +934,15 @@ async function main() {
     await donationPage.reload({ waitUntil: 'domcontentloaded' });
     await donationPage.locator('#donation-withdrawal-id').fill(savedWithdrawalId);
     await donationPage.locator('#donation-withdraw').click();
-    await donationPage.waitForFunction(() => document.querySelector('#donation-status').textContent.includes('Withdrawn'));
+    await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Erasure is not confirmed'));
+    if (!(await donationPage.locator('#withdrawal-status').isVisible())) {
+      throw new Error('withdrawal outcome not visible near withdrawal controls');
+    }
+    if (await donationPage.locator('#withdrawal-status').getAttribute('role') !== 'status'
+      || await donationPage.locator('#withdrawal-status').getAttribute('aria-atomic') !== 'true') {
+      throw new Error('withdrawal status lacks an atomic live region');
+    }
+    await assertDomAccessibility(donationPage, 'donation-main');
     const withdrawalRequest = donationRequests.find((request) => request.method() === 'DELETE');
     if (!withdrawalRequest) {
       throw new Error('donation withdrawal did not call the delete endpoint');

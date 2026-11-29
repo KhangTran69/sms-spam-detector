@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/static/tokens.css?v=ui22-editorial-polish-20261128" />
   <link rel="stylesheet" href="/static/styles.css?v=ui22-editorial-polish-20261128" />
   <link rel="stylesheet" href="/static/donate.css?v=donate-v6" />
-  <script type="module" src="/static/donate.js?v=donate-v10"></script>
+  <script type="module" src="/static/donate.js?v=donate-v11"></script>
 </head>
 <body>
   <a class="skip-link" href="#donation-main">Skip to donation form</a>
@@ -76,8 +76,10 @@
         <form id="donation-withdrawal-form" class="donation-actions">
           <label for="donation-withdrawal-id">Withdrawal ID</label>
           <input id="donation-withdrawal-id" type="text" minlength="32" maxlength="32" pattern="[a-f0-9]{32}" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="donation-withdrawal-help" />
-          <button type="submit" id="donation-withdraw" class="btn ghost danger">Withdraw and erase</button>
+          <button type="submit" id="donation-withdraw" class="btn ghost danger">Request withdrawal</button>
         </form>
+        <p id="withdrawal-status" class="donation-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="hint">A received request does not confirm erasure. <span lang="fil">Ang pagtanggap ng kahilingan ay hindi kumpirmasyon na nabura na ang mensahe. Itabi nang pribado ang ID at magtanong sa operator kung hindi tiyak.</span></p>
       </section>
       <p class="hint">No message is submitted until you press the button. The service does not retry automatically. If the result is uncertain, retry the unchanged form on this page; after reloading, check with the operator first. <span lang="fil">Kung hindi tiyak ang resulta, huwag baguhin ang form kung susubukan muli sa pahinang ito.</span> Verify suspicious requests through trusted official channels.</p>
     </section>
