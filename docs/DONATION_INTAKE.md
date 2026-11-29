@@ -443,3 +443,14 @@ contents before reuse. No automatic deletion of unrelated or sealed files
 is performed. The split manifest is still published last. Export and
 reconciliation also refuse malformed or extended stored retention timestamps
 and read-only reconciliation rechecks expiry at the end of its scan.
+
+
+Linked development studies additionally require `--approved-manifest-sha256`
+from the independent custodian. The manifest and development bytes are both
+checked before fitting and reread before returning aggregate results.
+Membership counts and sealed-member metadata are checked without opening
+the sealed file. A changed manifest or development derivative suppresses
+the report; this does not undo computation or prove independent approval.
+Withdrawal acknowledgments in the local UI now require the expected JSON
+status. An HTML or unexpected success response remains uncertain; the
+receipt is preserved for a deliberate retry or operator contact.

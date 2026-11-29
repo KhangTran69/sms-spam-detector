@@ -190,6 +190,26 @@ async function main() {
   assert.match(stalledWithdrawalDocument.nodes['#withdrawal-status'].textContent, /could not confirm/i,
     'withdrawal timeout does not claim deletion failed or succeeded');
 
+  for (const payload of [null, { status: "ok" }, { status: "withdrawn" }]) {
+    const document = donationDocument();
+    document.nodes['#donation-withdrawal-id'].value = 'c'.repeat(32);
+    createDonationForm({
+      documentRef: document,
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => {
+          if (payload === null) throw new SyntaxError("fictional non-JSON response");
+          return payload;
+        },
+      }),
+    });
+    await submit(document.nodes['#donation-withdrawal-form']);
+    const status = document.nodes['#withdrawal-status'].textContent;
+    assert.match(status, payload?.status === 'withdrawn' ? /erasure is not confirmed/i : /could not confirm/i);
+    assert.equal(document.nodes['#donation-withdrawal-id'].value, 'c'.repeat(32));
+    assert.equal(document.nodes['#donation-withdraw'].disabled, false);
+  }
+
   const researchConsentDocument = donationDocument();
   researchConsentDocument.nodes['#donation-research-consent'].checked = true;
   let submittedDonation = null;

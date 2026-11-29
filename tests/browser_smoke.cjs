@@ -933,6 +933,20 @@ async function main() {
     }
     await donationPage.reload({ waitUntil: 'domcontentloaded' });
     await donationPage.locator('#donation-withdrawal-id').fill(savedWithdrawalId);
+    let malformedWithdrawal = true;
+    await donationPage.route('**/donate', async (route) => {
+      if (route.request().method() === 'DELETE' && malformedWithdrawal) {
+        malformedWithdrawal = false;
+        await route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Fictional gateway response</p>' });
+      } else {
+        await route.continue();
+      }
+    });
+    await donationPage.locator('#donation-withdraw').click();
+    await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Could not confirm'));
+    if (await donationPage.locator('#donation-withdrawal-id').inputValue() !== savedWithdrawalId) {
+      throw new Error('ambiguous withdrawal response discarded its receipt');
+    }
     await donationPage.locator('#donation-withdraw').click();
     await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Erasure is not confirmed'));
     if (!(await donationPage.locator('#withdrawal-status').isVisible())) {

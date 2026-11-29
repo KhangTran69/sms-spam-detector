@@ -79,6 +79,7 @@ def test_redis_connection_overrides_are_refused(value):
     [
         ("SMSD_METRICS_TOKEN", "a" * 32 + "\x00", "operator_metrics_token_required"),
         ("SMSD_METRICS_TOKEN", "a" * 513, "operator_metrics_token_required"),
+        ("SMSD_METRICS_TOKEN", "a" * 32 + ",b", "operator_metrics_token_required"),
         ("SMSD_CORS_ORIGINS", "https://fixture.example.test\\other", "invalid_public_cors_origin"),
         ("SMSD_CORS_ORIGINS", "https://fixture%2eexample.test", "invalid_public_cors_origin"),
         ("SMSD_RATE_LIMIT", "-1", "invalid_smsd_rate_limit"),

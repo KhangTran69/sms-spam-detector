@@ -1510,6 +1510,9 @@ def test_explicit_boundary_rejects_forged_host_and_browser_origin_before_admissi
         ({"Host": "private-rejected-host.test", "X-Forwarded-Host": "testserver"}, 400),
         ([("Host", "testserver"), ("Host", "testserver")], 400),
         ({"Origin": "null"}, 403),
+        ({"Sec-Fetch-Site": "cross-site"}, 403),
+        ({"Sec-Fetch-Site": "same-site"}, 403),
+        ([("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Site", "cross-site")], 403),
         ({"Origin": "https://other.example.test"}, 403),
         ([("Origin", "https://fixture.example.test"), ("Origin", "https://fixture.example.test")], 403),
     ):
@@ -1525,11 +1528,15 @@ def test_explicit_boundary_rejects_forged_host_and_browser_origin_before_admissi
 def test_explicit_boundary_accepts_approved_browser_and_direct_api_clients(client, monkeypatch):
     monkeypatch.setattr(api_main, "TRUSTED_AUTHORITIES", frozenset({"testserver"}))
     monkeypatch.setattr(api_main, "BOUNDARY_ORIGINS", frozenset({"https://fixture.example.test"}))
-    for headers in ({}, {"Origin": "https://fixture.example.test"}):
+    for headers in (
+        {},
+        {"Sec-Fetch-Site": "same-origin"},
+        {"Origin": "https://fixture.example.test", "Sec-Fetch-Site": "cross-site"},
+    ):
         assert client.post("/predict", json={"message": "Fictional direct fixture"}, headers=headers).status_code == 200
 
 
-@pytest.mark.parametrize("token", ["short", "a" * 513, " " + "a" * 32])
+@pytest.mark.parametrize("token", ["short", "a" * 513, " " + "a" * 32, "a" * 32 + ",b"])
 def test_invalid_configured_operator_token_never_authorizes(client, monkeypatch, token):
     monkeypatch.setattr(api_main, "SMSD_ENV", "production")
     monkeypatch.setattr(api_main, "METRICS_TOKEN", token)

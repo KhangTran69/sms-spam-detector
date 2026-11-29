@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -355,7 +356,20 @@ def test_linked_development_study_uses_only_approved_member_and_rechecks_withdra
     (sealed / result["sealed_evaluation"]["filename"]).unlink()
     with pytest.raises(ValueError, match="approval"):
         development_study.study_consented_development(development, manifest, digest, **options)
-    approved = {**options, "independent_development_confirmed": True, "folds": 2}
+    manifest_bytes = manifest.read_bytes()
+    manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+    approved = {
+        **options, "independent_development_confirmed": True, "folds": 2,
+        "expected_manifest_sha256": manifest_digest,
+    }
+    with pytest.raises(ValueError, match="manifest fingerprint"):
+        development_study.study_consented_development(
+            development, manifest, digest, **(approved | {"expected_manifest_sha256": None})
+        )
+    manifest.write_bytes(manifest_bytes + b" ")
+    with pytest.raises(ValueError, match="manifest fingerprint"):
+        development_study.study_consented_development(development, manifest, digest, **approved)
+    manifest.write_bytes(manifest_bytes)
     report = development_study.study_consented_development(development, manifest, digest, **approved)
     assert report["consented_development"]["sealed_input_read"] is False
     assert report["consented_development"]["model_persisted"] is False
@@ -364,6 +378,16 @@ def test_linked_development_study_uses_only_approved_member_and_rechecks_withdra
         development_study.study_consented_development(development, manifest, "0" * 64, **approved)
     assert not list(tmp_path.rglob("*.pkl"))
     real_study = development_study.study
+
+    def change_manifest_after_fit(*args, **kwargs):
+        result = real_study(*args, **kwargs)
+        manifest.write_bytes(manifest_bytes + b" ")
+        return result
+
+    monkeypatch.setattr(development_study, "study", change_manifest_after_fit)
+    with pytest.raises(ValueError, match="manifest changed"):
+        development_study.study_consented_development(development, manifest, digest, **approved)
+    manifest.write_bytes(manifest_bytes)
 
     def withdraw_after_fit(*args, **kwargs):
         result = real_study(*args, **kwargs)

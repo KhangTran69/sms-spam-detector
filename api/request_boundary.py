@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 
 def valid_operator_token(value: str) -> bool:
-    return 32 <= len(value) <= 512 and all(33 <= ord(char) <= 126 for char in value)
+    return 32 <= len(value) <= 512 and "," not in value and all(33 <= ord(char) <= 126 for char in value)
 
 
 def normalize_authority(value: str) -> str:
@@ -83,7 +83,10 @@ def boundary_status(
         return None
     supplied = [value for key, value in headers if key.lower() == b"origin"]
     if not supplied:
-        return None  # Direct API clients do not use browser Origin semantics.
+        # Direct API clients may omit browser metadata. If a browser declares
+        # a cross-origin context, an absent Origin is not authorization.
+        sites = [value for key, value in headers if key.lower() == b"sec-fetch-site"]
+        return None if not sites or sites == [b"same-origin"] else 403
     try:
         if len(supplied) != 1 or normalize_origin(supplied[0].decode("ascii")) not in origins:
             return 403

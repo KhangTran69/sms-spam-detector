@@ -265,6 +265,7 @@ def study_consented_development(
     current_database: Path,
     review_export: Path,
     independent_development_confirmed: bool = False,
+    expected_manifest_sha256: str | None = None,
     folds: int = 3,
 ) -> dict[str, Any]:
     """Use an independently approved development derivative, never a sealed input.
@@ -283,6 +284,12 @@ def study_consented_development(
         raw = handle.read(128 * 1024 + 1)
     if len(raw) > 128 * 1024:
         raise ValueError("Split manifest exceeds byte budget.")
+    if (
+        expected_manifest_sha256 is None
+        or not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_sha256)
+        or hashlib.sha256(raw).hexdigest() != expected_manifest_sha256
+    ):
+        raise ValueError("Approved split manifest fingerprint refused.")
     record = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_manifest_keys)
     try:
         source_hash = record["source_dataset_sha256"]
@@ -302,7 +309,17 @@ def study_consented_development(
             or sealed_info["sha256"] == expected_sha256
             or record["split"]["strict_row_chronology"] is not True
             or record["split"]["current_donation_reconciliation_required"] is not True
+            or type(record["split"]["group_leakage"]) is not int
             or record["split"]["group_leakage"] != 0
+            or record["split"]["method"] != "chronological_group_holdout"
+            or record["split"]["cross_split_duplicate_preflight"] != "passed"
+            or type(record["source_rows"]) is not int
+            or type(sealed_info["rows"]) is not int
+            or sealed_info["rows"] < 1
+            or type(info["rows"]) is not int
+            or record["source_rows"] != info["rows"] + sealed_info["rows"]
+            or sealed_info["membership_sha256"]
+            != _file_membership_hash(sealed_info["sha256"], sealed_info["rows"])
             or type(info["rows"]) is not int
             or not 4 <= info["rows"] <= MAX_DEVELOPMENT_ROWS
             or info["membership_sha256"] != _file_membership_hash(expected_sha256, info["rows"])
@@ -334,6 +351,13 @@ def study_consented_development(
     # the first check. This cannot undo computations that already occurred.
     with current_intake_rows(frame, current_database, review_export) as check:
         check()
+        with _private_file(manifest).open("rb") as handle:
+            if handle.read(128 * 1024 + 1) != raw:
+                raise ValueError("Approved split manifest changed during study.")
+        final_content, _ = _read_intake_csv(_private_file(development))
+        if final_content != content:
+            raise ValueError("Approved development bytes changed during study.")
+        check()
     report["consented_development"] = {
         "current_store_rechecked_before_and_after_fit": True,
         "sealed_input_read": False,
@@ -351,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--approved-sha256", required=True, help="Independently approved development snapshot digest.")
     parser.add_argument("--folds", type=int, default=3)
     parser.add_argument("--split-manifest", type=Path)
+    parser.add_argument("--approved-manifest-sha256", help="Independently approved split manifest digest.")
     parser.add_argument("--current-database", type=Path)
     parser.add_argument("--review-export", type=Path)
     parser.add_argument("--confirm-independent-development", action="store_true")
@@ -368,11 +393,13 @@ def main(argv: list[str] | None = None) -> int:
                 current_database=args.current_database,
                 review_export=args.review_export,
                 independent_development_confirmed=args.confirm_independent_development,
+                expected_manifest_sha256=args.approved_manifest_sha256,
                 folds=args.folds,
             )
         else:
             if (
                 args.split_manifest
+                or args.approved_manifest_sha256
                 or args.current_database
                 or args.review_export
                 or args.confirm_independent_development

@@ -807,3 +807,11 @@ limits. The unset list retains local-only compatibility and fails public
 preflight. Production operator metrics now require 32–512 printable ASCII
 characters at request time, matching the offline review; rotate any shorter
 configured token before relying on these endpoints. No credentials are logged.
+
+
+When the public authority policy is enabled, browser requests declaring
+a cross-origin fetch context without an Origin header are refused before
+admission. An explicitly allowed HTTPS Origin still supports approved
+cross-origin clients, and direct API clients may omit browser metadata.
+Operator tokens cannot contain commas, avoiding ambiguity when a proxy
+coalesces repeated headers. Existing local-only behavior is unchanged.

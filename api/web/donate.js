@@ -225,13 +225,13 @@ export function createDonationForm({
     submitButton.disabled = true;
     withdrawalStatus.textContent = "Sending withdrawal request…";
     try {
-      const { response } = await fetchBounded(fetchImpl, "/donate", {
+      const { response, data } = await fetchBounded(fetchImpl, "/donate", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ record_id: recordId }),
         cache: "no-store",
-      }, timeoutMs);
-      if (!response.ok) throw new Error("withdrawal failed");
+      }, timeoutMs, { parseJson: true });
+      if (!response.ok || data?.status !== "withdrawn") throw new Error("Withdrawal acknowledgment unavailable.");
       withdrawalStatus.textContent = "Withdrawal request received. Erasure is not confirmed: the service does not reveal whether this ID matched a record. Keep the ID privately and ask the operator to verify erasure.";
     } catch (error) {
       if (error.timeout) {
