@@ -236,7 +236,7 @@ async function main() {
     documentRef: researchConsentDocument,
     fetchImpl: async (_url, options) => {
       submittedDonation = JSON.parse(options.body);
-      return { ok: true, json: async () => ({ record_id: 'c'.repeat(32), retention_days: 90 }) };
+      return { ok: true, status: 201, json: async () => ({ status: 'received', record_id: 'c'.repeat(32), notice_version: '2026-11-01-v4', retention_days: 90 }) };
     },
   });
   await submit(researchConsentDocument.nodes['#donation-form']);
