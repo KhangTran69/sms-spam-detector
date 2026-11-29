@@ -290,9 +290,13 @@ def test_recovery_refuses_future_consent_and_rolls_back(tmp_path):
     register = _register(tmp_path / "current.json", [])
     future = datetime.now(UTC) + timedelta(minutes=6)
     with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("UPDATE donations SET consented_at=? WHERE record_id=?", (
-            future.isoformat(timespec="seconds"), receipt,
-        ))
+        connection.execute(
+            "UPDATE donations SET consented_at=? WHERE record_id=?",
+            (
+                future.isoformat(timespec="seconds"),
+                receipt,
+            ),
+        )
     with pytest.raises(ValueError, match="future consent"):
         reconcile_restored_store(database, register, isolated=True)
     with closing(sqlite3.connect(database)) as connection:

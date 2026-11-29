@@ -15,8 +15,14 @@ from src import donation_backup
 def _source(tmp_path):
     database = tmp_path / "source.sqlite3"
     receipt = create_donation(
-        database, message="Fictional private backup fixture", label_hint=None, language="en",
-        notice_version="fixture", review_consent=True, authorized_to_share=True, model_research_consent=True,
+        database,
+        message="Fictional private backup fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
+        model_research_consent=True,
     )
     return database, receipt
 
@@ -64,9 +70,10 @@ def test_backup_refuses_wal_and_expired_rows(tmp_path):
         donation_backup.create_private_backup(database, backup, authorized=True)
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("PRAGMA journal_mode=DELETE")
-        connection.execute("UPDATE donations SET expires_at=?", (
-            (datetime.now(UTC) - timedelta(days=1)).isoformat(timespec="seconds"),
-        ))
+        connection.execute(
+            "UPDATE donations SET expires_at=?",
+            ((datetime.now(UTC) - timedelta(days=1)).isoformat(timespec="seconds"),),
+        )
     with pytest.raises(ValueError, match="maintenance"):
         donation_backup.create_private_backup(database, backup, authorized=True)
     assert not backup.exists()
