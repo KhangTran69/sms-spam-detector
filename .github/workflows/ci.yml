@@ -122,7 +122,7 @@ jobs:
             -v "$PWD/models:/app/models:ro" \
             -e SMSD_MODEL_PATH=/app/models/ci-smoke.pkl \
             -e SMSD_MONITOR_BASELINE_PATH=/app/models/ci-smoke-baseline.json \
-            -e SMSD_METRICS_TOKEN=fictional-ci-metrics-token \
+            -e SMSD_METRICS_TOKEN=fictional-ci-metrics-token-only-for-disposable-tests \
             -e SMSD_ENV=production \
             smsd-ci-smoke
           trap 'docker stop smsd-ci-fixture >/dev/null 2>&1 || true' EXIT
@@ -156,7 +156,7 @@ jobs:
           assert info["feature_version"] != "unknown"
           request = urllib.request.Request(
               f"{base}/metrics/distribution",
-              headers={"X-SMSD-Metrics-Token": "fictional-ci-metrics-token"},
+              headers={"X-SMSD-Metrics-Token": "fictional-ci-metrics-token-only-for-disposable-tests"},
           )
           with urllib.request.urlopen(request, timeout=2) as response:
               monitor = json.load(response)
@@ -270,7 +270,7 @@ jobs:
               -e SMSD_ENV=production -e SMSD_MODEL_PATH=/app/models/ci-smoke.pkl \
               -e SMSD_MODEL_SHA256="$(sha256sum models/ci-smoke.pkl | cut -d ' ' -f1)" \
               -e SMSD_REDIS_URL=redis://smsd-ci-redis-restart:6379/0 \
-              -e SMSD_METRICS_TOKEN=fictional-ci-metrics-token smsd-ci-smoke
+              -e SMSD_METRICS_TOKEN=fictional-ci-metrics-token-only-for-disposable-tests smsd-ci-smoke
           done
           python scripts/container_capacity.py
 

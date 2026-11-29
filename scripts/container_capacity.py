@@ -16,7 +16,7 @@ from contextlib import ExitStack
 
 PORTS = (8003, 8004)
 BODY = json.dumps({"message": "Fictional capacity fixture only."}).encode("utf-8")
-METRICS_HEADERS = {"X-SMSD-Metrics-Token": "fictional-ci-metrics-token"}
+METRICS_HEADERS = {"X-SMSD-Metrics-Token": "fictional-ci-metrics-token-only-for-disposable-tests"}
 
 
 def request(port: int, path: str, *, post: bool = False, identity: int = 1):

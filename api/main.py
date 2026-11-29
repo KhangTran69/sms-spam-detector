@@ -45,6 +45,7 @@ from api.rate_limiter import (
     RedisRateLimiter,
     create_rate_limiter,
 )
+from api.request_boundary import boundary_status, public_origins, trusted_authorities
 from src.ensemble import TransformerModelError
 from src.monitor import default_monitor
 from src.predict import (
@@ -72,7 +73,9 @@ DONATION_RATE_LIMIT_PER_MINUTE = max(1, int(os.environ.get("SMSD_DONATION_RATE_L
 SMSD_ENV = os.environ.get("SMSD_ENV", "development").strip().lower()
 if SMSD_ENV not in {"development", "production", "test"}:
     raise ValueError("SMSD_ENV must be development, production or test")
-METRICS_TOKEN = os.environ.get("SMSD_METRICS_TOKEN", "").strip()
+METRICS_TOKEN = os.environ.get("SMSD_METRICS_TOKEN", "")
+TRUSTED_AUTHORITIES = trusted_authorities(os.environ.get("SMSD_TRUSTED_HOSTS", ""))
+BOUNDARY_ORIGINS = public_origins(os.environ.get("SMSD_CORS_ORIGINS", "")) if TRUSTED_AUTHORITIES else frozenset()
 _monitor_baseline = os.environ.get("SMSD_MONITOR_BASELINE_PATH", "").strip()
 MONITOR_BASELINE_PATH = Path(_monitor_baseline) if _monitor_baseline else None
 ALLOW_LEGACY_MODEL = os.environ.get("SMSD_ALLOW_LEGACY_MODEL", "").strip().lower() in {"1", "true", "yes"}
@@ -419,6 +422,27 @@ class RequestBodyLimitMiddleware:
             )
 
 
+class RequestBoundaryMiddleware:
+    """Reject untrusted authorities and browser writes before rate admission."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            method = scope.get("method", "")
+            status = boundary_status(scope.get("headers", []), method, TRUSTED_AUTHORITIES, BOUNDARY_ORIGINS)
+            if status is not None:
+                request_id = _request_id(scope)
+                code = "bad_request" if status == 400 else "forbidden"
+                _log_request_completed(request_id, method, _safe_log_path(scope.get("path", "")), status, 0.0, code)
+                await _error_response(
+                    status, code, "Request authority or origin is not allowed.", headers={"X-Request-ID": request_id}
+                )(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 class WriteAdmissionMiddleware:
     """Reject excess write requests before Redis, body buffering or inference."""
 
@@ -524,7 +548,7 @@ def cors_origins(raw: str | None = None) -> list[str]:
     return origins or list(DEFAULT_CORS_ORIGINS)
 
 
-CORS_ORIGINS = cors_origins()
+CORS_ORIGINS = sorted(BOUNDARY_ORIGINS) if TRUSTED_AUTHORITIES else cors_origins()
 
 app = FastAPI(
     title="Philippine SMS Scam Detector",
@@ -693,6 +717,7 @@ from api.schemas import (  # noqa: E402,F401  (re-exported for compatibility)
 app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(PredictionRateLimitMiddleware)
 app.add_middleware(WriteAdmissionMiddleware)
+app.add_middleware(RequestBoundaryMiddleware)
 
 
 # ---------------------------------------------------------------------------

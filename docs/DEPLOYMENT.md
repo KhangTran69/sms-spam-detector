@@ -789,3 +789,21 @@ The latter remains outside the currently approved serving configuration;
 a separate research and release decision would be required. The existing
 local runtime and its documented development overrides are unchanged. The
 review is not gateway authentication, a live TLS check, or approval to deploy.
+
+
+### Explicit gateway authority policy
+
+A proposed public gateway must pass offline preflight with explicit
+`SMSD_TRUSTED_HOSTS` (comma-separated exact Host authorities, including ports
+where present) and HTTPS `SMSD_CORS_ORIGINS`. Configure the gateway to preserve
+the approved Host or set a deliberately approved upstream authority. Include
+the exact private health-probe authority if needed. With the authority list
+configured, the app rejects missing, duplicate, invalid and unlisted Host
+headers before admission, and rejects unsafe requests carrying an unapproved
+or ambiguous browser Origin. It never derives trust from forwarding headers.
+Direct API clients may omit Origin; this policy is not authentication or a
+substitute for TLS, origin isolation and independently enforced gateway rate
+limits. The unset list retains local-only compatibility and fails public
+preflight. Production operator metrics now require 32–512 printable ASCII
+characters at request time, matching the offline review; rotate any shorter
+configured token before relying on these endpoints. No credentials are logged.

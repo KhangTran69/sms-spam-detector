@@ -1010,19 +1010,19 @@ def test_operations_metrics_report_coarse_counts_without_sensitive_text(client):
 
 def test_metrics_routes_are_private_in_production(client, monkeypatch):
     monkeypatch.setattr(api_main, "SMSD_ENV", "production")
-    monkeypatch.setattr(api_main, "METRICS_TOKEN", "fixture-secret-token")
+    monkeypatch.setattr(api_main, "METRICS_TOKEN", "fictional-operator-metrics-token-for-test")
     for route in ("/metrics/distribution", "/metrics/operations", "/v1/metrics/operations"):
         assert client.get(route).status_code == 404
         assert client.get(route, headers={"X-SMSD-Metrics-Token": "wrong"}).status_code == 404
         malformed = client.get(route, headers=[(b"x-smsd-metrics-token", b"\xff")])
         assert malformed.status_code == 404
         assert malformed.headers["cache-control"] == "no-store"
-        allowed = client.get(route, headers={"X-SMSD-Metrics-Token": "fixture-secret-token"})
+        allowed = client.get(route, headers={"X-SMSD-Metrics-Token": "fictional-operator-metrics-token-for-test"})
         assert allowed.status_code == 200
         assert allowed.headers["cache-control"] == "no-store"
     monkeypatch.setattr(api_main, "METRICS_TOKEN", "")
     assert (
-        client.get("/metrics/operations", headers={"X-SMSD-Metrics-Token": "fixture-secret-token"}).status_code == 404
+        client.get("/metrics/operations", headers={"X-SMSD-Metrics-Token": "fictional-operator-metrics-token-for-test"}).status_code == 404
     )
 
 
@@ -1471,12 +1471,12 @@ def test_default_admission_capacity_under_repeated_concurrent_waves(monkeypatch)
 @pytest.mark.parametrize("path", ["/metrics/operations", "/v1/metrics/distribution"])
 def test_production_metrics_refuse_duplicate_tokens(client, monkeypatch, path):
     monkeypatch.setattr(api_main, "SMSD_ENV", "production")
-    monkeypatch.setattr(api_main, "METRICS_TOKEN", "fictional-operator-token")
-    token = ("X-SMSD-Metrics-Token", "fictional-operator-token")
+    monkeypatch.setattr(api_main, "METRICS_TOKEN", "fictional-operator-token-for-duplicate-test")
+    token = ("X-SMSD-Metrics-Token", "fictional-operator-token-for-duplicate-test")
     rejected = client.get(path, headers=[token, token])
     assert rejected.status_code == 404
     assert rejected.headers["cache-control"] == "no-store"
-    assert "fictional-operator-token" not in rejected.text
+    assert "fictional-operator-token-for-duplicate-test" not in rejected.text
     assert client.get(path, headers={token[0]: token[1]}).status_code == 200
 
 
@@ -1491,3 +1491,43 @@ def test_invalid_classifier_scores_fail_closed(monkeypatch, caplog, score):
         assert "Fictional private marker" not in response.text
         assert "Fictional private marker" not in caplog.text
         assert broken_client.get("/health").status_code == 200
+
+
+def test_explicit_boundary_rejects_forged_host_and_browser_origin_before_admission(client, monkeypatch, caplog):
+    monkeypatch.setattr(api_main, "SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "TRUSTED_AUTHORITIES", frozenset({"testserver"}))
+    monkeypatch.setattr(api_main, "BOUNDARY_ORIGINS", frozenset({"https://fixture.example.test"}))
+
+    class NoAdmission:
+        def check(self, *args, **kwargs):
+            pytest.fail("Rejected authority or origin reached rate limiter.")
+
+    monkeypatch.setattr(api_main, "RATE_LIMITER", NoAdmission())
+    for headers, status in (
+        ({"Host": "private-rejected-host.test", "X-Forwarded-Host": "testserver"}, 400),
+        ([("Host", "testserver"), ("Host", "testserver")], 400),
+        ({"Origin": "null"}, 403),
+        ({"Origin": "https://other.example.test"}, 403),
+        ([("Origin", "https://fixture.example.test"), ("Origin", "https://fixture.example.test")], 403),
+    ):
+        response = client.post("/predict", json={"message": "Fictional private fixture"}, headers=headers)
+        assert response.status_code == status
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert "private-rejected-host" not in response.text
+    assert "private-rejected-host" not in caplog.text
+    assert client.get("/health", headers={"Host": "testserver"}).status_code == 200
+
+
+def test_explicit_boundary_accepts_approved_browser_and_direct_api_clients(client, monkeypatch):
+    monkeypatch.setattr(api_main, "TRUSTED_AUTHORITIES", frozenset({"testserver"}))
+    monkeypatch.setattr(api_main, "BOUNDARY_ORIGINS", frozenset({"https://fixture.example.test"}))
+    for headers in ({}, {"Origin": "https://fixture.example.test"}):
+        assert client.post("/predict", json={"message": "Fictional direct fixture"}, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("token", ["short", "a" * 513, " " + "a" * 32])
+def test_invalid_configured_operator_token_never_authorizes(client, monkeypatch, token):
+    monkeypatch.setattr(api_main, "SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "METRICS_TOKEN", token)
+    assert client.get("/metrics/operations", headers={"X-SMSD-Metrics-Token": token}).status_code == 404
