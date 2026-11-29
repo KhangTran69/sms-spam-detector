@@ -99,7 +99,7 @@ self.addEventListener("fetch", (event) => {
   // Serve the immutable release installed by this worker. Do not cache runtime
   // network responses: an online release change must not mix files in this shell.
   event.respondWith((async () => {
-    const cached = await caches.match(request, { cacheName: CACHE_NAME });
+    const cached = await caches.match(request, { cacheName: CACHE_NAME, ignoreVary: true });
     if (cached) return cached;
     try {
       return await fetch(request);
