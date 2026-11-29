@@ -25,6 +25,7 @@ from src.consented_data import REQUIRED_COLUMNS, validate_batch
 from src.consented_split import split_consented_dataset
 from src.privacy.scrub import detect_pii
 from src.public_evaluation import evaluate_public_dataset
+from src.privacy.quarantine import quarantine_workspace
 from src.research_review import prepare_review, verify_review_worksheet
 from src.review_reconciliation import current_intake_rows, donation_record_digest, reviewer_record_id, verify_export
 from src.train import train
@@ -606,6 +607,14 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
             if (workspace_path / "stale-blind.csv").exists():
                 raise RehearsalError(stage)
 
+            quarantine = workspace_path / "quarantined-review"
+            for directory in (reviewer_a_dir, reviewer_b_dir):
+                result = quarantine_workspace(directory, quarantine, isolated=True)
+                if result["status"] != "workspace_quarantined" or directory.exists():
+                    raise RehearsalError(stage)
+            if len(list(quarantine.iterdir())) != 2:
+                raise RehearsalError(stage)
+
             evaluation_metrics = evaluation["metrics"]
             summary = {
                 "status": "completed",
@@ -620,6 +629,7 @@ def run_synthetic_rehearsal() -> dict[str, Any]:
                     "withdrawn_linked_intake_blocked": True,
                     "withdrawn_reviewer_handoff_blocked": True,
                     "distributed_worksheet_reconciliation_blocked": True,
+                    "stale_reviewer_workspaces_quarantined": True,
                     "review_only_excluded_from_research": True,
                 },
                 "review": {

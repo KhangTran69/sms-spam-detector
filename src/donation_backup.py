@@ -69,10 +69,10 @@ def create_private_backup(database: Path, output: Path, *, authorized: bool = Fa
                 if target.execute("SELECT COUNT(*) FROM donations").fetchone()[0] != count:
                     raise ValueError("Backup membership changed.")
             digest = hashlib.sha256()
-            with temporary.open("rb") as handle:
-                for block in iter(lambda: handle.read(1024 * 1024), b""):
+            with temporary.open("rb") as snapshot_handle:
+                for block in iter(lambda: snapshot_handle.read(1024 * 1024), b""):
                     digest.update(block)
-                os.fsync(handle.fileno())
+                os.fsync(snapshot_handle.fileno())
             if expiry is not None and expiry <= _timestamp(datetime.now(UTC)):
                 raise ValueError("A record expired during backup; perform maintenance and retry.")
             publish_private_file(temporary, destination)

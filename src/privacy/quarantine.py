@@ -52,6 +52,7 @@ def quarantine_workspace(workspace: Path, quarantine_root: Path, *, isolated: bo
     return {
         "status": "workspace_quarantined" if durable else "quarantine_sync_uncertain",
         "directory_sync_completed": durable,
+        "quarantine_id": container.name,
         "members_opened": False,
         "files_deleted": False,
         "safe_for_reuse": False,

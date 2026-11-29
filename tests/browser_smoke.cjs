@@ -947,6 +947,26 @@ async function main() {
     if (await donationPage.locator('#donation-withdrawal-id').inputValue() !== savedWithdrawalId) {
       throw new Error('ambiguous withdrawal response discarded its receipt');
     }
+    let redirectedWithdrawal = false;
+    await donationPage.route('**/fictional-redirect-target', async (route) => {
+      redirectedWithdrawal = true;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"withdrawn"}' });
+    });
+    let sendRedirect = true;
+    await donationPage.route('**/donate', async (route) => {
+      if (route.request().method() === 'DELETE' && sendRedirect) {
+        sendRedirect = false;
+        await route.fulfill({ status: 307, headers: { location: '/fictional-redirect-target' }, body: '' });
+      } else {
+        await route.continue({ url: route.request().url() });
+      }
+    });
+    await donationPage.locator('#donation-withdraw').click();
+    await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Could not confirm'));
+    if (redirectedWithdrawal) throw new Error('private withdrawal was forwarded by a redirect');
+    if (await donationPage.locator('#donation-withdrawal-id').inputValue() !== savedWithdrawalId) {
+      throw new Error('redirect discarded the withdrawal receipt');
+    }
     await donationPage.locator('#donation-withdraw').click();
     await donationPage.waitForFunction(() => document.querySelector('#withdrawal-status').textContent.includes('Erasure is not confirmed'));
     if (!(await donationPage.locator('#withdrawal-status').isVisible())) {

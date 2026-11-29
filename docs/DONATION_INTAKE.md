@@ -501,3 +501,7 @@ receipt acknowledgment status, notice version and retention period before
 clearing the submitted message, and keeps uncertain requests under the
 existing same-key retry policy. Draft Filipino permission explanations
 remain subject to native-speaker and participant validation.
+
+The fictional consented study also quarantines both stale reviewer workspaces
+after withdrawal blocks reconciliation. The generated quarantine identifier
+is a random operation reference for local operator records, not a donor ID.
