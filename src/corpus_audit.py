@@ -72,7 +72,16 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
         required = {"message", "label", "data_kind"}
         if role in PUBLIC_IDS:
             required.add("dataset_id")
-        if len(fields) != len(set(fields)) or not required.issubset(fields):
+        normalized_fields = [field.strip().lower().replace(" ", "_") for field in fields]
+        if (
+            len(normalized_fields) != len(set(normalized_fields))
+            or len(fields) > 64
+            or not required.issubset(fields)
+            or set(normalized_fields) & {
+                "consent_record_id", "consent_version", "donation_record_digest", "consent_active",
+                "consent_notice_version", "model_research_consent",
+            }
+        ):
             raise ValueError("Expected normalized public or synthetic CSV columns.")
         for row in reader:
             if None in row or any(value is None for value in row.values()):

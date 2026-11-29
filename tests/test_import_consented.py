@@ -232,3 +232,30 @@ def test_importer_refuses_tracked_output_directory(tmp_path, monkeypatch):
     with pytest.raises(DatasetError, match="dedicated ignored private storage"):
         import_consented(source, output_dir=root / "docs", today=date(2026, 10, 21))
     assert not (root / "docs").exists()
+
+
+@pytest.mark.parametrize("kind", ["synthetic", "public", "unknown", ""])
+def test_loader_refuses_reclassified_consent_metadata(tmp_path, kind):
+    rows = _valid_rows()
+    for row in rows:
+        row["data_kind"] = kind
+        row["donation_record_digest"] = "a" * 64
+    source, _ = _fixture(tmp_path, rows)
+    with pytest.raises(DatasetError, match="exclusively consented provenance"):
+        load_dataset(source, min_class_count=0)
+
+
+def test_loader_refuses_exact_duplicate_consent_headers(tmp_path):
+    source, _ = _fixture(tmp_path, _valid_rows())
+    lines = source.read_text().splitlines()
+    source.write_text("\n".join([lines[0] + ",consent_active", *(line + ",false" for line in lines[1:])]) + "\n")
+    with pytest.raises(DatasetError, match="strict intake CSV"):
+        load_dataset(source, min_class_count=0)
+
+
+def test_loader_refuses_ragged_consent_rows(tmp_path):
+    source, _ = _fixture(tmp_path, _valid_rows())
+    lines = source.read_text().splitlines()
+    source.write_text("\n".join([lines[0], lines[1] + ",unexpected", lines[2]]) + "\n")
+    with pytest.raises(DatasetError, match="strict intake CSV|not valid CSV"):
+        load_dataset(source, min_class_count=0)

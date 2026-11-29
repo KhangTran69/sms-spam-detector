@@ -455,3 +455,12 @@ the report; this does not undo computation or prove independent approval.
 Withdrawal acknowledgments in the local UI now require the expected JSON
 status. An HTML or unexpected success response remains uncertain; the
 receipt is preserved for a deliberate retry or operator contact.
+
+
+The generic dataset loader now reparses consent-bearing CSV bytes with the
+strict intake parser before interpreting their labels or provenance. Exact
+duplicate headers, ragged records and relabeling consent-bearing records as
+public or synthetic are refused. The public/synthetic audit and development
+entry points likewise refuse consent-marker columns. This is defense in depth,
+not detection of a deliberately stripped or falsified provenance history;
+the independent custodian must still verify origins and approved fingerprints.

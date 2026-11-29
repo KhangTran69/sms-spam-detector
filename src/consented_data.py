@@ -462,6 +462,14 @@ def _read_intake_csv(path: str | Path) -> tuple[bytes, pd.DataFrame]:
     try:
         with Path(path).open("rb") as handle:
             content = handle.read(MAX_INTAKE_BYTES + 1)
+        return content, parse_intake_snapshot(content)
+    except OSError as exc:
+        raise ValueError(f"Could not read intake CSV ({type(exc).__name__}).") from None
+
+
+def parse_intake_snapshot(content: bytes) -> pd.DataFrame:
+    """Strictly parse already-read bytes without a second file read."""
+    try:
         if len(content) > MAX_INTAKE_BYTES:
             raise ValueError("Intake CSV exceeds the byte budget.")
         reader = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""), strict=True)
@@ -482,8 +490,8 @@ def _read_intake_csv(path: str | Path) -> tuple[bytes, pd.DataFrame]:
             rows.append(row)
             if len(rows) > MAX_INTAKE_ROWS:
                 raise ValueError("Intake CSV exceeds the row budget.")
-        return content, pd.DataFrame(rows, columns=headers, dtype=str)
-    except (OSError, UnicodeError, csv.Error) as exc:
+        return pd.DataFrame(rows, columns=headers, dtype=str)
+    except (UnicodeError, csv.Error) as exc:
         raise ValueError(f"Could not read intake CSV ({type(exc).__name__}).") from None
 
 
