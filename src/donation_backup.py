@@ -28,6 +28,14 @@ MAX_BACKUP_BYTES = 256 * 1024 * 1024
 BACKUP_COPY_SECONDS = 15.0
 
 
+def refuse_sidecars(path: Path) -> None:
+    """A standalone snapshot must not depend on unverified SQLite sidecars."""
+    for suffix in ("-wal", "-shm", "-journal"):
+        candidate = Path(str(path) + suffix)
+        if candidate.exists() or candidate.is_symlink():
+            raise ValueError("Standalone SQLite snapshot requires no sidecars.")
+
+
 def create_private_backup(database: Path, output: Path, *, authorized: bool = False) -> dict[str, object]:
     """Copy a consistent DELETE-journal snapshot without changing the source."""
     if authorized is not True:
@@ -37,6 +45,7 @@ def create_private_backup(database: Path, output: Path, *, authorized: bool = Fa
     if source == destination or destination.exists():
         raise ValueError("Backup must have a separate unused destination.")
     ensure_private_directory(destination.parent)
+    refuse_sidecars(destination)
     temporary: Path | None = None
     try:
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=2.0)) as original:
@@ -75,6 +84,7 @@ def create_private_backup(database: Path, output: Path, *, authorized: bool = Fa
                 os.fsync(snapshot_handle.fileno())
             if expiry is not None and expiry <= _timestamp(datetime.now(UTC)):
                 raise ValueError("A record expired during backup; perform maintenance and retry.")
+            refuse_sidecars(destination)
             publish_private_file(temporary, destination)
     except sqlite3.Error as exc:
         raise RuntimeError(f"Private backup refused ({type(exc).__name__}).") from None

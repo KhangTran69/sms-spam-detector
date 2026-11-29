@@ -12,7 +12,7 @@ from pathlib import Path
 
 from api.donations import DonationConflict, create_donation, delete_donation, donation_summary, export_donations
 from src.donation_backup import create_private_backup
-from src.donation_recovery import reconcile_restored_store
+from src.donation_restore import restore_private_backup
 from src.review_reconciliation import donation_record_digest
 
 
@@ -37,10 +37,10 @@ def rehearse() -> dict[str, object]:
             raise RuntimeError("Fixture backup fingerprint mismatch.")
         if not delete_donation(source, receipt):
             raise RuntimeError("Fixture withdrawal failed.")
-        with closing(sqlite3.connect(backup)) as copy, closing(sqlite3.connect(restored)) as target:
-            copy.backup(target)
-        restored.chmod(0o600)
-        if donation_summary(restored)["active"] != 2:
+        # Inspect only this disposable fixture to demonstrate stale membership.
+        with closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as copy:
+            stale_count = copy.execute("SELECT COUNT(*) FROM donations WHERE withdrawn_at IS NULL").fetchone()[0]
+        if stale_count != 2:
             raise RuntimeError("Stale backup fixture did not reproduce the expected risk.")
         # In a real recovery the custodian must reconcile against current
         # consent/withdrawal records BEFORE reopening or exporting the store.
@@ -57,9 +57,13 @@ def rehearse() -> dict[str, object]:
             encoding="utf-8",
         )
         register.chmod(0o600)
-        result = reconcile_restored_store(
-            restored, register, isolated=True, expected_sha256=hashlib.sha256(register.read_bytes()).hexdigest()
+        result = restore_private_backup(
+            backup, register, restored, isolated=True,
+            approved_backup_sha256=str(backup_report["snapshot_sha256"]),
+            approved_register_sha256=hashlib.sha256(register.read_bytes()).hexdigest(),
         )
+        if not result["published"] or donation_summary(restored)["active"] != 1:
+            raise RuntimeError("Fixture restore publication failed.")
         if result["unapproved_tombstoned"] != 1 or result["research_permissions_downgraded"] != 1:
             raise RuntimeError("Fixture reconciliation failed.")
         try:
@@ -79,6 +83,7 @@ def rehearse() -> dict[str, object]:
             "purpose": "synthetic_recovery_rehearsal_only",
             "sqlite_integrity_ok": integrity,
             "private_backup_verified": backup_report["integrity_check_passed"],
+            "approved_backup_restoration_verified": result["backup_fingerprint_matched"],
             "stale_snapshot_resurrection_risk_reproduced": True,
             "withdrawal_reconciled_before_export": True,
             "retry_blocked_after_reconciliation": blocked,

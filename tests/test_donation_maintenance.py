@@ -22,6 +22,7 @@ def test_disposable_recovery_rehearsal_reconciles_withdrawal_and_blocks_replay()
     report = rehearse()
     assert report["sqlite_integrity_ok"] is True
     assert report["private_backup_verified"] is True
+    assert report["approved_backup_restoration_verified"] is True
     assert report["stale_snapshot_resurrection_risk_reproduced"] is True
     assert report["withdrawal_reconciled_before_export"] is True
     assert report["retry_blocked_after_reconciliation"] is True

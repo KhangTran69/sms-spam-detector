@@ -505,3 +505,20 @@ remain subject to native-speaker and participant validation.
 The fictional consented study also quarantines both stale reviewer workspaces
 after withdrawal blocks reconciliation. The generated quarantine identifier
 is a random operation reference for local operator records, not a donor ID.
+
+
+### Verified isolated restore
+
+Use `python -m src.donation_restore --help` for the approved-backup restore
+command. Supply the private snapshot and its separately approved SHA-256,
+the current independent register and its separately approved SHA-256, and
+an unused output in a dedicated isolated quarantine workspace. The command
+copies exact bounded bytes, refuses SQLite sidecars, checks the backup digest,
+reconciles the copy with the current register, rechecks the register before
+exclusive publication, and never opens a service. Any missing approved
+membership or research scope prevents publication (exit 1); invalid evidence
+returns exit 2. A crash can leave a staged private file: isolate the whole
+workspace as documented above. Neither the digest nor this procedure proves
+legal authorization, independent register completeness, future eligibility,
+or deletion of other copies. The rehearsal exercises this path with fictional
+records only. Do not point the command at a serving database.
