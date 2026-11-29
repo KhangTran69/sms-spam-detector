@@ -36,10 +36,7 @@ def restore_private_backup(
 ) -> dict[str, object]:
     if isolated is not True:
         raise ValueError("Confirm isolated quarantine destination and stopped writers.")
-    if any(
-        not re.fullmatch(r"[a-f0-9]{64}", value)
-        for value in (approved_backup_sha256, approved_register_sha256)
-    ):
+    if any(not re.fullmatch(r"[a-f0-9]{64}", value) for value in (approved_backup_sha256, approved_register_sha256)):
         raise ValueError("Both independently approved fingerprints are required.")
     source = _private_file(_validated_database_path(backup))
     register = _private_file(register)
@@ -57,9 +54,10 @@ def restore_private_backup(
         digest = hashlib.sha256()
         copied = 0
         deadline = time.monotonic() + BACKUP_COPY_SECONDS
-        with source.open("rb") as original, tempfile.NamedTemporaryFile(
-            dir=destination.parent, prefix=".restore-", delete=False
-        ) as staged:
+        with (
+            source.open("rb") as original,
+            tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".restore-", delete=False) as staged,
+        ):
             temporary = Path(staged.name)
             while block := original.read(1024 * 1024):
                 copied += len(block)
@@ -72,9 +70,7 @@ def restore_private_backup(
         if not hmac.compare_digest(digest.hexdigest(), approved_backup_sha256):
             raise ValueError("Approved backup fingerprint mismatch.")
         refuse_sidecars(source)
-        report = reconcile_restored_store(
-            temporary, register, isolated=True, expected_sha256=approved_register_sha256
-        )
+        report = reconcile_restored_store(temporary, register, isolated=True, expected_sha256=approved_register_sha256)
         # Discrepancies are not published, even as a candidate restore.
         if report["approved_missing_or_ineligible"] or report["approved_research_scope_missing"]:
             return {
@@ -114,7 +110,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         report = restore_private_backup(
-            args.backup, args.current_register, args.output,
+            args.backup,
+            args.current_register,
+            args.output,
             approved_backup_sha256=args.approved_backup_sha256,
             approved_register_sha256=args.approved_register_sha256,
             isolated=args.confirm_isolated_restore,

@@ -18,8 +18,14 @@ def _fixture(tmp_path):
     source = tmp_path / "source.sqlite3"
     receipts = [
         create_donation(
-            source, message=message, label_hint=None, language="en", notice_version="fixture",
-            review_consent=True, authorized_to_share=True, model_research_consent=research,
+            source,
+            message=message,
+            label_hint=None,
+            language="en",
+            notice_version="fixture",
+            review_consent=True,
+            authorized_to_share=True,
+            model_research_consent=research,
         )
         for message, research in (("Fictional garden reminder", True), ("Fictional library reminder", False))
     ]
@@ -27,10 +33,16 @@ def _fixture(tmp_path):
     report = create_private_backup(source, backup, authorized=True)
     assert delete_donation(source, receipts[0])
     register = tmp_path / "register.json"
-    register.write_text(json.dumps({
-        "schema_version": 2, "complete": True, "as_of_utc": datetime.now(UTC).isoformat(),
-        "active_records": {donation_record_digest(receipts[1]): False},
-    }))
+    register.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "complete": True,
+                "as_of_utc": datetime.now(UTC).isoformat(),
+                "active_records": {donation_record_digest(receipts[1]): False},
+            }
+        )
+    )
     register.chmod(0o600)
     output = tmp_path / "quarantined.sqlite3"
     options = {
@@ -57,7 +69,9 @@ def test_verified_restore_publishes_only_reconciled_copy(tmp_path):
         restore_private_backup(backup, register, output, **options)
 
 
-@pytest.mark.parametrize("fault", ["backup", "register", "sidecar", "output_sidecar", "stale", "missing_scope", "budget"])
+@pytest.mark.parametrize(
+    "fault", ["backup", "register", "sidecar", "output_sidecar", "stale", "missing_scope", "budget"]
+)
 def test_restore_refuses_bad_evidence_without_publication(tmp_path, monkeypatch, fault):
     from src import donation_restore
 
@@ -93,9 +107,17 @@ def test_restore_refuses_bad_evidence_without_publication(tmp_path, monkeypatch,
 def test_restore_cli_failure_is_aggregate_only(tmp_path, capsys):
     backup, register, output, options, receipts = _fixture(tmp_path)
     args = [
-        "--backup", str(backup), "--current-register", str(register), "--output", str(output),
-        "--approved-backup-sha256", "0" * 64,
-        "--approved-register-sha256", options["approved_register_sha256"], "--confirm-isolated-restore",
+        "--backup",
+        str(backup),
+        "--current-register",
+        str(register),
+        "--output",
+        str(output),
+        "--approved-backup-sha256",
+        "0" * 64,
+        "--approved-register-sha256",
+        options["approved_register_sha256"],
+        "--confirm-isolated-restore",
     ]
     assert main(args) == 2
     raw = capsys.readouterr().err

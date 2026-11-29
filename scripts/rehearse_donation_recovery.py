@@ -58,7 +58,10 @@ def rehearse() -> dict[str, object]:
         )
         register.chmod(0o600)
         result = restore_private_backup(
-            backup, register, restored, isolated=True,
+            backup,
+            register,
+            restored,
+            isolated=True,
             approved_backup_sha256=str(backup_report["snapshot_sha256"]),
             approved_register_sha256=hashlib.sha256(register.read_bytes()).hexdigest(),
         )
