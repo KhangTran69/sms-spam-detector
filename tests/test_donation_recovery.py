@@ -231,10 +231,14 @@ def test_recovery_register_freshness_boundaries():
         (REGISTER_MAX_AGE + timedelta(microseconds=1), False),
         (timedelta(microseconds=-1), False),
     ):
-        content = json.dumps({
-            "schema_version": 1, "as_of_utc": (now - age).isoformat(),
-            "complete": True, "active_record_digests": [],
-        }).encode()
+        content = json.dumps(
+            {
+                "schema_version": 1,
+                "as_of_utc": (now - age).isoformat(),
+                "complete": True,
+                "active_record_digests": [],
+            }
+        ).encode()
         if allowed:
             assert _read_register(content, now=now, expected_sha256=None)[0] == now - age
         else:

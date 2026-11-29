@@ -236,8 +236,14 @@ def test_research_export_budget_applies_to_selected_scope(tmp_path, monkeypatch,
     database = tmp_path / "donations.sqlite3"
     for research in (False, True):
         create_donation(
-            database, message=f"Fictional scope fixture {research}", label_hint=None, language="en",
-            notice_version="fixture", review_consent=True, authorized_to_share=True, model_research_consent=research,
+            database,
+            message=f"Fictional scope fixture {research}",
+            label_hint=None,
+            language="en",
+            notice_version="fixture",
+            review_consent=True,
+            authorized_to_share=True,
+            model_research_consent=research,
         )
     monkeypatch.setattr(donations, "MAX_EXPORT_ROWS", 1)
     with pytest.raises(ValueError, match="row budget"):

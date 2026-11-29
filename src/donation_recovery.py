@@ -105,9 +105,7 @@ def reconcile_restored_store(
     if database == register.expanduser().resolve():
         raise ValueError("Recovery register must be separate from the restored database.")
     content = _register_bytes(register)
-    as_of, approved, register_version = _read_register(
-        content, now=datetime.now(UTC), expected_sha256=expected_sha256
-    )
+    as_of, approved, register_version = _read_register(content, now=datetime.now(UTC), expected_sha256=expected_sha256)
     retained: set[str] = set()
     expired = tombstoned = downgraded = scrubbed = 0
     try:
@@ -197,7 +195,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--current-register", required=True, type=Path)
     parser.add_argument("--confirm-isolated-restore", action="store_true")
-    parser.add_argument("--approved-register-sha256", help="Separately approved register digest, required for schema v2.")
+    parser.add_argument(
+        "--approved-register-sha256", help="Separately approved register digest, required for schema v2."
+    )
     args = parser.parse_args(argv)
     try:
         report = reconcile_restored_store(
