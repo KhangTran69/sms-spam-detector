@@ -251,16 +251,31 @@ def test_recovery_cli_reports_missing_approved_scope_without_escalation(tmp_path
     database = tmp_path / "restored.sqlite3"
     receipt = _donate(database, "a" * 32)
     register = tmp_path / "current.json"
-    register.write_text(json.dumps({
-        "schema_version": 2, "complete": True, "as_of_utc": datetime.now(UTC).isoformat(),
-        "active_records": {donation_record_digest(receipt): True},
-    }))
+    register.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "complete": True,
+                "as_of_utc": datetime.now(UTC).isoformat(),
+                "active_records": {donation_record_digest(receipt): True},
+            }
+        )
+    )
     register.chmod(0o600)
-    assert main([
-        "--database", str(database), "--current-register", str(register),
-        "--approved-register-sha256", hashlib.sha256(register.read_bytes()).hexdigest(),
-        "--confirm-isolated-restore",
-    ]) == 1
+    assert (
+        main(
+            [
+                "--database",
+                str(database),
+                "--current-register",
+                str(register),
+                "--approved-register-sha256",
+                hashlib.sha256(register.read_bytes()).hexdigest(),
+                "--confirm-isolated-restore",
+            ]
+        )
+        == 1
+    )
     report = json.loads(capsys.readouterr().out)
     assert report["approved_missing_or_ineligible"] == 0
     assert report["approved_research_scope_missing"] == 1

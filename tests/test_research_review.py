@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import UTC, datetime
-from contextlib import closing
 import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
 
 import pytest
 
@@ -17,8 +17,14 @@ def _fixture(tmp_path):
     database = tmp_path / "current.sqlite3"
     receipts = [
         create_donation(
-            database, message=message, label_hint=None, language="en", notice_version="fixture",
-            review_consent=True, authorized_to_share=True, model_research_consent=True,
+            database,
+            message=message,
+            label_hint=None,
+            language="en",
+            notice_version="fixture",
+            review_consent=True,
+            authorized_to_share=True,
+            model_research_consent=True,
         )
         for message in ("Fictional library appointment", "Fictional garden update")
     ]
@@ -86,8 +92,10 @@ def test_distributed_worksheet_expiry_and_scope_changes_refused(tmp_path):
     with pytest.raises(ValueError):
         research_review.verify_review_worksheet(database, export, sheet)
     with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("UPDATE donations SET model_research_consent=1, expires_at=? WHERE record_id=?",
-            (datetime.now(UTC).isoformat(timespec="seconds"), receipts[0]))
+        connection.execute(
+            "UPDATE donations SET model_research_consent=1, expires_at=? WHERE record_id=?",
+            (datetime.now(UTC).isoformat(timespec="seconds"), receipts[0]),
+        )
     with pytest.raises(ValueError):
         research_review.verify_review_worksheet(database, export, sheet)
 
