@@ -50,6 +50,8 @@ def test_development_study_real_fit_and_paired_formatting(tmp_path, capsys):
     assert len(report["recipes"]) == 4
     for recipe in report["recipes"]:
         assert recipe["metrics"]["support"] == len(ROWS)
+        assert recipe["subgroups"]["field_acceptance_established"] is False
+        assert recipe["subgroups"]["language"]["other_or_unknown"]["rows"] == len(ROWS)
         if recipe["canonical_input"]:
             assert all(recipe["formatting"][name]["prediction_flips"] == 0 for name in ("uppercase", "whitespace"))
     assert not any(message in raw for message, _ in ROWS)
@@ -181,3 +183,43 @@ def test_audit_refuses_remaining_private_derivative_values(tmp_path, column, val
     path.write_text(f"message,label,data_kind,{column}\nFictional notice,ham,synthetic,{value}\n")
     with pytest.raises(ValueError, match="Private derivative provenance"):
         load_corpus("synthetic_training", [path])
+
+
+def test_fixed_subgroup_diagnostics_suppress_sparse_and_use_ham_denominators():
+    from src.development_study import subgroup_diagnostics
+
+    labels = ["ham"] * 10 + ["spam"] * 10
+    reference = [0.2] * 10 + [0.9] * 10
+    scores = [0.8] + [0.2] * 9 + [0.9] * 10
+    result = subgroup_diagnostics(
+        labels, scores, reference, ["en"] * 20,
+        ["otp"] * 10 + ["private_fictional_category"] * 10, list(range(20)),
+    )
+    pooled = result["critical_legitimate_categories"]["otp"]["pooled"]
+    assert pooled["rows"] == 10
+    assert pooled["false_positives"] == 1
+    assert pooled["false_positive_rate"] == 0.1
+    assert pooled["versus_unweighted_original"]["new_false_positives"] == 1
+    assert result["critical_legitimate_categories"]["delivery"]["pooled"] == {"status": "insufficient_support"}
+    assert result["language"]["en"]["support_spam"] == 10
+    assert result["language"]["fil"] == {"status": "insufficient_support"}
+    assert result["field_acceptance_established"] is False
+    assert "private_fictional_category" not in json.dumps(result)
+
+
+def test_subgroup_diagnostics_do_not_treat_one_campaign_as_independent_support():
+    from src.development_study import subgroup_diagnostics
+
+    result = subgroup_diagnostics(
+        ["ham"] * 10, [0.2] * 10, [0.2] * 10, ["tl-en"] * 10, ["bank_alert"] * 10, [0] * 10,
+    )
+    assert result["critical_legitimate_categories"]["bank_alert"]["pooled"] == {"status": "insufficient_support"}
+
+
+def test_development_study_refuses_misaligned_metadata(tmp_path):
+    from dataclasses import replace
+
+    path, digest = _fixture(tmp_path)
+    corpus = load_corpus("synthetic_training", [path])
+    with pytest.raises(ValueError, match="subgroup metadata"):
+        study(replace(corpus, languages=("en",)), digest, folds=2)

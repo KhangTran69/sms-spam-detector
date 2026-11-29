@@ -541,6 +541,16 @@ unknown JSON error, or mismatched status/code retains the in-memory same-key
 retry state rather than treating the first request as definitively rejected.
 No automatic retry or browser persistence is introduced.
 
+Development recipes also report fixed-vocabulary language diagnostics and
+ham-only OTP, bank-alert and delivery false-positive diagnostics, including
+language strata and paired error transitions versus the unweighted recipe.
+A group needs at least ten observations and five independent campaign
+components to report rates; language-wide calibration also requires at
+least five observations of each class. These are diagnostic disclosure and
+support rules, not revised field-release gates. Small strata are marked
+insufficient rather than assigned zero error. Reports remain private;
+aggregate suppression does not guarantee anonymity or representativeness.
+
 Backups also refuse invalid retention metadata, non-boolean stored scope
 values, or withdrawn rows containing residual message fields. Recovery
 rechecks retention after register reread, purging in-flight expirations

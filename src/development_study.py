@@ -27,7 +27,7 @@ from src.consented_split import _file_membership_hash
 from src.corpus_audit import PUBLIC_IDS, Corpus, compare_corpora, load_corpus
 from src.dataset_schema import _normalized_message_key, make_group_key
 from src.features import make_model, messages_to_frame
-from src.metrics import binary_metrics, calibration_metrics
+from src.metrics import binary_metrics, calibration_metrics, normalize_group_metric_row
 from src.model_selection import cv_splits
 from src.review_reconciliation import _private_file, current_intake_rows, needs_current_intake
 from src.robustness_audit import FORMATS
@@ -61,6 +61,8 @@ def _subset(corpus: Corpus, indices: list[int], role: str) -> Corpus:
         tuple(corpus.labels[index] for index in indices),
         corpus.source_hashes,
         tuple(corpus.groups[index] for index in indices) if corpus.groups else (),
+        tuple(corpus.languages[index] for index in indices) if corpus.languages else (),
+        tuple(corpus.categories[index] for index in indices) if corpus.categories else (),
     )
 
 
@@ -93,6 +95,88 @@ def error_transitions(labels: list[str], before: list[float], after: list[float]
         else:
             counts["corrected_false_negatives" if second else "new_false_negatives"] += 1
     return counts
+
+
+DIAGNOSTIC_LANGUAGES = ("en", "fil", "tl", "tl-en", "other_or_unknown")
+CRITICAL_HAM_CATEGORIES = ("otp", "bank_alert", "delivery")
+MIN_DIAGNOSTIC_ROWS = 10
+MIN_DIAGNOSTIC_CAMPAIGNS = 5
+
+
+def subgroup_diagnostics(
+    labels: list[str],
+    scores: list[float],
+    reference: list[float],
+    languages: list[str],
+    categories: list[str],
+    groups: list[int],
+) -> dict[str, Any]:
+    """Fixed vocabulary, aggregate-only development diagnostics.
+
+    Small support is suppressed, not interpreted as a zero error rate. These
+    minimums are reporting safeguards, not field-release acceptance criteria.
+    """
+    if not len(labels) == len(scores) == len(reference) == len(languages) == len(categories) == len(groups):
+        raise ValueError("Development subgroup metadata is not aligned.")
+    error_transitions(labels, reference, scores)
+    normalized = [
+        value if value in DIAGNOSTIC_LANGUAGES[:-1] else "other_or_unknown"
+        for value in (language.strip().casefold() for language in languages)
+    ]
+    category_codes = [category.strip().casefold() for category in categories]
+
+    def describe(indices: list[int], *, ham_only: bool = False) -> dict[str, Any]:
+        subset_labels = [labels[i] for i in indices]
+        campaigns = len({groups[i] for i in indices})
+        if (
+            len(indices) < MIN_DIAGNOSTIC_ROWS or campaigns < MIN_DIAGNOSTIC_CAMPAIGNS
+            or (not ham_only and min(subset_labels.count("ham"), subset_labels.count("spam")) < 5)
+        ):
+            return {"status": "insufficient_support"}
+        subset_scores = [scores[i] for i in indices]
+        subset_reference = [reference[i] for i in indices]
+        metrics = normalize_group_metric_row(binary_metrics(subset_labels, subset_scores, THRESHOLD))
+        result = {
+            "status": "development_diagnostic_only",
+            "campaign_components": campaigns,
+            "rows": len(indices),
+            "false_positives": metrics["fp"],
+            "false_positive_rate": metrics["false_positive_rate"],
+            "false_positive_wilson_95": metrics["confidence_intervals_95"]["false_positive_rate"],
+            "versus_unweighted_original": error_transitions(subset_labels, subset_reference, subset_scores),
+        }
+        if not ham_only:
+            calibration = calibration_metrics(subset_labels, subset_scores)
+            result.update({
+                "support_ham": metrics["support_ham"],
+                "support_spam": metrics["support_spam"],
+                "f1": metrics["f1"],
+                "brier_score": calibration["brier_score"],
+                "ece": calibration["ece"],
+            })
+        return result
+
+    language_results = {
+        code: describe([i for i, language in enumerate(normalized) if language == code])
+        for code in DIAGNOSTIC_LANGUAGES
+    }
+    critical_results = {}
+    for code in CRITICAL_HAM_CATEGORIES:
+        indices = [i for i, category in enumerate(category_codes) if category == code and labels[i] == "ham"]
+        critical_results[code] = {
+            "pooled": describe(indices, ham_only=True),
+            "by_language": {
+                language: describe([i for i in indices if normalized[i] == language], ham_only=True)
+                for language in DIAGNOSTIC_LANGUAGES
+            },
+        }
+    return {
+        "language": language_results,
+        "critical_legitimate_categories": critical_results,
+        "minimum_rows": MIN_DIAGNOSTIC_ROWS,
+        "minimum_campaign_components": MIN_DIAGNOSTIC_CAMPAIGNS,
+        "field_acceptance_established": False,
+    }
 
 
 def development_groups(corpus: Corpus) -> list[int]:
@@ -136,6 +220,9 @@ def study(corpus: Corpus, expected_sha256: str, *, folds: int = 3) -> dict[str, 
     # Refuse rather than silently remove observations or resolve disagreements.
     if len(set(keys)) != len(keys):
         raise ValueError("Resolve normalized duplicates and label conflicts before the study.")
+    for metadata in (corpus.languages, corpus.categories):
+        if metadata and len(metadata) != len(corpus.messages):
+            raise ValueError("Development subgroup metadata is not aligned.")
     groups = development_groups(corpus)
     splits = cv_splits(corpus.labels, groups, n_splits=folds, seed=SEED, require_group_isolation=True)
     if len(splits) != folds:
@@ -176,6 +263,9 @@ def study(corpus: Corpus, expected_sha256: str, *, folds: int = 3) -> dict[str, 
         prepared.append((train, validation))
     if sorted(validation_membership) != list(range(len(groups))):
         raise ValueError("Out-of-fold validation must score every row exactly once.")
+    ordered_languages = [corpus.languages[i] if corpus.languages else "" for i in validation_membership]
+    ordered_categories = [corpus.categories[i] if corpus.categories else "" for i in validation_membership]
+    ordered_groups = [groups[i] for i in validation_membership]
     recipes = []
     reference_scores: list[float] = []
     for weight in (None, "balanced"):
@@ -221,6 +311,9 @@ def study(corpus: Corpus, expected_sha256: str, *, folds: int = 3) -> dict[str, 
                     "versus_unweighted_original": paired,
                     "calibration": calibration_metrics(labels, original_scores),
                     "formatting": variants,
+                    "subgroups": subgroup_diagnostics(
+                        labels, original_scores, reference_scores, ordered_languages, ordered_categories, ordered_groups
+                    ),
                 }
             )
     return {
@@ -343,6 +436,8 @@ def study_consented_development(
         tuple(str(_norm_label(value)) for value in frame["label"]),
         (expected_sha256,),
         tuple(frame["group"].astype(str).str.strip()),
+        tuple(frame["language"].astype(str).str.strip()),
+        tuple(frame["category"].astype(str).str.strip()),
     )
     report = study(corpus, expected_sha256, folds=folds)
     # Do not hold a SQLite write reservation during expensive model fitting.
