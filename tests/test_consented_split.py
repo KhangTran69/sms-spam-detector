@@ -359,7 +359,9 @@ def test_linked_development_study_uses_only_approved_member_and_rechecks_withdra
     manifest_bytes = manifest.read_bytes()
     manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
     approved = {
-        **options, "independent_development_confirmed": True, "folds": 2,
+        **options,
+        "independent_development_confirmed": True,
+        "folds": 2,
         "expected_manifest_sha256": manifest_digest,
     }
     with pytest.raises(ValueError, match="manifest fingerprint"):

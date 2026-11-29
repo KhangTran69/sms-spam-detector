@@ -318,8 +318,7 @@ def study_consented_development(
             or sealed_info["rows"] < 1
             or type(info["rows"]) is not int
             or record["source_rows"] != info["rows"] + sealed_info["rows"]
-            or sealed_info["membership_sha256"]
-            != _file_membership_hash(sealed_info["sha256"], sealed_info["rows"])
+            or sealed_info["membership_sha256"] != _file_membership_hash(sealed_info["sha256"], sealed_info["rows"])
             or type(info["rows"]) is not int
             or not 4 <= info["rows"] <= MAX_DEVELOPMENT_ROWS
             or info["membership_sha256"] != _file_membership_hash(expected_sha256, info["rows"])
