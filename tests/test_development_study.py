@@ -192,8 +192,12 @@ def test_fixed_subgroup_diagnostics_suppress_sparse_and_use_ham_denominators():
     reference = [0.2] * 10 + [0.9] * 10
     scores = [0.8] + [0.2] * 9 + [0.9] * 10
     result = subgroup_diagnostics(
-        labels, scores, reference, ["en"] * 20,
-        ["otp"] * 10 + ["private_fictional_category"] * 10, list(range(20)),
+        labels,
+        scores,
+        reference,
+        ["en"] * 20,
+        ["otp"] * 10 + ["private_fictional_category"] * 10,
+        list(range(20)),
     )
     pooled = result["critical_legitimate_categories"]["otp"]["pooled"]
     assert pooled["rows"] == 10
@@ -211,7 +215,12 @@ def test_subgroup_diagnostics_do_not_treat_one_campaign_as_independent_support()
     from src.development_study import subgroup_diagnostics
 
     result = subgroup_diagnostics(
-        ["ham"] * 10, [0.2] * 10, [0.2] * 10, ["tl-en"] * 10, ["bank_alert"] * 10, [0] * 10,
+        ["ham"] * 10,
+        [0.2] * 10,
+        [0.2] * 10,
+        ["tl-en"] * 10,
+        ["bank_alert"] * 10,
+        [0] * 10,
     )
     assert result["critical_legitimate_categories"]["bank_alert"]["pooled"] == {"status": "insufficient_support"}
 

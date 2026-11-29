@@ -129,7 +129,8 @@ def subgroup_diagnostics(
         subset_labels = [labels[i] for i in indices]
         campaigns = len({groups[i] for i in indices})
         if (
-            len(indices) < MIN_DIAGNOSTIC_ROWS or campaigns < MIN_DIAGNOSTIC_CAMPAIGNS
+            len(indices) < MIN_DIAGNOSTIC_ROWS
+            or campaigns < MIN_DIAGNOSTIC_CAMPAIGNS
             or (not ham_only and min(subset_labels.count("ham"), subset_labels.count("spam")) < 5)
         ):
             return {"status": "insufficient_support"}
@@ -147,13 +148,15 @@ def subgroup_diagnostics(
         }
         if not ham_only:
             calibration = calibration_metrics(subset_labels, subset_scores)
-            result.update({
-                "support_ham": metrics["support_ham"],
-                "support_spam": metrics["support_spam"],
-                "f1": metrics["f1"],
-                "brier_score": calibration["brier_score"],
-                "ece": calibration["expected_calibration_error"],
-            })
+            result.update(
+                {
+                    "support_ham": metrics["support_ham"],
+                    "support_spam": metrics["support_spam"],
+                    "f1": metrics["f1"],
+                    "brier_score": calibration["brier_score"],
+                    "ece": calibration["expected_calibration_error"],
+                }
+            )
         return result
 
     language_results = {

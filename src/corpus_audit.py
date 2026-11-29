@@ -106,7 +106,9 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
                 raise ValueError("Corpus exceeds the local audit row budget.")
     if not messages:
         raise ValueError("Corpus is empty.")
-    return Corpus(role, tuple(messages), tuple(labels), tuple(hashes), tuple(groups), tuple(languages), tuple(categories))
+    return Corpus(
+        role, tuple(messages), tuple(labels), tuple(hashes), tuple(groups), tuple(languages), tuple(categories)
+    )
 
 
 def _overlap(left: list[str], right: list[str]) -> dict[str, int]:
