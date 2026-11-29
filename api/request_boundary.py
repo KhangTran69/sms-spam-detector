@@ -32,7 +32,7 @@ def normalize_authority(value: str) -> str:
                 re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part)
                 for part in host.split(".")
             ):
-                raise ValueError
+                raise ValueError from None
             normalized = host
         else:
             normalized = f"[{address.compressed}]" if address.version == 6 else address.compressed
