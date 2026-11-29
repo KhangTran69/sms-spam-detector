@@ -259,3 +259,20 @@ def test_loader_refuses_ragged_consent_rows(tmp_path):
     source.write_text("\n".join([lines[0], lines[1] + ",unexpected", lines[2]]) + "\n")
     with pytest.raises(DatasetError, match="strict intake CSV|not valid CSV"):
         load_dataset(source, min_class_count=0)
+
+
+@pytest.mark.parametrize(("column", "value"), [
+    ("source", "donation_intake"),
+    ("data_source", "consented_batch_fixture"),
+    ("dataset_id", "local-consented-donation"),
+    ("license", "consented-private"),
+    ("record_id", "donation_" + "a" * 64),
+    ("eligible_for_modeling", "false"),
+])
+def test_loader_refuses_partially_stripped_private_derivative(tmp_path, column, value):
+    path = tmp_path / "relabeled.csv"
+    pd.DataFrame([
+        {"message": "Fictional partially stripped derivative", "label": "ham", "data_kind": "synthetic", column: value},
+    ]).to_csv(path, index=False)
+    with pytest.raises(DatasetError, match="exclusively consented provenance"):
+        load_dataset(path, min_class_count=0, require_both_classes=False)

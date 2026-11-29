@@ -25,6 +25,8 @@ from src.dataset_schema import (
     make_group_key,
 )
 
+from src.private_provenance import PRIVATE_COLUMNS, canonical_column, private_provenance_value
+
 PUBLIC_IDS = {
     "uci": "uci-sms-spam-collection-228",
     "ph_inbox": "ph-spam-marketing-sms-w-timestamps",
@@ -72,25 +74,19 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
         required = {"message", "label", "data_kind"}
         if role in PUBLIC_IDS:
             required.add("dataset_id")
-        normalized_fields = [field.strip().lower().replace(" ", "_") for field in fields]
+        normalized_fields = [canonical_column(field) for field in fields]
         if (
             len(normalized_fields) != len(set(normalized_fields))
             or len(fields) > 64
             or not required.issubset(fields)
-            or set(normalized_fields)
-            & {
-                "consent_record_id",
-                "consent_version",
-                "donation_record_digest",
-                "consent_active",
-                "consent_notice_version",
-                "model_research_consent",
-            }
+            or set(normalized_fields) & PRIVATE_COLUMNS
         ):
             raise ValueError("Expected normalized public or synthetic CSV columns.")
         for row in reader:
             if None in row or any(value is None for value in row.values()):
                 raise ValueError("Malformed CSV row.")
+            if any(private_provenance_value(field, value) for field, value in row.items()):
+                raise ValueError("Private derivative provenance is not permitted in a public or synthetic corpus.")
             expected_kind = "public" if role in PUBLIC_IDS else "synthetic"
             if row["data_kind"] != expected_kind or (role in PUBLIC_IDS and row["dataset_id"] != PUBLIC_IDS[role]):
                 raise ValueError("Corpus provenance does not match its approved role.")

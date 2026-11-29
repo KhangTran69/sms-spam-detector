@@ -42,6 +42,7 @@ from src.dataset_schema import (  # noqa: F401
     make_group_key,
 )
 from src.preprocess import PHONE_RE, URL_RE
+from src.private_provenance import PRIVATE_COLUMNS, PROVENANCE_FIELDS, canonical_column, private_provenance_value
 
 
 def _source_label(role: str) -> str:
@@ -148,16 +149,13 @@ def _load_one(
     # malformed rows. Reparse consent-bearing snapshots strictly before use.
     from src.consented_data import normalize_intake_columns, parse_intake_snapshot
 
-    consent_columns = {
-        "consent_record_id",
-        "consent_version",
-        "donation_record_digest",
-        "consent_active",
-        "consent_notice_version",
-        "model_research_consent",
-    }
-    initial_names = {str(column).strip().lower().replace(" ", "_") for column in df.columns}
-    has_consent_metadata = bool(initial_names & consent_columns)
+    initial_names = {canonical_column(str(column)) for column in df.columns}
+    has_consent_metadata = bool(initial_names & PRIVATE_COLUMNS) or any(
+        private_provenance_value(str(column), str(value))
+        for column in df.columns
+        if canonical_column(str(column)) in PROVENANCE_FIELDS
+        for value in df[column].unique()
+    )
     kind_column = next(
         (column for column in df.columns if str(column).strip().lower().replace(" ", "_") == "data_kind"), None
     )

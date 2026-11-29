@@ -522,3 +522,15 @@ workspace as documented above. Neither the digest nor this procedure proves
 legal authorization, independent register completeness, future eligibility,
 or deletion of other copies. The rehearsal exercises this path with fictional
 records only. Do not point the command at a serving database.
+
+
+The generic loader and public/synthetic audit now also recognize surviving
+private provenance markers (donation source, consented-private license,
+local donation dataset identity, reviewer pseudonym, consent/scope fields).
+A deliberately stripped derivative containing only text and labels cannot
+be identified by schema inspection; independent source approval remains
+mandatory. The synthetic API preflight exercises same-key replay,
+research-choice conflict, review-only export exclusion, withdrawal replay
+refusal and stale export reconciliation. Preflight reports use exclusive
+durable publication; select a new output for every run rather than
+overwriting historical evidence.

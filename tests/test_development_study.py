@@ -165,3 +165,14 @@ def test_public_or_synthetic_audit_rejects_reclassified_consent_metadata(tmp_pat
     path.write_text(f"message,label,data_kind,{column}\nFictional notice,ham,synthetic,fixture\n", encoding="utf-8")
     with pytest.raises(ValueError, match="normalized public or synthetic"):
         load_corpus("synthetic_training", [path])
+
+
+@pytest.mark.parametrize(("column", "value"), [
+    ("source", "donation_intake"), ("dataset_id", "local-consented-donation"),
+    ("license", "consented-private"), ("record_id", "donation_" + "a" * 64),
+])
+def test_audit_refuses_remaining_private_derivative_values(tmp_path, column, value):
+    path = tmp_path / "relabeled.csv"
+    path.write_text(f"message,label,data_kind,{column}\nFictional notice,ham,synthetic,{value}\n")
+    with pytest.raises(ValueError, match="Private derivative provenance"):
+        load_corpus("synthetic_training", [path])

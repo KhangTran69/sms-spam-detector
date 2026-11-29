@@ -30,9 +30,10 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 import api.main as api_main
-from api.donations import donation_summary
+from api.donations import donation_summary, export_donations
 from src.privacy.scrub import detect_pii
-from src.privacy.storage import ensure_private_directory
+from src.privacy.storage import ensure_private_directory, publish_private_file
+from src.review_reconciliation import verify_export
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -102,12 +103,19 @@ def write_report(report: dict[str, Any], output: str | os.PathLike[str]) -> Path
     if _content_violations([payload], FORBIDDEN_REPORT_STRINGS):
         raise ValueError("Refusing to write a preflight report that contains message text or PII patterns.")
     ensure_private_directory(destination.parent)
-    descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(payload)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.chmod(destination, 0o600)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=destination.parent, prefix=".pilot-report-", delete=False
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        publish_private_file(temporary, destination)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return destination
 
 
@@ -310,8 +318,9 @@ def _run_flow_checks(checks: list[dict[str, Any]], client: Any, database: Path, 
             f"http_{response.status_code}_code_{code}_records_{records}",
         )
 
+    payload = {**_donation_payload(), "submission_key": "a" * 32}
     with _check(checks, "donation_intake_accepts_consented_synthetic_record") as done:
-        response = client.post("/donate", json=_donation_payload())
+        response = client.post("/donate", json=payload)
         body = response.json() if response.status_code == 201 else {}
         record_id = str(body.get("record_id", ""))
         state["record_id"] = record_id
@@ -321,6 +330,29 @@ def _run_flow_checks(checks: list[dict[str, Any]], client: Any, database: Path, 
             and RECORD_ID_RE.fullmatch(record_id) is not None
             and body.get("notice_version") == api_main.DONATION_NOTICE_VERSION,
             f"http_{response.status_code}",
+        )
+
+    with _check(checks, "identical_retry_returns_same_receipt") as done:
+        response = client.post("/donate", json=payload)
+        same = response.status_code == 201 and response.json().get("record_id") == state.get("record_id")
+        done(same and donation_summary(database)["records"] == 1, f"http_{response.status_code}")
+
+    with _check(checks, "conflicting_research_choice_refused") as done:
+        response = client.post("/donate", json={**payload, "model_research_consent": True})
+        done(
+            response.status_code == 409 and _error_code(response) == "submission_conflict",
+            f"http_{response.status_code}",
+        )
+
+    export = database.parent / "review.csv"
+    with _check(checks, "review_only_export_not_research_eligible") as done:
+        counts = export_donations(database, export)
+        research = export_donations(database, database.parent / "research.csv", research_only=True)
+        done(
+            counts["exported"] == 1 and research["exported"] == 0
+            and verify_export(database, export)["status"] == "matched"
+            and verify_export(database, export, require_model_research=True)["status"] == "blocked",
+            "scope_selection_verified",
         )
 
     with _check(checks, "withdrawal_erases_the_synthetic_record") as done:
@@ -337,10 +369,19 @@ def _run_flow_checks(checks: list[dict[str, Any]], client: Any, database: Path, 
         else:
             done(False, "not_run_without_accepted_record")
 
+    with _check(checks, "withdrawn_retry_and_stale_export_blocked") as done:
+        response = client.post("/donate", json=payload)
+        done(
+            response.status_code == 409 and _error_code(response) == "submission_conflict"
+            and verify_export(database, export)["status"] == "blocked"
+            and donation_summary(database)["active"] == 0,
+            f"http_{response.status_code}",
+        )
+
 
 def _run_log_check(checks: list[dict[str, Any]], log_lines: list[str], state: dict[str, Any]) -> None:
     with _check(checks, "run_logs_are_message_free") as done:
-        forbidden = FORBIDDEN_REPORT_STRINGS
+        forbidden = FORBIDDEN_REPORT_STRINGS + ("a" * 32,)
         record_id = str(state.get("record_id", ""))
         if RECORD_ID_RE.fullmatch(record_id):
             forbidden = forbidden + (record_id,)
@@ -413,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         report = run_preflight(operator_contact=args.operator_contact)
-        destination = write_report(report, args.output)
+        write_report(report, args.output)
     except (OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
     except Exception as exc:
@@ -421,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Pilot preflight aborted with an unexpected error ({type(exc).__name__}).", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
-    print(f"Report written to {destination}")
+    print("Private preflight report written.")
     return 0 if report["status"] == "passed" else 1
 
 
