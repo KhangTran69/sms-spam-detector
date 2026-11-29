@@ -540,3 +540,9 @@ their expected HTTP status from ambiguous gateway responses. An HTML 400,
 unknown JSON error, or mismatched status/code retains the in-memory same-key
 retry state rather than treating the first request as definitively rejected.
 No automatic retry or browser persistence is introduced.
+
+Backups also refuse invalid retention metadata, non-boolean stored scope
+values, or withdrawn rows containing residual message fields. Recovery
+rechecks retention after register reread, purging in-flight expirations
+before commit and reporting newly missing approved membership. Review
+exports reject malformed stored message, language and notice metadata.

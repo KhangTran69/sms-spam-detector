@@ -16,10 +16,10 @@ import sys
 import tempfile
 import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from api.donations import SCHEMA_VERSION, _timestamp, _validated_database_path
+from api.donations import RETENTION_DAYS, SCHEMA_VERSION, _timestamp, _validated_database_path
 from src.donation_recovery import MAX_RECOVERY_RECORDS
 from src.privacy.storage import ensure_private_directory, publish_private_file
 from src.review_reconciliation import _private_file
@@ -61,8 +61,30 @@ def create_private_backup(database: Path, output: Path, *, authorized: bool = Fa
             count, expiry = original.execute("SELECT COUNT(*), MIN(expires_at) FROM donations").fetchone()
             if count > MAX_RECOVERY_RECORDS:
                 raise ValueError("Backup exceeds row budget.")
-            if expiry is not None and expiry <= _timestamp(datetime.now(UTC)):
+            now = datetime.now(UTC)
+            if expiry is not None and expiry <= _timestamp(now):
                 raise ValueError("Expired records require retention maintenance before backup.")
+            # Do not multiply malformed retention or unsanitized tombstones
+            # into additional backups. Inspect only metadata and a content flag.
+            for accepted, expires, withdrawn, review, research, share, has_content in original.execute(
+                """SELECT consented_at, expires_at, withdrawn_at, review_consent,
+                          model_research_consent, authorized_to_share,
+                          (message != '' OR label_hint IS NOT NULL OR language IS NOT NULL)
+                   FROM donations"""
+            ):
+                try:
+                    start = datetime.fromisoformat(accepted)
+                    end = datetime.fromisoformat(expires)
+                    if (
+                        _timestamp(start) != accepted or _timestamp(end) != expires
+                        or not start < end <= start + timedelta(days=RETENTION_DAYS)
+                        or start > now + timedelta(minutes=5)
+                        or any(value not in {0, 1} for value in (review, research, share))
+                        or (withdrawn is not None and has_content)
+                    ):
+                        raise ValueError
+                except (TypeError, ValueError, OverflowError):
+                    raise ValueError("Backup requires valid retention metadata and scrubbed tombstones.") from None
             with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".backup-", delete=False) as handle:
                 temporary = Path(handle.name)
             deadline = time.monotonic() + BACKUP_COPY_SECONDS

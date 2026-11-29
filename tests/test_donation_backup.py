@@ -89,3 +89,24 @@ def test_backup_publication_failure_cleans_private_staging(tmp_path, monkeypatch
     with pytest.raises(OSError):
         donation_backup.create_private_backup(database, tmp_path / "backup.sqlite3", authorized=True)
     assert not list(tmp_path.glob(".backup-*"))
+
+
+@pytest.mark.parametrize("fault", ["extended", "future", "withdrawn_content", "scope"])
+def test_backup_refuses_invalid_private_metadata(tmp_path, fault):
+    database, receipt = _source(tmp_path)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        if fault == "extended":
+            connection.execute("UPDATE donations SET expires_at=?", (
+                (datetime.now(UTC) + timedelta(days=91)).isoformat(timespec="seconds"),
+            ))
+        elif fault == "future":
+            connection.execute("UPDATE donations SET consented_at=?", (
+                (datetime.now(UTC) + timedelta(minutes=10)).isoformat(timespec="seconds"),
+            ))
+        elif fault == "withdrawn_content":
+            connection.execute("UPDATE donations SET withdrawn_at=?", (datetime.now(UTC).isoformat(),))
+        else:
+            connection.execute("UPDATE donations SET model_research_consent=2 WHERE record_id=?", (receipt,))
+    with pytest.raises(ValueError, match="retention metadata and scrubbed tombstones"):
+        donation_backup.create_private_backup(database, tmp_path / "backup.sqlite3", authorized=True)
+    assert not (tmp_path / "backup.sqlite3").exists()

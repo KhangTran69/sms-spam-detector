@@ -106,8 +106,9 @@ def reconcile_restored_store(
         raise ValueError("Recovery register must be separate from the restored database.")
     content = _register_bytes(register)
     as_of, approved, register_version = _read_register(content, now=datetime.now(UTC), expected_sha256=expected_sha256)
-    retained: set[str] = set()
-    expired = tombstoned = downgraded = scrubbed = scope_missing = 0
+    retained: dict[str, str] = {}
+    missing_scope: set[str] = set()
+    expired = tombstoned = downgraded = scrubbed = 0
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=2.0)) as connection:
             if str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "delete":
@@ -159,9 +160,9 @@ def reconcile_restored_store(
                         scrubbed += 1
                 else:
                     if digest in approved and review == 1 and share == 1:
-                        retained.add(digest)
+                        retained[digest] = expiry
                         if approved[digest] and research != 1:
-                            scope_missing += 1
+                            missing_scope.add(digest)
                         if research != 0 and (not approved[digest] or research != 1):
                             connection.execute(
                                 "UPDATE donations SET model_research_consent=0 WHERE record_id=?", (receipt,)
@@ -178,8 +179,17 @@ def reconcile_restored_store(
                 raise ValueError("Recovery register expired before commit.")
             if _register_bytes(register) != content:
                 raise ValueError("Recovery register changed during reconciliation.")
-            if not timedelta(0) <= datetime.now(UTC) - as_of <= REGISTER_MAX_AGE:
+            final_now = datetime.now(UTC)
+            if not timedelta(0) <= final_now - as_of <= REGISTER_MAX_AGE:
                 raise ValueError("Recovery register expired before commit.")
+            final_cutoff = _timestamp(final_now)
+            # A long reconciliation may span a retention boundary. The
+            # final transaction must not retain rows that expired in flight.
+            expired += connection.execute("DELETE FROM donations WHERE expires_at <= ?", (final_cutoff,)).rowcount
+            for digest in list(retained):
+                if retained[digest] <= final_cutoff:
+                    del retained[digest]
+                    missing_scope.discard(digest)
             connection.commit()
     except sqlite3.Error as exc:
         raise RuntimeError(f"Restored store reconciliation failed ({type(exc).__name__}).") from None
@@ -190,7 +200,7 @@ def reconcile_restored_store(
         "approved_retained": len(retained),
         "approved_missing_or_ineligible": len(set(approved) - retained),
         "research_permissions_downgraded": downgraded,
-        "approved_research_scope_missing": scope_missing,
+        "approved_research_scope_missing": len(missing_scope),
         "withdrawn_content_scrubbed": scrubbed,
         "register_schema_version": register_version,
         "register_fingerprint_matched": expected_sha256 is not None,

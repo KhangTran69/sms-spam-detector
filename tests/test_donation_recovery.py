@@ -301,3 +301,39 @@ def test_recovery_refuses_future_consent_and_rolls_back(tmp_path):
         reconcile_restored_store(database, register, isolated=True)
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT withdrawn_at FROM donations").fetchone() == (None,)
+
+
+def test_recovery_rechecks_expiry_before_commit(tmp_path, monkeypatch):
+    from src import donation_recovery
+
+    database = tmp_path / "restored.sqlite3"
+    receipt = _donate(database, "a" * 32)
+    base = datetime.now(UTC).replace(microsecond=0)
+    expiry = base + timedelta(seconds=5)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE donations SET expires_at=? WHERE record_id=?", (expiry.isoformat(), receipt))
+    register = _register(tmp_path / "register.json", [donation_record_digest(receipt)], as_of_utc=base.isoformat())
+    now = base
+    original = donation_recovery._register_bytes
+    reads = 0
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    def advance(path):
+        nonlocal reads, now
+        reads += 1
+        if reads == 2:
+            now = expiry
+        return original(path)
+
+    monkeypatch.setattr(donation_recovery, "datetime", Clock)
+    monkeypatch.setattr(donation_recovery, "_register_bytes", advance)
+    result = reconcile_restored_store(database, register, isolated=True)
+    assert result["expired_purged"] == 1
+    assert result["approved_retained"] == 0
+    assert result["approved_missing_or_ineligible"] == 1
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM donations").fetchone() == (0,)
