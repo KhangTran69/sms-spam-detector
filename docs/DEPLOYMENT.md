@@ -815,3 +815,10 @@ admission. An explicitly allowed HTTPS Origin still supports approved
 cross-origin clients, and direct API clients may omit browser metadata.
 Operator tokens cannot contain commas, avoiding ambiguity when a proxy
 coalesces repeated headers. Existing local-only behavior is unchanged.
+
+Offline shell validation now waits for the application module graph to execute,
+not just for cached HTML. The service-worker precache uses the exact versioned
+module import URLs; update discovery samples current control on attach so an
+initial claim that occurred before registration resolved cannot hide a later
+update. The update drill waits for an activated controlling worker and settles
+initial discovery before swapping the fictional release bytes.

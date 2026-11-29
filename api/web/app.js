@@ -1,5 +1,5 @@
 import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui22-editorial-polish-20261128";
-import { createShellUpdates } from "./shell-updates.js?v=ui22-editorial-polish-20261128";
+import { createShellUpdates } from "./shell-updates.js?v=ui24-shell-control-20261129";
 import { I18N } from "./i18n.js?v=ui22-editorial-polish-20261128";
 import { applyPrivacyMasks, buildPrivacyReview, clearPrivacyReview, detectSensitiveSpans } from "./privacy-preview.js?v=ui22-editorial-polish-20261128";
 import { createHistoryStore } from "./history-store.js?v=ui22-editorial-polish-20261128";
@@ -1915,8 +1915,8 @@ function initServiceWorker() {
     // Watch for activated updates (banner or hidden-tab reload) and check the
     // release on normal visits so updated shell assets arrive without asking
     // users to perform a hard refresh.
+    // attach() already checks for updates; avoid overlapping initial checks.
     shellUpdates.attach(registration);
-    return registration.update();
   }).catch(() => {
     /* Offline shell support is a bonus; ignore registration failures. */
   });

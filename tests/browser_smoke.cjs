@@ -1013,6 +1013,9 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await pwaContext.setOffline(true);
     await offlinePage.reload({ waitUntil: 'domcontentloaded' });
+    // Static HTML alone is insufficient: every versioned module must execute
+    // from the offline shell, including its transitive imports.
+    await offlinePage.waitForFunction(() => Boolean(window.phSmsd));
     if (!(await offlinePage.locator('.brand').isVisible())) {
       throw new Error('offline reload did not render the cached shell');
     }
@@ -1039,7 +1042,12 @@ async function main() {
       // resolves, so wait for the registered state, not just a controller.
       await updatePage.waitForFunction(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
-        return Boolean(registration && registration.active);
+        return Boolean(registration && registration.active?.state === 'activated' && navigator.serviceWorker.controller);
+      });
+      // Complete any initial discovery before changing the fixture bytes.
+      await updatePage.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration.update();
       });
       await fs.writeFile(swPath, bumpedSw);
       await updatePage.evaluate(async () => {

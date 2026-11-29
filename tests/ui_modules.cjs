@@ -494,6 +494,30 @@ async function main() {
   }
 
   {
+    // Initial control can arrive before registration resolves and attach runs.
+    const worker = shellFakeServiceWorker(null);
+    const { banner, reloadButton } = shellBannerNodes();
+    const updates = createShellUpdates({
+      serviceWorker: worker,
+      documentRef: shellBannerDocument(false),
+      sessionStorageRef: shellStorage(),
+      translate: (key) => key,
+      banner,
+      reloadButton,
+      updateIntervalMs: 60_000,
+    });
+    try {
+      worker.controller = { scriptURL: 'first' };
+      updates.attach({ update: async () => {} });
+      worker.controller = { scriptURL: 'second' };
+      worker.emit('controllerchange', {});
+      assert.equal(updates.snapshot().bannerShown, true, 'claim before attach must not hide the next update');
+    } finally {
+      updates.dispose();
+    }
+  }
+
+  {
     // Scenario 2: a visible tab and an in-flight analysis never auto-reload.
     const worker = shellFakeServiceWorker({ scriptURL: 'old' });
     const { banner, reloadButton } = shellBannerNodes();
