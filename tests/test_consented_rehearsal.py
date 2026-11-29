@@ -15,6 +15,10 @@ def test_synthetic_rehearsal_exercises_the_governed_path_and_cleans_all_inputs()
     assert report["intake"]["reserved_example_url_rejected"] is True
     assert report["intake"]["current_export_matched"] is True
     assert report["intake"]["withdrawn_export_blocked"] is True
+    assert report["intake"]["withdrawn_linked_intake_blocked"] is True
+    assert report["intake"]["withdrawn_reviewer_handoff_blocked"] is True
+    assert report["intake"]["review_only_excluded_from_research"] is True
+    assert report["review"]["withdrawal_credentials_in_reviewer_inputs"] is False
     assert report["review"]["reviewer_count"] == 2
     assert report["review"]["blind"] is True
     assert report["review"]["donor_hints_used_as_labels"] is False

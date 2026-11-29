@@ -396,3 +396,16 @@ authoritative database or raw staging export to independent reviewers.
 These files remain subject to withdrawal and retention; reconcile before
 each handoff/use and quarantine outdated copies. Do not use real data until
 the requisite consent, governance and reviewer approvals are in place.
+
+
+The fictional study rehearsal now prepares separate receipt-free reviewer
+sheets using the installed research-review module, omits a generated
+review-only record, checks linked intake and verifies that subsequent
+withdrawal blocks both linked consumption and a fresh handoff. The separate
+disposable backup rehearsal calls the actual scope-aware recovery function
+and confirms research consent downgrade and retry tombstones. No actual
+participant or sealed field data are used. For linked batches, use canonical
+YYYY-MM-DD UTC consent/retention dates and explicit timezone-bearing
+ISO 8601 received timestamps (when supplied); ambiguous or timezone-free
+chronology, duplicate linkage, and retention beyond 90 days are refused.
+Historical register-only input parsing is unchanged.

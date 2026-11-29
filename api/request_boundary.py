@@ -50,7 +50,7 @@ def trusted_authorities(raw: str) -> frozenset[str]:
 
 
 def normalize_origin(value: str) -> str:
-    if any(char.isspace() for char in value) or "?" in value or "#" in value:
+    if any(not 33 <= ord(char) <= 126 for char in value) or "?" in value or "#" in value:
         raise ValueError("Invalid public browser origin.")
     try:
         parsed = urlsplit(value)

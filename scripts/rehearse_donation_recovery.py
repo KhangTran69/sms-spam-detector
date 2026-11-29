@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import tempfile
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 
 from api.donations import DonationConflict, create_donation, delete_donation, donation_summary, export_donations
+from src.donation_recovery import reconcile_restored_store
+from src.review_reconciliation import donation_record_digest
 
 
 def rehearse() -> dict[str, object]:
@@ -26,6 +30,9 @@ def rehearse() -> dict[str, object]:
             "submission_key": "a" * 32,
         }
         receipt = create_donation(source, **payload)
+        retained = create_donation(
+            source, **(payload | {"submission_key": "b" * 32, "model_research_consent": True})
+        )
         with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(backup)) as copy:
             original.backup(copy)
         backup.chmod(0o600)
@@ -34,11 +41,20 @@ def rehearse() -> dict[str, object]:
         with closing(sqlite3.connect(backup)) as copy, closing(sqlite3.connect(restored)) as target:
             copy.backup(target)
         restored.chmod(0o600)
-        if donation_summary(restored)["active"] != 1:
+        if donation_summary(restored)["active"] != 2:
             raise RuntimeError("Stale backup fixture did not reproduce the expected risk.")
         # In a real recovery the custodian must reconcile against current
         # consent/withdrawal records BEFORE reopening or exporting the store.
-        if not delete_donation(restored, receipt):
+        register = Path(root) / "independent-current.json"
+        register.write_text(json.dumps({
+            "schema_version": 2, "complete": True, "as_of_utc": datetime.now(UTC).isoformat(),
+            "active_records": {donation_record_digest(retained): False},
+        }), encoding="utf-8")
+        register.chmod(0o600)
+        result = reconcile_restored_store(
+            restored, register, isolated=True, expected_sha256=hashlib.sha256(register.read_bytes()).hexdigest()
+        )
+        if result["unapproved_tombstoned"] != 1 or result["research_permissions_downgraded"] != 1:
             raise RuntimeError("Fixture reconciliation failed.")
         try:
             create_donation(restored, **payload)
@@ -46,7 +62,7 @@ def rehearse() -> dict[str, object]:
             blocked = True
         else:
             blocked = False
-        export = export_donations(restored, Path(root) / "review.csv")
+        export = export_donations(restored, Path(root) / "research.csv", research_only=True)
         if not blocked or export["exported"] != 0:
             raise RuntimeError("Fixture restore safety check failed.")
         with closing(sqlite3.connect(restored)) as connection:
@@ -59,6 +75,8 @@ def rehearse() -> dict[str, object]:
             "stale_snapshot_resurrection_risk_reproduced": True,
             "withdrawal_reconciled_before_export": True,
             "retry_blocked_after_reconciliation": blocked,
+            "scope_downgrade_verified": result["research_permissions_downgraded"] == 1,
+            "register_fingerprint_matched": result["register_fingerprint_matched"],
             "exported_rows": export["exported"],
             "real_restore_verified": False,
         }

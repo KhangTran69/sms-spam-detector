@@ -24,5 +24,7 @@ def test_disposable_recovery_rehearsal_reconciles_withdrawal_and_blocks_replay()
     assert report["stale_snapshot_resurrection_risk_reproduced"] is True
     assert report["withdrawal_reconciled_before_export"] is True
     assert report["retry_blocked_after_reconciliation"] is True
+    assert report["scope_downgrade_verified"] is True
+    assert report["register_fingerprint_matched"] is True
     assert report["exported_rows"] == 0
     assert report["real_restore_verified"] is False

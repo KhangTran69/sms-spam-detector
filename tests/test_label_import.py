@@ -871,7 +871,7 @@ def test_blind_research_handoff_and_digest_keyed_adjudication(tmp_path, capsys):
 
 
 def test_blind_handoff_publication_failure_preserves_existing_file(tmp_path, monkeypatch):
-    from scripts import prepare_research_review
+    from src import research_review as prepare_research_review
 
     database, export, _, _ = _current_review_fixture(tmp_path)
     output = tmp_path / "blind.csv"
