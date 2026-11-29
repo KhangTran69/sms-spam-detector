@@ -65,9 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--confirm-isolated-workspace", action="store_true")
     args = parser.parse_args(argv)
     try:
-        report = quarantine_workspace(
-            args.workspace, args.quarantine_root, isolated=args.confirm_isolated_workspace
-        )
+        report = quarantine_workspace(args.workspace, args.quarantine_root, isolated=args.confirm_isolated_workspace)
     except (OSError, ValueError):
         print(json.dumps({"status": "quarantine_refused"}), file=sys.stderr)
         return 2
