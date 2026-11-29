@@ -262,13 +262,19 @@ def test_export_rejects_manually_extended_retention_before_publication(tmp_path)
 
     database = tmp_path / "donations.sqlite3"
     create_donation(
-        database, message="Fictional review expiry fixture", label_hint=None, language="en",
-        notice_version="fixture", review_consent=True, authorized_to_share=True,
+        database,
+        message="Fictional review expiry fixture",
+        label_hint=None,
+        language="en",
+        notice_version="fixture",
+        review_consent=True,
+        authorized_to_share=True,
     )
     with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("UPDATE donations SET expires_at=?", (
-            (datetime.now(UTC) + timedelta(days=91)).isoformat(timespec="seconds"),
-        ))
+        connection.execute(
+            "UPDATE donations SET expires_at=?",
+            ((datetime.now(UTC) + timedelta(days=91)).isoformat(timespec="seconds"),),
+        )
     output = tmp_path / "review.csv"
     with pytest.raises(ValueError, match="invalid review eligibility"):
         export_donations(database, output)
