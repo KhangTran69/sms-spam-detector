@@ -2,6 +2,16 @@
 
 Updated: 2026-10-24
 
+> **Dated record, partially superseded (noted 2026-11-30).** Sections 1-2
+> describe the 2026-10-24 baseline run and its provisional criteria. Two
+> things have since changed and are recorded elsewhere: the release criteria
+> were decided on 2026-11-28 as D1 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md),
+> and two public Philippine corpora now carry published message-free
+> diagnostics (see [ROADMAP.md](ROADMAP.md) section 0). The engineering
+> snapshot in section 7 (326 tests, 2026-10-24) is historical; the current
+> baseline is recorded in the ROADMAP progress log. Nothing below is a
+> performance claim, and no figure here may be cited as field accuracy.
+
 This record separates measured engineering checks from proposals and work that
 still needs consented data or participant input. It does not approve a
 production release policy.

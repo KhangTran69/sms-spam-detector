@@ -74,5 +74,7 @@ For the local-only workflow, run `make datasets` for PH Spam + Marketing SMS
 corpus's own normalized file with `make eval DATA=... MODEL=...`. Public,
 synthetic, and consented examples cannot be combined into a single evaluation
 report. The PH corpus has only the limited internal split diagnostic linked
-above; Tagalog-SMS has not been evaluated. Neither result can establish
-representative Philippine performance.
+above. Tagalog-SMS has since been evaluated with its own message-free
+diagnostic (2026-11-28, linked above); that report also cannot establish
+representative Philippine performance, and neither result may be cited as
+field accuracy.

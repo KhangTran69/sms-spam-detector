@@ -15,6 +15,8 @@ evidence status, and API examples; this directory covers the
 | [evaluation.md](evaluation.md) | Public corpus status, disposable end-to-end synthetic rehearsal, consented evaluation plan, one-shot sealed-test gates, and interpretation limits. |
 | [benchmarks/v2-1-0-gates-not-met-20261128.md](benchmarks/v2-1-0-gates-not-met-20261128.md) | v2.1.0-candidate preregistered gate evaluation on frozen sets — gates NOT met (no release), per-category numbers, and the pilot's quantified recruitment targets. |
 | [benchmarks/v2-1-0-calibration-experiment-20261128.md](benchmarks/v2-1-0-calibration-experiment-20261128.md) | Group-isolated recalibration experiment: incumbent ECE 0.287→0.082 post-calibration (bar 0.05 not met); candidate held-out ECE 0.031 but bin support too small — "uncalibrated model score" wording stays. |
+| [benchmarks/repository-parity-20261130.md](benchmarks/repository-parity-20261130.md) | Gate G0 record: local main reconciled to origin/main; all nine diverged commits confirmed upstream by content; suite 1042 passed at 88.05% coverage; pip-audit clean on all three tiers. |
+| [benchmarks/v2-1-0-known-regressions-20261130.md](benchmarks/v2-1-0-known-regressions-20261130.md) | Disposition of the four measured defects that block v2.1.0 promotion (B1-B4), with reproduction commands and closing evidence. |
 | [benchmarks/bwandowando-stop-report-20261128.md](benchmarks/bwandowando-stop-report-20261128.md) | STOP record: the bwandowando archive contains real personal data beyond SMS text; no normalization, diagnostic, or cross-corpus check was run. |
 | [benchmarks/rollback-drill-v2-1-0-candidate-20261128.md](benchmarks/rollback-drill-v2-1-0-candidate-20261128.md) | Timed rollback drill: candidate → v2.0.0 immutable copies in 2.444 s (total drill 5.311 s), `/ready`-verified both directions. |
 | [benchmarks/public-prior-shift-diagnostic-20261129.md](benchmarks/public-prior-shift-diagnostic-20261129.md) | Hypothetical class-prior sensitivity calculated from published public diagnostic counts; no new evaluation or release decision. |
@@ -27,9 +29,13 @@ evidence status, and API examples; this directory covers the
 | [OPERATIONAL_AND_ACCESSIBILITY_REVIEW.md](OPERATIONAL_AND_ACCESSIBILITY_REVIEW.md) | Production resilience, safe failure handling, security review, and manual accessibility checklist. |
 | [PH_FIELD_EVALUATION_READINESS.md](PH_FIELD_EVALUATION_READINESS.md) | Preregistered methodology and consent-first go/no-go procedure for future Philippine field evaluation; no field result. |
 | [IMPROVEMENT_EXECUTION.md](IMPROVEMENT_EXECUTION.md) | Current baseline reproduction, proposed provisional release criteria, collection plan, UX changes, and remaining pilot work. |
+| [PROGRAM_18M.md](PROGRAM_18M.md) | Proposed 18-month program calendar (2026-12 to 2028-05): gates G0-G7, dated phases, volume arithmetic, slip rules, human action register. Unapproved draft; authorizes nothing. |
 | [ROADMAP.md](ROADMAP.md) | Long-term improvement tracks (T0–T5), sequencing, owner-decision register, and progress log. |
 | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) | The owner-only decision register (D1–D6): what must be approved, where each decision is defined, and current status. |
 | [UI_UX_DESIGN_PLAN.md](UI_UX_DESIGN_PLAN.md) | Hallmark-method design plan: floor audit of the current UI, the chosen Editorial material, phased de-slop work, and new regression gates. |
+| [templates/measurement-definitions-proposal.md](templates/measurement-definitions-proposal.md) | Proposed freeze of label/language/category/group definitions before any collection: language vocabulary normalization (probe-demonstrated), category vs scam-family split, opaque campaign-group assignment. Owner decision, undecided. |
+| [templates/owner-gate-dossier.md](templates/owner-gate-dossier.md) | Action pack for the three human gates O1-O3: reviewer qualifications and independence screen, recruitment-kit review checklist, countersign assembly and the numbers being signed. Decides nothing. |
+| [templates/g1b-plan-completion-proposal.md](templates/g1b-plan-completion-proposal.md) | Draft G1b proposal: values for the empty plan-template fields, validator constraints, verified against the real evaluator; owner + reviewer decision, unapproved. |
 | [history/README.md](history/README.md) | Archived, already-executed plan documents; provenance only, do not re-execute. |
 
 ## Scope of current evidence
