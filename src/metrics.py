@@ -216,10 +216,11 @@ def select_threshold(
     """Pick a spam threshold on validation data with a documented tradeoff.
 
     Strategy: among thresholds that reach ``target_precision`` (and optionally
-    ``min_recall``), choose the lowest threshold — i.e. the one that catches the
-    most spam while keeping the precision promise. If no threshold reaches the
-    target, fall back to the threshold maximising F0.5 (precision-weighted) and
-    say so explicitly; never silently pretend the target was met.
+    ``min_recall``), choose the best precision-weighted F0.5 — i.e. the
+    threshold that keeps the precision promise while still catching as much
+    spam as possible without inflating false positives. If no threshold reaches
+    the target, fall back to the threshold maximising F0.5 (precision-weighted)
+    and say so explicitly; never silently pretend the target was met.
     """
     if (false_positive_cost is None) != (false_negative_cost is None):
         raise ValueError("false_positive_cost and false_negative_cost must be provided together")
