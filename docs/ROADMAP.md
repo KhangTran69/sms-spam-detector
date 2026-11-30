@@ -544,3 +544,35 @@ Exercise competing SQLite writers and release of reservations after failed publi
 ### Consistent evaluator coverage and source isolation
 
 Align actual sealed-evaluation preflight with the existing pilot coverage interpretation, computing top-three spam support and critical legitimate-category support separately. Reject unregistered additional training sources, campaign case aliases and category-hidden cross-split template overlap. No real evaluation executed.
+
+### 2026-11-30 — Program calendar proposed; gate G0 closed
+
+- Proposed 18-month calendar in [PROGRAM_18M.md](PROGRAM_18M.md) (draft,
+  unapproved): dates for the seven owner phases, gates G0-G7 with the evidence
+  that closes each, volume arithmetic behind the ratified coverage minimums,
+  slip and re-cut rules, a human action register (O1-O15), and an evidence
+  ladder. It authorizes nothing; see section 3 and the approval block.
+- G0 closed on 2026-11-30: local `main` reconciled to `origin/main` at
+  `d35df66`. All nine diverged local commits were compared by content and are
+  already upstream (one redundant, the rest superseded, two by stricter
+  versions); a safety branch `backup/local-main-20261130` was kept at the old
+  tip. Dated corrections applied to the ROADMAP section 0 snapshot, the
+  dataset inventory, the readiness go/no-go, and the improvement record.
+  Full record: [benchmarks/repository-parity-20261130.md](benchmarks/repository-parity-20261130.md).
+- Baseline on the reconciled tree (re-run locally, not a CI claim): 1042
+  passed, 1 warning, 51.8 s; coverage 88.05% against the enforced 85% floor;
+  pip-audit 2.10.1 clean on constraints/py3.11.txt, py3.12.txt and py3.13.txt
+  (all three tiers at opentelemetry-api==1.45.2).
+- v2.1.0 regression disposition filed:
+  [benchmarks/v2-1-0-known-regressions-20261130.md](benchmarks/v2-1-0-known-regressions-20261130.md).
+  B1-B4 block promotion of that candidate; closing evidence is defined for
+  each; no gate was relaxed and no artifact was promoted.
+- Notice-bound rehearsals re-verified on the reconciled tree: `make
+  rehearse-consented` passed end-to-end (blinding, adjudication, withdrawal
+  blocking, chronological group holdout split, development-only model
+  training); `make pilot-preflight` passed with a message-free report (16 log
+  records captured, no text or PII patterns). Both use synthetic fixtures
+  only.
+- Still open and human-owned: D1/D3 countersign (O1/O3), recruitment-kit
+  review (O2), and the pilot role appointments (O4-O6). No participant was
+  contacted and no real message was collected.
