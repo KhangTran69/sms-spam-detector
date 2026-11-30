@@ -71,3 +71,39 @@ def test_default_is_the_ratified_plan_vocabulary() -> None:
 def test_mapping_is_json_serialisable_for_the_run_manifest() -> None:
     payload = json.dumps({"mapping": LANGUAGE_EQUIVALENTS, "canonical": DEFAULT_CANONICAL_LANGUAGE})
     assert "taglish" in payload
+
+
+def _load_pilot_status():
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "pilot_status.py"
+    spec = importlib.util.spec_from_file_location("pilot_status_under_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_normalization_preview_folds_alternate_spellings_into_plan_cells() -> None:
+    module = _load_pilot_status()
+    # fil folds into tl, taglish into tl-en. Folded totals: tl = 5 + 1 = 6
+    # (minimum 10, still short), tl-en = 12 + 3 = 15 (minimum 10, met).
+    preview = module._normalization_preview(
+        {"en": 5, "fil": 1, "tl": 5, "taglish": 12, "tl-en": 3},
+        {"en": 10, "tl": 10, "tl-en": 10},
+    )
+    assert preview["folded"] == {"tl": 1, "tl-en": 12}
+    assert preview["would_meet"] == ["tl-en"]
+    assert preview["would_still_need"]["tl"] == 4
+    assert "en" in preview["would_still_need"]
+
+
+def test_normalization_preview_is_empty_when_no_alternate_spellings_exist() -> None:
+    module = _load_pilot_status()
+    preview = module._normalization_preview({"en": 5, "tl": 5}, {"en": 10, "tl": 10})
+    assert preview["folded"] == {}
+    assert preview["would_meet"] == []
+
