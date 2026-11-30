@@ -23,6 +23,7 @@ model's accuracy — all Philippine data in the repository is synthetic.
 | Consent terms (D2) | Notice `2026-11-01-v4`, 90-day retention, withdrawal mechanics match the implemented donation flow | [privacy-notice.md](privacy-notice.md); [DONATION_INTAKE.md](DONATION_INTAKE.md) |
 | Pilot authorization scope (D3) | 10–30 personal-network donors; no public recruitment; stop conditions | [HUMAN_REVIEW.md](HUMAN_REVIEW.md); [DATA_COLLECTION.md](DATA_COLLECTION.md) |
 | Governance exception (D2) | The dated, expiring owner-adjudication arrangement is acceptable for pilot labeling only | [HUMAN_REVIEW.md](HUMAN_REVIEW.md) and [DATA_COLLECTION.md](DATA_COLLECTION.md) exception paragraphs |
+| G1b plan completion | The empty numerical fields in the consented-evaluation plan (replicate fraction, cluster bounds, subgroup gates, annotation gates) with validator constraints and proposed values | [g1b-plan-completion-proposal.md](g1b-plan-completion-proposal.md) |
 | Honesty framing | No real-world accuracy claims; synthetic-data caveats present | [MODEL_CARD.md](MODEL_CARD.md) §4; [evaluation.md](evaluation.md) |
 
 ## Reviewer certifications (check each)
