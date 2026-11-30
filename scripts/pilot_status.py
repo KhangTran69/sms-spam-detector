@@ -59,6 +59,7 @@ import pandas as pd
 from src.consented_data import RATIFIED_NOTICE, SAFE_CODE, normalize_intake_columns, validate_batch
 from src.consented_data import _read_intake_csv as read_private_snapshot
 from src.dataset_schema import LABEL_ALIASES
+from src.language_vocab import LANGUAGE_EQUIVALENTS, canonical_language
 from src.privacy.storage import ensure_private_directory
 from src.review_reconciliation import current_intake_rows
 
@@ -368,6 +369,37 @@ def ranked_spam_categories(pooled: PooledIntake) -> list[dict[str, Any]]:
     return [{"category": code, "count": count} for code, count in ranked[:SPAM_TOP3_SLOTS]]
 
 
+def _normalization_preview(
+    languages: dict[str, int], plan_keys: dict[str, int]
+) -> dict[str, Any]:
+    """What coverage would look like if every known spelling folded to its plan code.
+
+    Informational only. The authoritative coverage, the gaps and the exit code
+    stay computed from the literal codes so an unnormalized round keeps failing;
+    this preview exists so the owner can see the cost of the vocabulary decision
+    (roadmap G1b) before making it, instead of discovering it at freeze time.
+    """
+    folded: dict[str, int] = {}
+    for code, count in languages.items():
+        target = canonical_language(code)
+        if target in plan_keys and target != code:
+            folded[target] = folded.get(target, 0) + count
+    if not folded:
+        return {"folded": {}, "would_meet": [], "would_still_need": dict(sorted(plan_keys.items()))}
+    projected = {code: languages.get(code, 0) + folded.get(code, 0) for code in plan_keys}
+    would_meet = sorted(code for code, count in projected.items() if count >= plan_keys[code])
+    return {
+        "folded": dict(sorted(folded.items())),
+        "would_meet": would_meet,
+        "would_still_need": {
+            code: max(0, plan_keys[code] - projected[code])
+            for code in sorted(plan_keys)
+            if projected[code] < plan_keys[code]
+        },
+        "note": "Provisional only; folding is an owner decision, not applied to coverage or exit code.",
+    }
+
+
 def build_report(pooled: PooledIntake, minimums: CoverageMinimums) -> dict[str, Any]:
     """Build the message-free coverage report; gaps drive the readiness exit code."""
     spam_top = ranked_spam_categories(pooled)
@@ -504,6 +536,7 @@ def build_report(pooled: PooledIntake, minimums: CoverageMinimums) -> dict[str, 
                 "plan_keys": list(minimums.language),
                 "note": VOCABULARY_NOTE,
             },
+            "language_normalization_preview": _normalization_preview(pooled.languages, minimums.language),
         },
         "limitations": list(LIMITATIONS),
     }
@@ -555,6 +588,10 @@ def format_summary(report: dict[str, Any]) -> str:
             f"Language vocabulary warning: {', '.join(vocabulary['codes'])} "
             f"(plan keys: {plan_keys}) — {vocabulary['note']}."
         )
+    preview = warnings["language_normalization_preview"]
+    if preview["folded"]:
+        folded = ", ".join(f"{target} +{count}" for target, count in preview["folded"].items())
+        lines.append(f"Provisional normalization (not applied): {folded}; would meet {len(preview['would_meet'])} cell(s).")
     lines.append(
         f"Warnings: duplicate_messages {warnings['duplicate_messages']} | "
         f"unrecognized_label_rows {warnings['unrecognized_label_rows']} | "
