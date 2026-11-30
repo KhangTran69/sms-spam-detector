@@ -585,7 +585,7 @@ def test_pilot_status_refuses_duplicate_raw_header_and_existing_report(tmp_path,
     assert not list(tmp_path.glob(".pilot-status-*"))
 
 
-def test_sampling_diagnostics_distinguish_concentrated_campaigns_and_empty_strata(tmp_path):
+def test_sampling_diagnostics_distinguish_concentrated_campaigns_and_empty_strata(tmp_path, capsys):
     path = _write_csv(tmp_path / "intake.csv", BELOW_ROWS)
     code, report, _, _ = _run_with_output(tmp_path, [str(path)])
     assert code == 1
@@ -593,8 +593,37 @@ def test_sampling_diagnostics_distinguish_concentrated_campaigns_and_empty_strat
     assert diagnostics["largest_campaign_fraction"] == pytest.approx(2 / 3)
     assert diagnostics["effective_campaign_count"] == pytest.approx(9 / 5)
     assert diagnostics["representativeness_established"] is False
+    assert diagnostics["language_label_support"]["en"] == {
+        "ham": {"rows": 1, "campaign_groups": 1},
+        "spam": {"rows": 1, "campaign_groups": 1},
+    }
+    assert diagnostics["language_label_support"]["tl"]["ham"] == {"rows": 0, "campaign_groups": 0}
+    assert diagnostics["legitimate_category_campaigns"] == {"otp": 1, "bank_alert": 0, "delivery": 0}
     assert diagnostics["legitimate_language_category_support"]["en"]["otp"] == {"rows": 1, "campaign_groups": 1}
     assert diagnostics["legitimate_language_category_support"]["tl"]["delivery"] == {"rows": 0, "campaign_groups": 0}
+    assert diagnostics["mixed_label_campaign_groups"] == 1
+    assert "mixed_label_campaign_groups 1" in capsys.readouterr().out
+
+
+def test_campaign_diagnostics_pool_case_variants_and_exclude_blank_groups(tmp_path):
+    first = _write_csv(tmp_path / "first.csv", BELOW_ROWS[:1])
+    second = _write_csv(
+        tmp_path / "second.csv",
+        [
+            BELOW_ROWS[1] | {"group": GROUP_ONE.upper()},
+            BELOW_ROWS[2] | {"group": ""},
+            BELOW_ROWS[1] | {"group": "", "message": MSG_D},
+            BELOW_ROWS[1] | {"language": "tl", "message": MSG_E},
+        ],
+    )
+    code, report, file_text, _ = _run_with_output(tmp_path, [str(first), str(second)])
+    assert code == 1
+    diagnostics = report["sampling_diagnostics"]
+    assert diagnostics["mixed_label_campaign_groups"] == 1
+    assert diagnostics["language_label_support"]["tl"]["spam"] == {"rows": 1, "campaign_groups": 0}
+    assert diagnostics["language_label_support"]["en"]["ham"] == {"rows": 2, "campaign_groups": 1}
+    assert diagnostics["legitimate_category_campaigns"]["otp"] == 1
+    _assert_message_free(file_text)
 
 
 def test_status_refuses_incomplete_v4_metadata(tmp_path, capsys):

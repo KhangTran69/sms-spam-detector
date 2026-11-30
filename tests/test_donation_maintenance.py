@@ -4,7 +4,7 @@ import json
 
 from api.donations import bootstrap_database
 from scripts.maintain_donations import main
-from scripts.rehearse_donation_recovery import rehearse
+from scripts.rehearse_donation_recovery import main as recovery_rehearsal
 
 
 def test_maintenance_cli_requires_existing_database_and_reports_counts(tmp_path, capsys):
@@ -18,8 +18,10 @@ def test_maintenance_cli_requires_existing_database_and_reports_counts(tmp_path,
     assert str(database) not in output
 
 
-def test_disposable_recovery_rehearsal_reconciles_withdrawal_and_blocks_replay():
-    report = rehearse()
+def test_disposable_recovery_rehearsal_reconciles_withdrawal_and_blocks_replay(capsys):
+    assert recovery_rehearsal() == 0
+    output = capsys.readouterr().out
+    report = json.loads(output)
     assert report["sqlite_integrity_ok"] is True
     assert report["private_backup_verified"] is True
     assert report["approved_backup_restoration_verified"] is True
@@ -29,4 +31,13 @@ def test_disposable_recovery_rehearsal_reconciles_withdrawal_and_blocks_replay()
     assert report["scope_downgrade_verified"] is True
     assert report["register_fingerprint_matched"] is True
     assert report["exported_rows"] == 0
+    assert report["backup_seconds"] >= 0
+    assert report["restore_seconds"] >= 0
+    assert report["notice_version"] == "2026-11-01-v4"
+    assert report["retention_days"] == 90
+    assert report["expired_fixture_rows_purged"] == 1
+    assert report["stale_fixture_backup_removed"] is True
     assert report["real_restore_verified"] is False
+    assert "Synthetic recovery fixture" not in output
+    assert "Synthetic retained fixture" not in output
+    assert ".sqlite3" not in output

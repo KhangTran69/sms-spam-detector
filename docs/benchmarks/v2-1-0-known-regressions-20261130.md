@@ -38,6 +38,20 @@ The artifacts are local-only and Git-ignored, so reproduction needs a local
 candidate bundle. With `models/spam_detector_v2_1_candidate.pkl` and its
 sidecar present:
 
+For B1 alone, supply the SHA-256 of a trusted local bundle. This command
+checks the tracked synthetic holdout against the recorded digest, scores the
+24 `bank_phishing` spam fixtures at the recorded 0.50 threshold, and prints
+aggregate counts. Exit 0 matches the recorded incumbent and exit 1 means the
+candidate missed more rows. Exit 2 means the check could not be run with the
+supplied evidence.
+
+```bash
+SMSD_MODEL_SHA256=732cad3898b3d4bb255ef7ae47f46bff3edff220d58de8a24d3265cc1c55bca7 \
+  python -m scripts.check_synthetic_regression --model models/spam_detector_v2_1_candidate.pkl
+```
+
+For the wider diagnostic, use the applicable local corpus snapshots.
+
 ```bash
 # Re-score the tracked synthetic holdout (diagnostic only, never evidence)
 make eval DATA=data/raw/ph_holdout.csv \
@@ -57,7 +71,7 @@ outputs establishes field performance.
 | Blocker | Closing evidence |
 |---|---|
 | B1 | Either a candidate that keeps `bank_phishing` synthetic false negatives at or below the incumbent's recorded rate on the same fixture, or a dated owner decision accepting the regression with a stated reason |
-| B2 | A measured point false-positive rate below 5% on real legitimate OTP rows from the authorized development set, with the certification budget described in [`../../PROGRAM_18M.md`](../../PROGRAM_18M.md) section 6 |
+| B2 | A measured point false-positive rate below 5% on real legitimate OTP rows from the authorized development set, with the certification budget described in [`PROGRAM_18M.md`](../PROGRAM_18M.md) section 6 |
 | B3 | The same measurement for government notices, on real rows |
 | B4 | A published per-corpus diagnostic showing the transfer gap narrowed at a fixed threshold, on identical frozen rows |
 
