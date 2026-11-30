@@ -133,7 +133,7 @@ const THEME_STATES = ["light", "dark"];
 function readTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    return saved === "dark" ? "dark" : "light";
+    return THEME_STATES.includes(saved) ? saved : "light";
   } catch {
     return "light";
   }
