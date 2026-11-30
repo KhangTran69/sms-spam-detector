@@ -1,5 +1,12 @@
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import repeated_cv_report  # noqa: E402
 
 from src.features import messages_to_frame
 from src.model_selection import (
@@ -79,3 +86,28 @@ def test_robust_threshold_requires_gain_in_every_fold():
 def test_frame_type():
     frame, _, _ = _data()
     assert isinstance(frame, pd.DataFrame)
+
+
+def test_repeated_cv_report_is_deterministic():
+    frame, labels, groups = _data()
+    first = repeated_cv_report.run_report(
+        frame,
+        labels,
+        groups,
+        seeds=(11, 23),
+        text_features="word",
+        n_splits=3,
+    )
+    second = repeated_cv_report.run_report(
+        frame,
+        labels,
+        groups,
+        seeds=(11, 23),
+        text_features="word",
+        n_splits=3,
+    )
+    assert set(first) >= {"seeds", "f1_mean", "f1_std", "fold_scores"}
+    assert first["seeds"] == [11, 23]
+    assert first == second, "repeated CV report must be deterministic for the same seeds"
+    assert first["f1_mean"] >= 0.0 and first["f1_mean"] <= 1.0
+    assert all(0.0 <= score <= 1.0 for score in first["fold_scores"])
