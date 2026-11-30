@@ -389,7 +389,7 @@ supply the right-hand role.
 | O10 | Approve the actual donor list for the one authorized round in writing, with no public recruitment | Owner | 2027-02-28 |
 | O11 | Stand up private backup storage, run the restore drill, and schedule disposal of expired backups | Operator (owner or steward) | 2027-02-28 |
 | O12 | Sign the amended volume decision from section 6 (donor ceiling, or reduced scope) | Owner | 2027-03-31 |
-| O13 | Register the evaluation plan and hashes with the custodian; confirm `registered_at` | Owner + footer | 2027-08-31 |
+| O13 | Register the evaluation plan and hashes with the custodian; confirm `registered_at` | Owner + steward | 2027-08-31 |
 | O14 | Execute the single evaluation and sign the report | Custodian | 2027-11-30 |
 | O15 | Sign the release/withhold decision | Owner | 2027-12-15 |
 
@@ -453,7 +453,7 @@ these is true:
    results were published with intervals and support under the cautious score
    wording; the release decision and its limits were recorded; and no claim
    exceeds a confidence bound that covers its cell.
-2. **Declined.** The consensual data never materialized. There is a dated owner
+2. **Declined.** The consented data never materialized. There is a dated owner
    record declining collection, the engineering that did not depend on it is
    intact and its tests are stable, and every document that would have cited a
    performance estimate cites the absence with a reason rather than a blank.
