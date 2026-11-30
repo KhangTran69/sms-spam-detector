@@ -272,15 +272,16 @@ def test_missing_message_column_skips_duplicate_detection(tmp_path):
     _exit_code, report, _file_text, _output = _run_with_output(tmp_path, [str(csv_path)])
 
     assert report["inputs"] == {"file_count": 1, "duplicate_detection_applied": False}
-    assert report["warnings"] == {
-        "duplicate_messages": 0,
-        "unrecognized_label_rows": 0,
-        "languages_outside_plan": {
-            "codes": [],
-            "plan_keys": ["en", "tl", "tl-en"],
-            "note": "vocabulary re-ratification is an owner decision",
-        },
+
+    warnings = report["warnings"]
+    assert warnings["duplicate_messages"] == 0
+    assert warnings["unrecognized_label_rows"] == 0
+    assert warnings["languages_outside_plan"] == {
+        "codes": [],
+        "plan_keys": ["en", "tl", "tl-en"],
+        "note": "vocabulary re-ratification is an owner decision",
     }
+    assert warnings["language_normalization_preview"]["folded"] == {}
     assert report["totals"] == {"messages": 3, "donors": 2, "campaign_groups": 2}
 
 
