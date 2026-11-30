@@ -18,28 +18,55 @@ exists.
 
 ---
 
-## 0. Where we are (2026-11-27)
+## 0. Where we are (2026-11-27 snapshot; superseded 2026-11-30)
 
-| Evidence source | Status | What it can support |
+> **Superseded.** The table and paragraphs below are preserved as written on
+> 2026-11-27 so the record of what was believed then is not rewritten. Every
+> correction is dated and sourced in the "Current state" block underneath.
+> Read the current block first; read this snapshot only to understand what
+> changed and why.
+
+| Evidence source | Status (as of 2026-11-27) | What it could support |
 |---|---|---|
 | Tracked synthetic PH supplements + holdout (513 + 264 rows, one author) | In Git, used in CI gates | Pipeline correctness only |
-| Verified UCI English corpus (CC BY 4.0) | CI quality gate, F1 ≥ 0.90 | English-corpus diagnostics |
-| Public PH inbox (Kaggle, CC BY 4.0, one contributor) | Local-only; group-isolated internal diagnostic (1,664 rows, **10 ham** in test) | Diagnostic only — extreme class imbalance |
+| Verified UCI English corpus (CC BY 4.0) | CI quality gate, F1 >= 0.90 | English-corpus diagnostics |
+| Public PH inbox (Kaggle, CC BY 4.0, one contributor) | Local-only; group-isolated internal diagnostic (1,664 rows, **10 ham** in test) | Diagnostic only - extreme class imbalance |
 | Tagalog-SMS (CC0 per Kaggle metadata) | Downloader built, **never fetched or evaluated** | Nothing yet |
 | Consented PH messages | **Zero collected.** Donation intake is built and operator-gated | Nothing yet |
 
-Engineering state: CI (pytest 352+, coverage floor 78%, ruff, mypy, browser
-smoke, container smoke, wheel smoke, UCI gate) green; donation intake, PII
-scrubbing, Redis rate limiting, artifact attestation, release-provenance
-workflow, and a local transformer spike all implemented. Primary model is now
-sigmoid-calibrated TF-IDF (word + char) with CV-selected
+Engineering state (as of 2026-11-27): CI (pytest 352+, coverage floor 78%,
+ruff, mypy, browser smoke, container smoke, wheel smoke, UCI gate) green;
+donation intake, PII scrubbing, Redis rate limiting, artifact attestation,
+release-provenance workflow, and a local transformer spike all implemented.
+Primary model was sigmoid-calibrated TF-IDF (word + char) with CV-selected
 LogisticRegression/LinearSVC.
 
-Known debts: local checkout is 24 commits behind `origin/main`; the 2026-11-08
-docs commit lives on `codex/reviewer-map-sms-2026-11-08`; `docs/superpowers/`
-is untracked; the local API demo still serves legacy `spam_detector_v1`
-(uncalibrated, no provenance); local venv is Python 3.13 while CI tests
-3.11/3.12; provisional release criteria are still unapproved.
+Known debts (as of 2026-11-27): local checkout 24 commits behind `origin/main`;
+the 2026-11-08 docs commit on `codex/reviewer-map-sms-2026-11-08`;
+`docs/superpowers/` untracked; local API demo serving legacy
+`spam_detector_v1` (uncalibrated, no provenance); local venv Python 3.13 while
+CI tested 3.11/3.12; provisional release criteria unapproved.
+
+### Current state (2026-11-30 correction)
+
+| Item | Current | Change since the snapshot |
+|---|---|---|
+| Tagalog-SMS | Fetched and normalized: 3,455 raw -> 2,739 rows (715 duplicates excluded). Message-free diagnostic published 2026-11-28 | The snapshot's "never fetched" row is obsolete |
+| Real PH corpora with a published diagnostic | Two: PH inbox (2026-11-06) and Tagalog-SMS (2026-11-28). T2 exit criterion met | New since snapshot |
+| Engineering baseline | 825 passed, 4 skipped, **87.03%** coverage on Python 3.11, 3.12 and 3.13 (CI run 46170305718) | Supersedes "pytest 352+, floor 78%" |
+| Per-PR coverage floor | **85%** (D6 target reached 2026-11-29, ahead of its 2027-03-31 checkpoint) | Raised 78 -> 80 -> 82 -> 85 |
+| Release criteria | **Decided** 2026-11-28 as D1 (pending qualified-reviewer countersign) | No longer "provisional and unapproved" |
+| Local checkout | At `origin/main` `d35df66`, 0 ahead / 0 behind as of 2026-11-30 | Was 24 behind; the earlier 9-commit local divergence was content-compared and superseded upstream |
+| `docs/superpowers/` | Tracked upstream under `docs/superpowers/` | No longer untracked scratch |
+| 2026-11-08 docs commit | Already contained in `origin/main` (T0.2 closed 2026-11-27) | Debt was stale when written |
+| Legacy `spam_detector_v1` | Canonical `make train` output name, not a legacy path (T0.4 correction); local serving points at `demo_synthetic.pkl` | Snapshot misread the name |
+| Python versions in CI | 3.11, 3.12 and 3.13 | Snapshot said 3.11/3.12 only |
+| Transformers spike | Archived and local-only per D4 (2026-11-28) | Decision recorded |
+| Consented PH messages | **Still zero collected.** Donation intake, consent gates, blinding, withdrawal and sealed-test tooling are implemented and operator-gated | Unchanged, and still the only thing blocking a field claim |
+| Program calendar | Proposed 18-month plan in [PROGRAM_18M.md](PROGRAM_18M.md) (draft, unapproved) | New 2026-11-30 |
+
+No row above is a performance claim. Every evidence row still supports exactly
+what the snapshot said it supported, or less.
 
 ---
 
@@ -517,3 +544,35 @@ Exercise competing SQLite writers and release of reservations after failed publi
 ### Consistent evaluator coverage and source isolation
 
 Align actual sealed-evaluation preflight with the existing pilot coverage interpretation, computing top-three spam support and critical legitimate-category support separately. Reject unregistered additional training sources, campaign case aliases and category-hidden cross-split template overlap. No real evaluation executed.
+
+### 2026-11-30 — Program calendar proposed; gate G0 closed
+
+- Proposed 18-month calendar in [PROGRAM_18M.md](PROGRAM_18M.md) (draft,
+  unapproved): dates for the seven owner phases, gates G0-G7 with the evidence
+  that closes each, volume arithmetic behind the ratified coverage minimums,
+  slip and re-cut rules, a human action register (O1-O15), and an evidence
+  ladder. It authorizes nothing; see section 3 and the approval block.
+- G0 closed on 2026-11-30: local `main` reconciled to `origin/main` at
+  `d35df66`. All nine diverged local commits were compared by content and are
+  already upstream (one redundant, the rest superseded, two by stricter
+  versions); a safety branch `backup/local-main-20261130` was kept at the old
+  tip. Dated corrections applied to the ROADMAP section 0 snapshot, the
+  dataset inventory, the readiness go/no-go, and the improvement record.
+  Full record: [benchmarks/repository-parity-20261130.md](benchmarks/repository-parity-20261130.md).
+- Baseline on the reconciled tree (re-run locally, not a CI claim): 1042
+  passed, 1 warning, 51.8 s; coverage 88.05% against the enforced 85% floor;
+  pip-audit 2.10.1 clean on constraints/py3.11.txt, py3.12.txt and py3.13.txt
+  (all three tiers at opentelemetry-api==1.45.2).
+- v2.1.0 regression disposition filed:
+  [benchmarks/v2-1-0-known-regressions-20261130.md](benchmarks/v2-1-0-known-regressions-20261130.md).
+  B1-B4 block promotion of that candidate; closing evidence is defined for
+  each; no gate was relaxed and no artifact was promoted.
+- Notice-bound rehearsals re-verified on the reconciled tree: `make
+  rehearse-consented` passed end-to-end (blinding, adjudication, withdrawal
+  blocking, chronological group holdout split, development-only model
+  training); `make pilot-preflight` passed with a message-free report (16 log
+  records captured, no text or PII patterns). Both use synthetic fixtures
+  only.
+- Still open and human-owned: D1/D3 countersign (O1/O3), recruitment-kit
+  review (O2), and the pilot role appointments (O4-O6). No participant was
+  contacted and no real message was collected.
