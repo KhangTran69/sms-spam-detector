@@ -761,6 +761,18 @@ def test_model_info_reports_transformer_configuration_without_local_path(monkeyp
     assert str(transformer_path) not in json.dumps(body)
 
 
+def test_prometheus_metrics_are_content_free(client):
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    body = response.text
+    assert "smsd_requests_total" in body
+    assert "smsd_latency_p95_ms" in body
+    assert "smsd_drift_status" in body
+    assert "message" not in body.lower()
+
+
 def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
     monkeypatch.setattr(api_main, "ADMIN_TOKEN", "secret")
 
