@@ -39,7 +39,7 @@ def analyze_errors(
     for index, (label, prediction) in enumerate(zip(labels, predictions)):
         if label == prediction:
             continue
-        record = {
+        record: dict[str, Any] = {
             "index": int(index),
             "score": round(float(probabilities[index]), 4),
             "category": _cell(frame, index, "category"),
@@ -86,9 +86,7 @@ def _bump(counts: dict[str, dict[str, int]], group: str, error_type: str) -> Non
     entry[error_type] += 1
 
 
-def _examples(
-    frame: pd.DataFrame, records: list[dict[str, Any]], limit: int
-) -> list[dict[str, Any]]:
+def _examples(frame: pd.DataFrame, records: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     previews: list[dict[str, Any]] = []
     for record in records[:limit]:
         message = str(frame.iloc[record["index"]]["message"])

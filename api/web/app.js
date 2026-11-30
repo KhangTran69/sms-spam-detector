@@ -128,6 +128,8 @@ function setLanguage(nextLang) {
 }
 
 /* ---------- Theme (light dark, persisted) ---------- */
+const THEME_STATES = ["light", "dark"];
+
 function readTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);

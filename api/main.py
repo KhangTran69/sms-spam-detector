@@ -76,6 +76,8 @@ if SMSD_ENV not in {"development", "production", "test"}:
     raise ValueError("SMSD_ENV must be development, production or test")
 METRICS_TOKEN = os.environ.get("SMSD_METRICS_TOKEN", "")
 TRUSTED_AUTHORITIES = trusted_authorities(os.environ.get("SMSD_TRUSTED_HOSTS", ""))
+
+
 # CIDRs whose forwarded headers may be trusted. Empty means "trust no proxy".
 def _trusted_proxies(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
     networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
