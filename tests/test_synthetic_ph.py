@@ -151,6 +151,22 @@ def test_consented_import_rejects_unredacted(tmp_path, message, rule):
     assert message not in str(excinfo.value)
 
 
+def test_hard_negatives_are_synthetic_and_labeled():
+    path = RAW / "ph_hard_negatives.csv"
+    assert path.exists(), "hard-negative challenge set must be tracked"
+    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+    assert 20 <= len(frame) <= 40
+    assert set(frame["label"]) == {"ham"}
+    assert set(frame["data_kind"]) == {"synthetic"}
+    assert set(frame["category"]) <= {"otp", "bank", "delivery", "bills", "promo", "personal"}
+    assert set(frame["language"]) <= {"english", "filipino", "taglish"}
+    assert frame["group"].str.strip().ne("").all()
+    joined = chr(10).join(frame["message"])
+    assert "[CODE]" in joined or "[AMOUNT]" in joined, "examples must use masked placeholders"
+    assert re.search(r"example\.com|\[LINK\]", joined), "examples must use reserved domains or placeholders"
+    assert not re.search(r"\b\d{10,}\b", joined), "no raw phone numbers"
+
+
 def test_consented_import_requires_consent(tmp_path):
     source = tmp_path / "batch.csv"
     pd.DataFrame([_consented_row(consent_record_id="")]).to_csv(source, index=False)
