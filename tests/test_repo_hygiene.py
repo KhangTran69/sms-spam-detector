@@ -692,6 +692,42 @@ def test_security_workflow_and_dependabot_exist() -> None:
     assert "pip" in dependabot and "npm" in dependabot
 
 
+def test_model_artifact_pin_is_wired_into_ci() -> None:
+    # The model bundle's metadata sidecar travels with the artifact, so it
+    # is a self-consistency check rather than an independent trust anchor. This
+    # test keeps the independent pin in git and the drift-fail CI gate that uses
+    # it, so a re-serialized or drifting bundle cannot silently change the
+    # model whose verdict is served. The bundle itself stays git-ignored.
+    pin_file = ROOT / "models" / "MODEL_PINS.sha256"
+    assert pin_file.is_file(), "missing independent model artifact pin file"
+    assert not _is_git_ignored("models/MODEL_PINS.sha256"), "pin must be tracked"
+
+    verifier = ROOT / "scripts" / "verify_model_pin.py"
+    assert verifier.is_file(), "missing model pin verifier"
+    assert not _is_git_ignored("scripts/verify_model_pin.py")
+
+    ci = _text(".github/workflows/ci.yml")
+    assert "model-pin:" in ci
+    assert "verify_model_pin.py" in ci
+
+    release = _text(".github/workflows/release-provenance.yml")
+    assert "verify_model_pin.py" in release
+
+    security = _text(".github/workflows/security.yml")
+    assert "requirements-dev.txt" in security
+    assert "pip_audit" in security
+
+    # Every pin line must be a well-formed `<64-hex-sha256>  <path>` reference.
+    pin_lines = [
+        line
+        for line in pin_file.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert pin_lines, "pin file must contain at least one bundle digest"
+    for line in pin_lines:
+        assert re.fullmatch(r"[0-9a-fA-F]{64}[ \t]+\S+", line), f"malformed pin line: {line!r}"
+
+
 def test_feedback_targets_are_wired() -> None:
     makefile = _text("Makefile")
     assert "feedback-summary:" in makefile
