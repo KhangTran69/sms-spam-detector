@@ -59,7 +59,7 @@ import pandas as pd
 from src.consented_data import RATIFIED_NOTICE, SAFE_CODE, normalize_intake_columns, validate_batch
 from src.consented_data import _read_intake_csv as read_private_snapshot
 from src.dataset_schema import LABEL_ALIASES
-from src.language_vocab import LANGUAGE_EQUIVALENTS, canonical_language
+from src.language_vocab import canonical_language
 from src.privacy.storage import ensure_private_directory
 from src.review_reconciliation import current_intake_rows
 
@@ -369,9 +369,7 @@ def ranked_spam_categories(pooled: PooledIntake) -> list[dict[str, Any]]:
     return [{"category": code, "count": count} for code, count in ranked[:SPAM_TOP3_SLOTS]]
 
 
-def _normalization_preview(
-    languages: dict[str, int], plan_keys: dict[str, int]
-) -> dict[str, Any]:
+def _normalization_preview(languages: dict[str, int], plan_keys: dict[str, int]) -> dict[str, Any]:
     """What coverage would look like if every known spelling folded to its plan code.
 
     Informational only. The authoritative coverage, the gaps and the exit code
@@ -591,7 +589,9 @@ def format_summary(report: dict[str, Any]) -> str:
     preview = warnings["language_normalization_preview"]
     if preview["folded"]:
         folded = ", ".join(f"{target} +{count}" for target, count in preview["folded"].items())
-        lines.append(f"Provisional normalization (not applied): {folded}; would meet {len(preview['would_meet'])} cell(s).")
+        lines.append(
+            f"Provisional normalization (not applied): {folded}; would meet {len(preview['would_meet'])} cell(s)."
+        )
     lines.append(
         f"Warnings: duplicate_messages {warnings['duplicate_messages']} | "
         f"unrecognized_label_rows {warnings['unrecognized_label_rows']} | "

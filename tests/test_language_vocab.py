@@ -106,4 +106,3 @@ def test_normalization_preview_is_empty_when_no_alternate_spellings_exist() -> N
     preview = module._normalization_preview({"en": 5, "tl": 5}, {"en": 10, "tl": 10})
     assert preview["folded"] == {}
     assert preview["would_meet"] == []
-
