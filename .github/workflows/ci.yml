@@ -46,6 +46,8 @@ jobs:
           cache: npm
       - name: Install browser test dependency
         run: npm ci
+      - name: Lint the no-build browser UI and Node test harnesses
+        run: npm run lint:js
       - name: Check browser UI module boundaries
         run: npm run test:modules
       - name: Install Chromium

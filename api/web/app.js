@@ -1,7 +1,7 @@
 import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui24-shell-control-20261129";
 import { createShellUpdates } from "./shell-updates.js?v=ui24-shell-control-20261129";
 import { I18N } from "./i18n.js?v=ui24-shell-control-20261129";
-import { applyPrivacyMasks, buildPrivacyReview, clearPrivacyReview, detectSensitiveSpans } from "./privacy-preview.js?v=ui24-shell-control-20261129";
+import { buildPrivacyReview, clearPrivacyReview } from "./privacy-preview.js?v=ui24-shell-control-20261129";
 import { createHistoryStore } from "./history-store.js?v=ui24-shell-control-20261129";
 import { createConnectionStatus } from "./connection-status.js?v=ui24-shell-control-20261129";
 import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui24-shell-control-20261129";
@@ -19,8 +19,6 @@ const THEME_KEY = "smsd_theme_v1";
 
 const SYNTHETIC_DATA_NOTE =
   "Checks using synthetic Philippine data are not proof of real-world accuracy. Treat every verdict as a hint, not a fact.";
-const HISTORY_OFF_NOTE =
-  "History is off. Turn it on to keep the last 50 checks in this browser.";
 
 function $(id) {
   return document.getElementById(id);
@@ -130,8 +128,6 @@ function setLanguage(nextLang) {
 }
 
 /* ---------- Theme (light dark, persisted) ---------- */
-const THEME_STATES = ["light", "dark"];
-
 function readTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);

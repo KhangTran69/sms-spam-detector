@@ -3,10 +3,14 @@
   "private": true,
   "scripts": {
     "test:modules": "node tests/ui_modules.cjs",
-    "test:browser": "node tests/browser_smoke.cjs"
+    "test:browser": "node tests/browser_smoke.cjs",
+    "lint:js": "eslint api/web tests"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
     "playwright": "1.65.1"
   }
 }
