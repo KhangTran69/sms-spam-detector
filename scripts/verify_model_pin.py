@@ -44,8 +44,7 @@ def load_pins(pin_file: Path = _PIN_FILE) -> dict[str, str]:
         match = re.match(r"^([0-9a-fA-F]{64})[ \t]+([^ \t]+)$", line)
         if not match:
             raise ModelPinError(
-                f"{pin_file}:{line_number}: malformed pin line "
-                f"(expected '<64-hex-sha256>  <bundle-path>'): {raw!r}"
+                f"{pin_file}:{line_number}: malformed pin line (expected '<64-hex-sha256>  <bundle-path>'): {raw!r}"
             )
         digest, path = match.group(1).lower(), match.group(2)
         if path in pins and pins[path] != digest:
