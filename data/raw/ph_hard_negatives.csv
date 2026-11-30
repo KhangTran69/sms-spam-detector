@@ -1,0 +1,30 @@
+data_kind,label,message,category,language,group
+synthetic,ham,"Your BPI OTP is [CODE]. Never share it with anyone.",otp,english,hn_bpi_otp_v1
+synthetic,ham,"BDO: Your OTP code is [CODE] and is valid for 5 minutes.",otp,english,hn_bdo_otp_v1
+synthetic,ham,"GCash: Mag-login po kayo gamit ang code [CODE] para sa transaction.",otp,taglish,hn_gcash_otp_v1
+synthetic,ham,"Maya OTP: [CODE] Ginamit ito para sa inyong payment. Huwag ipakita kanino man.",otp,taglish,hn_maya_otp_v1
+synthetic,ham,"Your verification code is [CODE]. It expires in 10 minutes.",otp,english,hn_verify_code_v1
+synthetic,ham,"BDO: Your account ending in [CODE] was credited [AMOUNT]. Thank you.",bank,english,hn_bdo_credit_v1
+synthetic,ham,"BPI: Deposit of [AMOUNT] received. Available balance is available in the app.",bank,english,hn_bpi_deposit_v1
+synthetic,ham,"LandBank: Your salary of [AMOUNT] has been posted to your account.",bank,english,hn_landbank_salary_v1
+synthetic,ham,"GCash: Natanggap mo ang [AMOUNT] mula kay Ana. Salamat!",bank,taglish,hn_gcash_receive_v1
+synthetic,ham,"Maya: Your cash-in of [AMOUNT] was successful. Reference [CODE].",bank,english,hn_maya_cashin_v1
+synthetic,ham,"LBC: Your package from Manila is on its way. Track it at https://tracking.example.com.",delivery,english,hn_lbc_track_v1
+synthetic,ham,"J&T: Parating na ang inyong package. ETA within 24 hours.",delivery,taglish,hn_jt_eta_v1
+synthetic,ham,"Shopee: Your order has been delivered. Rate your experience at https://example.com.",delivery,english,hn_shopee_delivered_v1
+synthetic,ham,"Lazada: Your parcel will arrive tomorrow. Please prepare [AMOUNT] for COD.",delivery,english,hn_lazada_cod_v1
+synthetic,ham,"Grab: Your food order is out for delivery. Driver: Mark.",delivery,english,hn_grab_delivery_v1
+synthetic,ham,"MERALCO: Your bill for this month is [AMOUNT], due on the 25th. Pay via the app.",bills,english,hn_meralco_bill_v1
+synthetic,ham,"PLDT: Your statement of [AMOUNT] is ready. Thank you for paying on time.",bills,english,hn_pldt_statement_v1
+synthetic,ham,"Manila Water: Your bill of [AMOUNT] was paid. Receipt [CODE].",bills,english,hn_mw_paid_v1
+synthetic,ham,"Globe: Your postpaid bill of [AMOUNT] is due soon. Auto-debit will cover it.",bills,english,hn_globe_bill_v1
+synthetic,ham,"SM Supermarket: Buy 1 take 1 on selected items this weekend at SM Makati.",promo,english,hn_sm_promo_v1
+synthetic,ham,"Jollibee: Kumain kayo sa Jollibee this week at may libreng suka ang order ninyo.",promo,taglish,hn_jollibee_promo_v1
+synthetic,ham,"Robinsons: Members get 20% off on all shoes this Friday.",promo,english,hn_robinsons_promo_v1
+synthetic,ham,"Puregold: Fresh produce sale! Visit any Puregold branch this weekend.",promo,english,hn_puregold_promo_v1
+synthetic,ham,"Kaibigan, libre ka sa Saturday? Tara, coffee tayo sa dati nating tambayan.",personal,taglish,hn_coffee_invite_v1
+synthetic,ham,"Hi, this is your kuya. Send me your GCash number para makapagpadala ako.",personal,taglish,hn_kuya_gcash_v1
+synthetic,ham,"Mom: Dinner na! Uuwi ka ba ng maaga galing work?",personal,taglish,hn_mom_dinner_v1
+synthetic,ham,"See you at the basketball game at 6pm. Bring the tickets.",personal,english,hn_basketball_v1
+synthetic,ham,"Salamat sa pagtulong kanina. Balik ko na lang ang pabor.",personal,taglish,hn_thanks_favor_v1
+synthetic,ham,"Your dentist appointment is confirmed for Friday at 3pm at [LINK].",personal,english,hn_dentist_appt_v1

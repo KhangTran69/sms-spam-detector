@@ -20,6 +20,7 @@ Design notes
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import math
@@ -75,10 +76,27 @@ if SMSD_ENV not in {"development", "production", "test"}:
     raise ValueError("SMSD_ENV must be development, production or test")
 METRICS_TOKEN = os.environ.get("SMSD_METRICS_TOKEN", "")
 TRUSTED_AUTHORITIES = trusted_authorities(os.environ.get("SMSD_TRUSTED_HOSTS", ""))
+
+
+# CIDRs whose forwarded headers may be trusted. Empty means "trust no proxy".
+def _trusted_proxies(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for item in raw.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        networks.append(ipaddress.ip_network(item, strict=False))
+    return tuple(networks)
+
+
+TRUSTED_PROXIES = _trusted_proxies(os.environ.get("SMSD_TRUSTED_PROXIES", ""))
 BOUNDARY_ORIGINS = public_origins(os.environ.get("SMSD_CORS_ORIGINS", "")) if TRUSTED_AUTHORITIES else frozenset()
 _monitor_baseline = os.environ.get("SMSD_MONITOR_BASELINE_PATH", "").strip()
 MONITOR_BASELINE_PATH = Path(_monitor_baseline) if _monitor_baseline else None
 ALLOW_LEGACY_MODEL = os.environ.get("SMSD_ALLOW_LEGACY_MODEL", "").strip().lower() in {"1", "true", "yes"}
+# Optional operator token for POST /admin/reload-model; the route stays closed
+# (404) when unset or when a wrong token is supplied.
+ADMIN_TOKEN = os.environ.get("SMSD_ADMIN_TOKEN", "").strip()
 if SMSD_ENV == "production":
     # Anonymous correction intake has no authentication or abuse controls.
     FEEDBACK_ENABLED = False
@@ -148,9 +166,27 @@ def _client_ip(scope: dict[str, Any]) -> str:
     # explicitly configured. Keep logs consistent with the rate limiter's
     # direct-connection identity and prevent forged values from entering logs.
     client = scope.get("client")
-    if client and len(client) > 0 and client[0]:
-        return str(client[0])
-    return "unknown"
+    peer = str(client[0]) if client and len(client) > 0 and client[0] else "unknown"
+    if peer == "unknown" or not TRUSTED_PROXIES:
+        return peer
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    if not any(address in network for network in TRUSTED_PROXIES):
+        return peer
+    # Only the first (client-most) forwarded address is used, and only when the
+    # direct peer is a trusted proxy.
+    for key, value in scope.get("headers", []):
+        if key.lower() != b"x-forwarded-for":
+            continue
+        first = value.decode("latin-1").split(",")[0].strip()
+        try:
+            candidate = ipaddress.ip_address(first)
+        except ValueError:
+            return peer
+        return str(candidate)
+    return peer
 
 
 def _request_id(scope: dict[str, Any]) -> str:
@@ -603,6 +639,27 @@ def get_model():
             "Train and evaluate a candidate bundle before deployment."
         )
     return _model
+
+
+def reload_model() -> str:
+    """Atomically reload the model artifact and reconfigure the drift baseline.
+
+    The candidate is fully loaded and validated before the swap, so a corrupt
+    or incompatible bundle never replaces the running model.
+    """
+    global _model
+    candidate = load_model()
+    with _model_lock:
+        _model = candidate
+    if MONITOR_BASELINE_PATH is not None:
+        default_monitor.configure_artifact_baseline(
+            MONITOR_BASELINE_PATH,
+            model_version=candidate.version,
+            artifact_sha256=candidate.artifact_sha256,
+            calibrated=candidate.metadata.get("probability_calibrated") is True and not candidate.legacy,
+            ensemble_configured=TRANSFORMER_MODEL_PATH is not None,
+        )
+    return _model_version(candidate) or "unknown"
 
 
 def _model_version(model: Any) -> str | None:

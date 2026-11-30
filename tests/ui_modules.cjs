@@ -463,11 +463,12 @@ async function main() {
     // because the document fixture is hidden and idle.
     const worker = shellFakeServiceWorker(null);
     const { banner, reloadButton } = shellBannerNodes();
+    const storage = shellStorage();
     let reloads = 0;
     const updates = createShellUpdates({
       serviceWorker: worker,
       documentRef: shellBannerDocument(true),
-      sessionStorageRef: shellStorage(),
+      sessionStorageRef: storage,
       activeRequestCount: () => 0,
       translate: (key) => key,
       onReload: () => { reloads += 1; },
@@ -484,6 +485,8 @@ async function main() {
       worker.emit('message', { data: { type: 'shell-activated', cache: 'smsd-shell-v99' } });
       worker.emit('controllerchange', {});
       assert.equal(reloads, 1, 'hidden idle tab reloads for a known new shell generation');
+      assert.equal(storage.getItem(RELOAD_GUARD_PREFIX + 'smsd-shell-v99'), '1',
+        'the reload guard marker is scoped to the shell generation');
       worker.emit('controllerchange', {});
       assert.equal(reloads, 1, 'reload guard suppresses a repeat reload for the same generation');
       updates.showBanner();

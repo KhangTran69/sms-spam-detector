@@ -47,7 +47,7 @@ from api.schemas import (
     ReadinessResponse,
 )
 from src.monitor import default_monitor
-from src.predict import analyze_batch, analyze_message, model_info
+from src.predict import ModelArtifactError, analyze_batch, analyze_message, model_info
 from src.privacy.scrub import detect_pii
 
 router = APIRouter()
@@ -171,6 +171,46 @@ def get_operations_metrics(request: Request, response: Response) -> dict[str, An
     _authorize_metrics(request)
     response.headers["Cache-Control"] = "no-store"
     return operations_monitor.snapshot()
+
+
+@router.get("/metrics", include_in_schema=False, summary="Prometheus text exposition (content-free)")
+def prometheus_metrics(request: Request) -> Response:
+    """Expose fixed-name numeric counters for Prometheus scrapers.
+
+    Every value is an aggregate; no message text, span, path, or client
+    identity ever appears here.
+    """
+    _authorize_metrics(request)
+    ops = operations_monitor.snapshot()
+    monitor = default_monitor.get_metrics()
+    drift = monitor.get("drift", {}).get("drift_status", "no_baseline_configured")
+    p95 = ops.get("latency_p95_ms") or 0.0
+    p50 = ops.get("latency_p50_ms") or 0.0
+    lines = [
+        "# HELP smsd_requests_total Total HTTP requests observed by this process.",
+        "# TYPE smsd_requests_total counter",
+        f"smsd_requests_total {ops['request_count']}",
+        "# HELP smsd_latency_p95_ms Process-local request latency p95 in milliseconds.",
+        "# TYPE smsd_latency_p95_ms gauge",
+        f"smsd_latency_p95_ms {p95}",
+        "# HELP smsd_latency_p50_ms Process-local request latency p50 in milliseconds.",
+        "# TYPE smsd_latency_p50_ms gauge",
+        f"smsd_latency_p50_ms {p50}",
+        "# HELP smsd_scores_in_window Calibrated linear scores currently in the drift window.",
+        "# TYPE smsd_scores_in_window gauge",
+        f"smsd_scores_in_window {monitor['samples_in_window']}",
+        "# HELP smsd_spam_ratio Share of spam predictions in the drift window.",
+        "# TYPE smsd_spam_ratio gauge",
+        f"smsd_spam_ratio {monitor['spam_ratio']}",
+        "# HELP smsd_drift_status Score-distribution drift state (1 marks the state label).",
+        "# TYPE smsd_drift_status gauge",
+        f'smsd_drift_status{{status="{drift}"}} 1',
+    ]
+    return Response(
+        content="\n".join(lines) + "\n",
+        media_type="text/plain; version=0.0.4",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/predict", response_model=PredictResponse, responses=_ERROR_RESPONSES, summary="Minimal verdict")
@@ -551,3 +591,20 @@ async def withdraw_donation(request: Request) -> Response:
         _state().logger.error("Could not withdraw local donation (%s)", type(exc).__name__)
         return _donation_error(503, "donation_unavailable", "Local donation storage is temporarily unavailable.")
     return JSONResponse(status_code=200, content={"status": "withdrawn"}, headers={"Cache-Control": "no-store"})
+
+
+@router.post(
+    "/admin/reload-model",
+    include_in_schema=False,
+    summary="Atomically reload the model artifact (token-gated)",
+)
+def admin_reload_model(request: Request) -> dict[str, Any]:
+    expected = _state().ADMIN_TOKEN
+    provided = request.headers.get("x-smsd-admin-token", "")
+    if not expected or not hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8")):
+        raise StarletteHTTPException(status_code=404, detail="Model reload is disabled.")
+    try:
+        version = _state().reload_model()
+    except (FileNotFoundError, ModelArtifactError) as exc:
+        raise StarletteHTTPException(status_code=503, detail=str(exc)) from exc
+    return {"status": "reloaded", "model_version": version}

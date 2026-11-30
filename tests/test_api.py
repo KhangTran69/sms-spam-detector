@@ -761,6 +761,31 @@ def test_model_info_reports_transformer_configuration_without_local_path(monkeyp
     assert str(transformer_path) not in json.dumps(body)
 
 
+def test_prometheus_metrics_are_content_free(client):
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    body = response.text
+    assert "smsd_requests_total" in body
+    assert "smsd_latency_p95_ms" in body
+    assert "smsd_drift_status" in body
+    assert "message" not in body.lower()
+
+
+def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", "secret")
+
+    assert client.post("/admin/reload-model").status_code == 404
+    assert client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": "wrong"}).status_code == 404
+
+    monkeypatch.setattr(api_main, "reload_model", lambda: "test-bundle-1.0")
+    response = client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": "secret"})
+
+    assert response.status_code == 200
+    assert response.json()["model_version"] == "test-bundle-1.0"
+
+
 def test_monitor_uses_spam_probability_for_both_classes():
     from api.routes import _record_linear_monitor
     from src.monitor import default_monitor
@@ -878,6 +903,30 @@ def test_client_ip_ignores_untrusted_forwarded_header():
     }
 
     assert api_main._client_ip(scope) == "192.0.2.10"
+
+
+def test_trusted_proxy_uses_forwarded_client_identity(monkeypatch):
+    import ipaddress
+
+    monkeypatch.setattr(api_main, "TRUSTED_PROXIES", (ipaddress.ip_network("127.0.0.1/32"),))
+    scope = {
+        "client": ("127.0.0.1", 1234),
+        "headers": [(b"x-forwarded-for", b"203.0.113.9, 127.0.0.1")],
+    }
+
+    assert api_main._client_ip(scope) == "203.0.113.9"
+
+
+def test_trusted_proxy_ignores_forged_chain_when_peer_is_untrusted(monkeypatch):
+    import ipaddress
+
+    monkeypatch.setattr(api_main, "TRUSTED_PROXIES", (ipaddress.ip_network("127.0.0.1/32"),))
+    scope = {
+        "client": ("192.0.2.55", 1234),
+        "headers": [(b"x-forwarded-for", b"203.0.113.9, 127.0.0.1")],
+    }
+
+    assert api_main._client_ip(scope) == "192.0.2.55"
 
 
 def test_request_id_rejects_log_control_characters():

@@ -41,6 +41,7 @@ benchmarks/*
 !data/raw/ph_supplement_4.csv
 !data/raw/ph_supplement_5.csv
 !data/raw/ph_holdout.csv
+!data/raw/ph_hard_negatives.csv
 
 # Immutable release copies (operator disk convention, RETRAINING.md §4)
 models/releases/**

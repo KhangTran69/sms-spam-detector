@@ -185,6 +185,8 @@ def redact_message(message: str, *, max_length: int = 80) -> str:
     text = URL_RE.sub("[URL]", text)
     text = MONEY_RE.sub("[AMOUNT]", text)
     text = PHONE_RE.sub("[PHONE]", text)
+    # Six-or-more digit runs are OTP/reference/account codes, not speech.
+    text = re.sub(r"(?<!\d)\d{6,}(?!\d)", "[CODE]", text)
     if len(text) > max_length:
         text = text[: max_length - 1].rstrip() + "…"
     return text
