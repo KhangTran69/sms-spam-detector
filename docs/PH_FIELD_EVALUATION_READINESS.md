@@ -76,7 +76,10 @@ ambiguous or low-confidence data as unresolved and disclose exclusions.
 
 ## Acceptance gates: owner-preregistered numerical thresholds (ratified 2026-11-28)
 
-The following fields are **mandatory decisions, not preapproved values**.
+The owner decided these on 2026-11-28 (D1), and the qualified-reviewer
+countersign is still pending. The change on that date fixed the coverage
+minimums and interval widths; it did not relax any criterion, and every
+field below remains binding on the sealed evaluation.
 The owner and qualified reviewer must specify the exact numerical criterion,
 justification based on intended-use error cost, required independent support,
 interval type, and action if it fails *before* the sealed evaluation.
@@ -130,9 +133,18 @@ uncertainty validation fails. Do not erase the marker, copy the test set to
 retry, or use the result to choose a revised candidate. No project source
 file, example, or synthetic rehearsal provides authorization for a field study.
 
-**Current go/no-go:** no authorized independent consented Philippine corpus and
-no signed numerical acceptance criteria exist; therefore a representative
-Philippine field-performance release remains blocked.
+**Current go/no-go (corrected 2026-11-30):** the numerical acceptance
+criteria are no longer missing - D1 was decided on 2026-11-28 and the
+coverage/uncertainty minimums are pre-filled in
+[templates/consented-evaluation-plan.json](templates/consented-evaluation-plan.json)
+(see [OWNER_DECISIONS.md](OWNER_DECISIONS.md)). Two things still block a
+representative Philippine field-performance release: D1 and D3 await a
+qualified-reviewer countersign, and no authorized independent consented
+Philippine corpus exists (zero messages collected). Separately, the plan
+template's replicate-fraction, cluster-bound, subgroup and annotation-quality
+fields remain empty, which the evaluator's preflight rejects; completing them
+is an owner-plus-reviewer D1 addendum, not a reason to relax the checks.
+See the proposed [program calendar](PROGRAM_18M.md) gates G1 and G1b.
 
 ### Executable overall statistical acceptance (plan schema 2)
 
