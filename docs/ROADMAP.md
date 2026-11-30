@@ -325,7 +325,7 @@ their already-scheduled dates (2027-01-15 → 2027-03-31, see the progress log).
       [OWNER_DECISIONS.md](OWNER_DECISIONS.md) (next: 2027-02-28): if a
       qualified-reviewer countersign landed during the quarter, update the
       register rows; if still pending, date this review in the progress log.
-- [ ] **Run `python scripts/pilot_status.py <private intake CSVs>`** against
+- [ ] **Run `python -m scripts.pilot_status <private intake CSVs>`** against
       the private intake CSVs (next: 2027-02-28) and compare the reported
       coverage gaps with the ratified minimums in
       [templates/consented-evaluation-plan.json](templates/consented-evaluation-plan.json);
@@ -576,3 +576,23 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
 - Still open and human-owned: D1/D3 countersign (O1/O3), recruitment-kit
   review (O2), and the pilot role appointments (O4-O6). No participant was
   contacted and no real message was collected.
+
+### 2026-11-30 — Synthetic regression and recovery rehearsal
+
+- Added a digest-bound B1 check for the recorded 0.50 comparison on the 24
+  synthetic bank phishing fixtures. A disposable model trained on the tracked
+  supplements matched the recorded incumbent on these rows. The archived
+  v2.1.0 candidate still needs its own run.
+- Added aggregate language-by-label campaign support, critical legitimate
+  category campaign counts, and a mixed-label campaign count to pilot status.
+  The eligible linked fixture produced aggregates and a later withdrawal
+  stopped publication from the stale intake. The measurement definitions
+  proposal still requires owner and reviewer decisions.
+- Rehearsed the v4 notice, withdrawal reconciliation, isolated restoration,
+  a 90-day fixture expiry, and restore refusal after removal of the stale
+  fixture backup. The two-record drill took about 1.5 ms for backup and 2.3 ms
+  for restore on this checkout. G2 still requires the custodian's actual
+  backup schedule and recovery and deletion evidence.
+- Fixed the Make entry points for donation export and pilot preflight in a
+  requirements-only checkout. The export, pilot preflight, and fictional
+  study rehearsal ran successfully on Python 3.12.

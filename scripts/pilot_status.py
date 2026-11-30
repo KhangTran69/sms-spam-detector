@@ -136,6 +136,9 @@ class PooledIntake:
     current_donation_rows: int
     largest_campaign_fraction: float | None
     effective_campaign_count: float | None
+    mixed_label_campaign_groups: int
+    language_label_support: dict[tuple[str, str], tuple[int, int]]
+    ham_category_campaigns: dict[str, int]
     ham_strata: dict[tuple[str, str], tuple[int, int]]
     forbidden: tuple[str, ...]
 
@@ -257,16 +260,27 @@ def pool_intake(
     effective_campaign_count = (
         float(group_total**2 / sum(int(count) ** 2 for count in group_counts)) if group_total else None
     )
-    strata: dict[tuple[str, str], tuple[int, int]] = {}
-    ham = pd.DataFrame(
+    observations = pd.DataFrame(
         {
             "language": _normalized_codes(pooled["language"]),
             "category": _normalized_codes(pooled["category"]),
-            "group": group_values,
+            "group": group_values.where(group_values != ""),
+            "label": normalized_labels,
         }
-    ).loc[normalized_labels == "ham"]
-    for (language, category), rows in ham.groupby(["language", "category"]):
-        strata[(str(language), str(category))] = (len(rows), int(rows.loc[rows["group"] != "", "group"].nunique()))
+    )
+    campaign_label_counts = observations.groupby("group")["label"].nunique()
+    language_label_support = {
+        (str(language), str(label)): (len(rows), int(rows["group"].nunique()))
+        for (language, label), rows in observations.groupby(["language", "label"])
+    }
+    ham = observations.loc[normalized_labels == "ham"]
+    ham_category_campaigns = {
+        str(category): int(count) for category, count in ham.groupby("category")["group"].nunique().items()
+    }
+    ham_strata = {
+        (str(language), str(category)): (len(rows), int(rows["group"].nunique()))
+        for (language, category), rows in ham.groupby(["language", "category"])
+    }
     private_sources = [pooled["consent_record_id"].astype(str), pooled["group"].astype(str)]
     private_sources.extend(
         frame["donation_record_digest"].astype(str) for frame in guarded if "donation_record_digest" in frame
@@ -291,7 +305,10 @@ def pool_intake(
         current_donation_rows=sum(len(frame) for frame in guarded),
         largest_campaign_fraction=largest_campaign_fraction,
         effective_campaign_count=effective_campaign_count,
-        ham_strata=strata,
+        mixed_label_campaign_groups=int((campaign_label_counts > 1).sum()),
+        language_label_support=language_label_support,
+        ham_category_campaigns=ham_category_campaigns,
+        ham_strata=ham_strata,
         forbidden=forbidden,
     )
 
@@ -441,6 +458,20 @@ def build_report(pooled: PooledIntake, minimums: CoverageMinimums) -> dict[str, 
             "current_donation_rows_checked": pooled.current_donation_rows,
             "largest_campaign_fraction": pooled.largest_campaign_fraction,
             "effective_campaign_count": pooled.effective_campaign_count,
+            "mixed_label_campaign_groups": pooled.mixed_label_campaign_groups,
+            "language_label_support": {
+                language: {
+                    label: {
+                        "rows": pooled.language_label_support.get((language, label), (0, 0))[0],
+                        "campaign_groups": pooled.language_label_support.get((language, label), (0, 0))[1],
+                    }
+                    for label in ("ham", "spam")
+                }
+                for language in minimums.language
+            },
+            "legitimate_category_campaigns": {
+                category: pooled.ham_category_campaigns.get(category, 0) for category in legitimate_coverage
+            },
             "legitimate_language_category_support": {
                 language: {
                     category: {
@@ -502,6 +533,7 @@ def format_summary(report: dict[str, Any]) -> str:
     spam = coverage[SPAM_TOP3_KEY]
     spam_names = ", ".join(f"{item['category']} {item['count']}" for item in spam["categories"])
     warnings = report["warnings"]
+    mixed_label_groups = report["sampling_diagnostics"]["mixed_label_campaign_groups"]
     lines = [
         f"Pilot coverage status: {report['status']} (coverage readiness only)",
         f"Messages: {totals['messages']} | Donors: {totals['donors']} | {groups_line}",
@@ -526,7 +558,8 @@ def format_summary(report: dict[str, Any]) -> str:
     lines.append(
         f"Warnings: duplicate_messages {warnings['duplicate_messages']} | "
         f"unrecognized_label_rows {warnings['unrecognized_label_rows']} | "
-        f"languages_outside_plan {len(vocabulary['codes'])}"
+        f"languages_outside_plan {len(vocabulary['codes'])} | "
+        f"mixed_label_campaign_groups {mixed_label_groups}"
     )
     if report["readiness_blockers"]:
         lines.append("Coverage blockers: " + ", ".join(report["readiness_blockers"]))

@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from scripts import check_synthetic_regression as regression
+
+
+@pytest.mark.parametrize(("misses", "exit_code", "status"), [(0, 0, "baseline_matched"), (13, 1, "regression")])
+def test_synthetic_bank_phishing_comparison_uses_frozen_support(
+    tmp_path, monkeypatch, capsys, misses, exit_code, status
+):
+    pin = "a" * 64
+    model = tmp_path / "local-candidate.pkl"
+    bundle = SimpleNamespace(threshold=0.50, artifact_sha256=pin)
+    monkeypatch.setenv("SMSD_MODEL_SHA256", pin)
+    load = Mock(return_value=bundle)
+    monkeypatch.setattr(regression, "load_model", load)
+    score = Mock(return_value=[0.49] * misses + [0.50] * (24 - misses))
+    monkeypatch.setattr(regression, "spam_probabilities", score)
+
+    assert regression.main(["--model", str(model)]) == exit_code
+    load.assert_called_once_with(model, identify_artifact=True)
+    scored_bundle, scored_messages = score.call_args.args
+    assert scored_bundle is bundle
+    assert len(scored_messages) == 24
+    output = capsys.readouterr().out
+    assert json.loads(output) == {
+        "report_kind": "synthetic_bank_phishing_regression",
+        "status": status,
+        "fixture_sha256": regression.FIXTURE_SHA256,
+        "model_sha256": pin,
+        "threshold": 0.50,
+        "support": 24,
+        "incumbent_false_negatives": 0,
+        "candidate_false_negatives": misses,
+    }
+    assert all(message not in output for message in scored_messages)
+    assert str(model) not in output
+
+
+@pytest.mark.parametrize("fault", ["changed_fixture", "missing_pin", "changed_threshold"])
+def test_synthetic_comparison_refuses_unverified_inputs_before_scoring(tmp_path, monkeypatch, capsys, fault):
+    if fault == "missing_pin":
+        monkeypatch.delenv("SMSD_MODEL_SHA256", raising=False)
+    else:
+        monkeypatch.setenv("SMSD_MODEL_SHA256", "a" * 64)
+    if fault == "changed_fixture":
+        other = tmp_path / "other.csv"
+        other.write_text("fictional substitute", encoding="utf-8")
+        monkeypatch.setattr(regression, "FIXTURE", other)
+    load = Mock(return_value=SimpleNamespace(threshold=0.51))
+    score = Mock()
+    monkeypatch.setattr(regression, "load_model", load)
+    monkeypatch.setattr(regression, "spam_probabilities", score)
+
+    assert regression.main(["--model", "local-candidate.pkl"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert json.loads(captured.err) == {"status": "synthetic_regression_check_refused"}
+    assert load.call_count == int(fault == "changed_threshold")
+    score.assert_not_called()

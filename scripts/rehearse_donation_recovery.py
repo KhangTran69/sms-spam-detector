@@ -6,11 +6,22 @@ import hashlib
 import json
 import sqlite3
 import tempfile
+import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from api.donations import DonationConflict, create_donation, delete_donation, donation_summary, export_donations
+from api.donations import (
+    RETENTION_DAYS,
+    DonationConflict,
+    _timestamp,
+    create_donation,
+    delete_donation,
+    donation_summary,
+    export_donations,
+    maintain_donations,
+)
+from src.consented_data import RATIFIED_NOTICE
 from src.donation_backup import create_private_backup
 from src.donation_restore import restore_private_backup
 from src.review_reconciliation import donation_record_digest
@@ -25,14 +36,26 @@ def rehearse() -> dict[str, object]:
             "message": "Synthetic recovery fixture",
             "label_hint": None,
             "language": "en",
-            "notice_version": "fixture-v1",
+            "notice_version": RATIFIED_NOTICE,
             "review_consent": True,
             "authorized_to_share": True,
             "submission_key": "a" * 32,
         }
         receipt = create_donation(source, **payload)
-        retained = create_donation(source, **(payload | {"submission_key": "b" * 32, "model_research_consent": True}))
+        retained = create_donation(
+            source,
+            **(
+                payload
+                | {
+                    "message": "Synthetic retained fixture",
+                    "submission_key": "b" * 32,
+                    "model_research_consent": True,
+                }
+            ),
+        )
+        started = time.monotonic()
         backup_report = create_private_backup(source, backup, authorized=True)
+        backup_seconds = time.monotonic() - started
         if backup_report["snapshot_sha256"] != hashlib.sha256(backup.read_bytes()).hexdigest():
             raise RuntimeError("Fixture backup fingerprint mismatch.")
         if not delete_donation(source, receipt):
@@ -57,14 +80,14 @@ def rehearse() -> dict[str, object]:
             encoding="utf-8",
         )
         register.chmod(0o600)
-        result = restore_private_backup(
-            backup,
-            register,
-            restored,
+        approval = dict(
             isolated=True,
             approved_backup_sha256=str(backup_report["snapshot_sha256"]),
             approved_register_sha256=hashlib.sha256(register.read_bytes()).hexdigest(),
         )
+        started = time.monotonic()
+        result = restore_private_backup(backup, register, restored, **approval)
+        restore_seconds = time.monotonic() - started
         if not result["published"] or donation_summary(restored)["active"] != 1:
             raise RuntimeError("Fixture restore publication failed.")
         if result["unapproved_tombstoned"] != 1 or result["research_permissions_downgraded"] != 1:
@@ -76,12 +99,44 @@ def rehearse() -> dict[str, object]:
         else:
             blocked = False
         export = export_donations(restored, Path(root) / "research.csv", research_only=True)
-        if not blocked or export["exported"] != 0:
+        review_export = export_donations(restored, Path(root) / "review.csv")
+        if not blocked or export["exported"] != 0 or review_export["exported"] != 1:
             raise RuntimeError("Fixture restore safety check failed.")
         with closing(sqlite3.connect(restored)) as connection:
             integrity = connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            notice, consented_at, expires_at = connection.execute(
+                "SELECT notice_version, consented_at, expires_at FROM donations WHERE withdrawn_at IS NULL"
+            ).fetchone()
+            retention = datetime.fromisoformat(expires_at) - datetime.fromisoformat(consented_at)
+            if notice != RATIFIED_NOTICE or retention != timedelta(days=RETENTION_DAYS):
+                raise RuntimeError("Fixture retention metadata check failed.")
+            # Simulate the passage of time in the restored fixture only.
+            expired_at = datetime.now(UTC) - timedelta(seconds=1)
+            accepted_at = _timestamp(expired_at - retention)
+            with connection:
+                connection.execute(
+                    "UPDATE donations SET consented_at=?, created_at=?, expires_at=? WHERE withdrawn_at IS NULL",
+                    (accepted_at, accepted_at, _timestamp(expired_at)),
+                )
         if not integrity:
             raise RuntimeError("Fixture integrity check failed.")
+        maintenance = maintain_donations(restored)
+        if maintenance["purged"] != 1 or maintenance["remaining"] != 1:
+            raise RuntimeError("Fixture retention purge failed.")
+        if donation_summary(restored)["active"] != 0:
+            raise RuntimeError("Fixture retention left an active donation.")
+
+        backup.unlink()
+        removed_backup_restore = Path(root) / "removed-backup-restore.sqlite3"
+        try:
+            restore_private_backup(backup, register, removed_backup_restore, **approval)
+        except FileNotFoundError:
+            pass
+        else:
+            raise RuntimeError("Removed fixture backup was available for restore.")
+        if removed_backup_restore.exists():
+            raise RuntimeError("Removed fixture backup published a restore.")
+
         return {
             "purpose": "synthetic_recovery_rehearsal_only",
             "sqlite_integrity_ok": integrity,
@@ -93,6 +148,12 @@ def rehearse() -> dict[str, object]:
             "scope_downgrade_verified": result["research_permissions_downgraded"] == 1,
             "register_fingerprint_matched": result["register_fingerprint_matched"],
             "exported_rows": export["exported"],
+            "backup_seconds": round(backup_seconds, 6),
+            "restore_seconds": round(restore_seconds, 6),
+            "notice_version": RATIFIED_NOTICE,
+            "retention_days": retention.days,
+            "expired_fixture_rows_purged": maintenance["purged"],
+            "stale_fixture_backup_removed": True,
             "real_restore_verified": False,
         }
 

@@ -97,10 +97,10 @@ rehearse-consented:
 
 export-donations:
 	@test -n "$(OUTPUT)" || { echo "Set OUTPUT to a private, new CSV path outside the repository (or under ignored data/donations/)" >&2; exit 2; }
-	$(PYTHON) scripts/export_donations.py $(if $(DATABASE),--database "$(DATABASE)",) --output "$(OUTPUT)"
+	$(PYTHON) -m scripts.export_donations $(if $(DATABASE),--database "$(DATABASE)",) --output "$(OUTPUT)"
 
 pilot-preflight:
-	SMSD_DONATIONS_ENABLED=1 SMSD_DONATIONS_OPERATOR_CONTACT="$(PREFLIGHT_CONTACT)" $(PYTHON) scripts/pilot_preflight.py --output "$(PREFLIGHT_OUTPUT)"
+	SMSD_DONATIONS_ENABLED=1 SMSD_DONATIONS_OPERATOR_CONTACT="$(PREFLIGHT_CONTACT)" $(PYTHON) -m scripts.pilot_preflight --output "$(PREFLIGHT_OUTPUT)"
 
 feedback-summary:
 	$(PYTHON) -m src.feedback $(if $(FEEDBACK_PATH),--path "$(FEEDBACK_PATH)",) $(if $(OUTPUT),--output "$(OUTPUT)",)

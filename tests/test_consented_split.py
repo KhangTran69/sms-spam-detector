@@ -302,6 +302,30 @@ def test_linked_split_requires_current_consent_and_preserves_linkage(tmp_path):
         )
 
 
+def test_pilot_campaign_diagnostics_require_current_donation_context(tmp_path, capsys):
+    from api.donations import delete_donation
+    from scripts.pilot_status import main as pilot_status
+
+    source, database, export, receipts = _linked_split_fixture(tmp_path)
+    arguments = [str(source), "--current-database", str(database), "--review-export", str(export)]
+    output = tmp_path / "pilot-status.json"
+    assert pilot_status([*arguments, "--output", str(output)]) == 1
+    captured = capsys.readouterr()
+    raw_report = output.read_text(encoding="utf-8")
+    diagnostics = json.loads(raw_report)["sampling_diagnostics"]
+    assert diagnostics["current_donation_rows_checked"] == 12
+    assert diagnostics["language_label_support"]["en"]["spam"] == {"rows": 4, "campaign_groups": 4}
+    assert all(receipt not in raw_report and receipt not in captured.out for receipt in receipts)
+
+    assert delete_donation(database, receipts[0])
+    later_output = tmp_path / "withdrawn-pilot-status.json"
+    assert pilot_status([*arguments, "--output", str(later_output)]) == 2
+    refused = capsys.readouterr()
+    assert "Current donation reconciliation required or refused" in refused.err
+    assert not refused.out
+    assert not later_output.exists()
+
+
 def test_split_publication_rolls_back_created_outputs_on_midway_failure(tmp_path, monkeypatch):
     import src.consented_split as module
 

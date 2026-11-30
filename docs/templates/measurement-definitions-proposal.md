@@ -72,6 +72,13 @@ The probe also exposed two second-order defects, neither of them in
 The probe was written outside the repository, carried no real message, and was
 deleted after the run.
 
+The coverage report now counts campaigns that contain both a ham and a spam
+label. Its JSON also includes each plan language's ham and spam row and
+campaign support, plus distinct campaign counts for the critical legitimate
+categories. Use these aggregates to plan a steward review of grouping and
+sampling. Keep mixed-label groups together during the review and record any
+adjudication under the approved campaign procedure.
+
 ### Proposal V1 - choose one vocabulary, normalize on import
 
 Three options, no default chosen by an agent:
@@ -175,9 +182,9 @@ disagreements are recorded rather than averaged.
    superset in V2).
 2. Confirm every `language` value is one of the chosen canonical codes,
    and every `category`/`scam_family` value is in the closed list above.
-3. Run `python scripts/pilot_status.py <private intake CSV>`; the expected
-   output contains **no** `plan-external language code` warning. A warning
-   here is a definition defect, not a coverage result - fix before collecting.
+3. Run `python -m scripts.pilot_status <private intake CSV>`. Resolve any
+   `Language vocabulary warning` against the approved definitions before
+   collecting.
 4. `make rehearse-consented` and `make pilot-preflight` still pass
    (they do, on 2026-11-30, see
    [benchmarks/repository-parity-20261130.md](../benchmarks/repository-parity-20261130.md)).
