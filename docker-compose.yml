@@ -57,6 +57,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Hardened runtime: bounded process count and a read-only root filesystem
+    # with only /tmp writable (joblib/uvicorn need a scratch directory).
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     # Resource limits (Docker Compose v2). The inference service is small: the
     # sklearn pipeline fits comfortably in a few hundred MB for SMS-length input.
     deploy:
@@ -64,6 +69,7 @@ services:
         limits:
           cpus: "1.0"
           memory: 512M
+          pids: 256
         reservations:
           cpus: "0.25"
           memory: 256M

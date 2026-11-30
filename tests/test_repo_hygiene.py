@@ -356,6 +356,9 @@ def test_compose_mounts_model_read_only_and_sets_env() -> None:
     assert "restart:" in compose
     assert "cap_drop:" in compose
     assert "no-new-privileges" in compose
+    assert "pids:" in compose or "pids_limit:" in compose
+    assert "read_only: true" in compose
+    assert "tmpfs:" in compose
 
 
 def test_ci_runs_quality_gates_on_supported_versions() -> None:
