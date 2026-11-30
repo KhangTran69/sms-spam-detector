@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const AxeBuilder = require('@axe-core/playwright').default;
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const net = require('node:net');
@@ -6,6 +7,15 @@ const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
+
+async function assertAxeSeriousViolations(page, label) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const serious = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
+  if (serious.length) {
+    const summary = serious.map((violation) => `${violation.id}: ${violation.impact}`).join(', ');
+    throw new Error(`axe ${label}: ${serious.length} serious/critical violation(s): ${summary}`);
+  }
+}
 
 async function assertDomAccessibility(page, mainId) {
   const audit = await page.evaluate((expectedMain) => {
@@ -273,6 +283,7 @@ async function main() {
 
     // DOM regressions supplement, but do not replace, screen-reader review.
     await assertDomAccessibility(page, 'main-content');
+    await assertAxeSeriousViolations(page, 'main page');
     const modelDetails = page.locator('#model-details');
     if (await modelDetails.evaluate((element) => element.open)) {
       throw new Error('model metadata should be collapsed until requested');
