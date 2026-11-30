@@ -389,3 +389,22 @@ jobs:
           SMSD_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
           SMSD_TEST_REDIS_CONTAINER_ID: ${{ job.services.redis.id }}
         run: python scripts/redis_integration.py
+
+  model-pin:
+    name: Verify pinned model artifact SHA-256 (drift-fail)
+    runs-on: ubuntu-latest
+    # The model bundle and its metadata sidecar are git-ignored deployment data,
+    # so a normal checkout has no bundle present and this job only validates the
+    # independent pin file format. Where a release bundle is present (a local
+    # release copy, or the downloaded bundle in the release-provenance workflow),
+    # the verifier recomputes its SHA-256 and fails the build if it drifts from
+    # models/MODEL_PINS.sha256. Stdlib only, so no dependency install is needed.
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Verify pinned model artifact digest (fail on drift)
+        run: python scripts/verify_model_pin.py

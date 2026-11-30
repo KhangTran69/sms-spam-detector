@@ -54,6 +54,11 @@ jobs:
             exit 1
           fi
           python -m src.artifact_integrity "$model_path" --metadata "$metadata_path"
+          # Independent-pin gate: the sidecar above travels with the bundle, so
+          # it is a self-consistency check. Cross-check the downloaded bundle
+          # against the separately stored pin in models/MODEL_PINS.sha256 and
+          # fail the release if the artifact drifts from that pinned digest.
+          python scripts/verify_model_pin.py --bundle "$model_path"
 
       - name: Build the wheel from the published tag
         run: python -m pip wheel . --no-deps --wheel-dir dist

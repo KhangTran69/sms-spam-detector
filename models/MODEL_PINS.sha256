@@ -1,0 +1,17 @@
+# Independent SHA-256 pins for released model bundles.
+#
+# The model bundle's `.metadata.json` sidecar stores an `artifact_sha256`, but
+# that sidecar travels *with* the artifact, so it is a self-consistency check,
+# not a trust anchor: whoever can replace the bundle can replace the sidecar
+# too (see docs/DEPLOYMENT.md). This file is the *independent* pin, stored
+# separately in git, that the CI gate (scripts/verify_model_pin.py) checks so a
+# drifting or re-serialized bundle fails the build. Update a digest only when
+# deliberately publishing a new release bundle.
+#
+# Format: standard sha256sum lines, "<hex-digest>  <bundle-path>". The bundle
+# path is the operator disk convention for the release copy (docs/RETRAINING.md
+# section 4); the bundle itself is git-ignored.
+#
+# v2.0.0 release bundle (models/releases/v2.0.0/spam_detector_v1.pkl), pinned
+# and cross-checked against its own metadata sidecar on 2026-11-30.
+daa8a7c192bf9e02a068f5c60b15bec1cba0db6522b4bf68d69b5b9633815daf  models/releases/v2.0.0/spam_detector_v1.pkl
