@@ -47,7 +47,7 @@ from api.schemas import (
     ReadinessResponse,
 )
 from src.monitor import default_monitor
-from src.predict import analyze_batch, analyze_message, model_info
+from src.predict import ModelArtifactError, analyze_batch, analyze_message, model_info
 from src.privacy.scrub import detect_pii
 
 router = APIRouter()
@@ -551,3 +551,20 @@ async def withdraw_donation(request: Request) -> Response:
         _state().logger.error("Could not withdraw local donation (%s)", type(exc).__name__)
         return _donation_error(503, "donation_unavailable", "Local donation storage is temporarily unavailable.")
     return JSONResponse(status_code=200, content={"status": "withdrawn"}, headers={"Cache-Control": "no-store"})
+
+
+@router.post(
+    "/admin/reload-model",
+    include_in_schema=False,
+    summary="Atomically reload the model artifact (token-gated)",
+)
+def admin_reload_model(request: Request) -> dict[str, Any]:
+    expected = _state().ADMIN_TOKEN
+    provided = request.headers.get("x-smsd-admin-token", "")
+    if not expected or not hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8")):
+        raise StarletteHTTPException(status_code=404, detail="Model reload is disabled.")
+    try:
+        version = _state().reload_model()
+    except (FileNotFoundError, ModelArtifactError) as exc:
+        raise StarletteHTTPException(status_code=503, detail=str(exc)) from exc
+    return {"status": "reloaded", "model_version": version}

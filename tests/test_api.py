@@ -761,6 +761,19 @@ def test_model_info_reports_transformer_configuration_without_local_path(monkeyp
     assert str(transformer_path) not in json.dumps(body)
 
 
+def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", "secret")
+
+    assert client.post("/admin/reload-model").status_code == 404
+    assert client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": "wrong"}).status_code == 404
+
+    monkeypatch.setattr(api_main, "reload_model", lambda: "test-bundle-1.0")
+    response = client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": "secret"})
+
+    assert response.status_code == 200
+    assert response.json()["model_version"] == "test-bundle-1.0"
+
+
 def test_monitor_uses_spam_probability_for_both_classes():
     from api.routes import _record_linear_monitor
     from src.monitor import default_monitor

@@ -79,6 +79,9 @@ BOUNDARY_ORIGINS = public_origins(os.environ.get("SMSD_CORS_ORIGINS", "")) if TR
 _monitor_baseline = os.environ.get("SMSD_MONITOR_BASELINE_PATH", "").strip()
 MONITOR_BASELINE_PATH = Path(_monitor_baseline) if _monitor_baseline else None
 ALLOW_LEGACY_MODEL = os.environ.get("SMSD_ALLOW_LEGACY_MODEL", "").strip().lower() in {"1", "true", "yes"}
+# Optional operator token for POST /admin/reload-model; the route stays closed
+# (404) when unset or when a wrong token is supplied.
+ADMIN_TOKEN = os.environ.get("SMSD_ADMIN_TOKEN", "").strip()
 if SMSD_ENV == "production":
     # Anonymous correction intake has no authentication or abuse controls.
     FEEDBACK_ENABLED = False
@@ -603,6 +606,27 @@ def get_model():
             "Train and evaluate a candidate bundle before deployment."
         )
     return _model
+
+
+def reload_model() -> str:
+    """Atomically reload the model artifact and reconfigure the drift baseline.
+
+    The candidate is fully loaded and validated before the swap, so a corrupt
+    or incompatible bundle never replaces the running model.
+    """
+    global _model
+    candidate = load_model()
+    with _model_lock:
+        _model = candidate
+    if MONITOR_BASELINE_PATH is not None:
+        default_monitor.configure_artifact_baseline(
+            MONITOR_BASELINE_PATH,
+            model_version=candidate.version,
+            artifact_sha256=candidate.artifact_sha256,
+            calibrated=candidate.metadata.get("probability_calibrated") is True and not candidate.legacy,
+            ensemble_configured=TRANSFORMER_MODEL_PATH is not None,
+        )
+    return _model_version(candidate) or "unknown"
 
 
 def _model_version(model: Any) -> str | None:
