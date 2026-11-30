@@ -20,6 +20,7 @@ Design notes
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import math
@@ -75,6 +76,18 @@ if SMSD_ENV not in {"development", "production", "test"}:
     raise ValueError("SMSD_ENV must be development, production or test")
 METRICS_TOKEN = os.environ.get("SMSD_METRICS_TOKEN", "")
 TRUSTED_AUTHORITIES = trusted_authorities(os.environ.get("SMSD_TRUSTED_HOSTS", ""))
+# CIDRs whose forwarded headers may be trusted. Empty means "trust no proxy".
+def _trusted_proxies(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for item in raw.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        networks.append(ipaddress.ip_network(item, strict=False))
+    return tuple(networks)
+
+
+TRUSTED_PROXIES = _trusted_proxies(os.environ.get("SMSD_TRUSTED_PROXIES", ""))
 BOUNDARY_ORIGINS = public_origins(os.environ.get("SMSD_CORS_ORIGINS", "")) if TRUSTED_AUTHORITIES else frozenset()
 _monitor_baseline = os.environ.get("SMSD_MONITOR_BASELINE_PATH", "").strip()
 MONITOR_BASELINE_PATH = Path(_monitor_baseline) if _monitor_baseline else None
@@ -151,9 +164,27 @@ def _client_ip(scope: dict[str, Any]) -> str:
     # explicitly configured. Keep logs consistent with the rate limiter's
     # direct-connection identity and prevent forged values from entering logs.
     client = scope.get("client")
-    if client and len(client) > 0 and client[0]:
-        return str(client[0])
-    return "unknown"
+    peer = str(client[0]) if client and len(client) > 0 and client[0] else "unknown"
+    if peer == "unknown" or not TRUSTED_PROXIES:
+        return peer
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    if not any(address in network for network in TRUSTED_PROXIES):
+        return peer
+    # Only the first (client-most) forwarded address is used, and only when the
+    # direct peer is a trusted proxy.
+    for key, value in scope.get("headers", []):
+        if key.lower() != b"x-forwarded-for":
+            continue
+        first = value.decode("latin-1").split(",")[0].strip()
+        try:
+            candidate = ipaddress.ip_address(first)
+        except ValueError:
+            return peer
+        return str(candidate)
+    return peer
 
 
 def _request_id(scope: dict[str, Any]) -> str:

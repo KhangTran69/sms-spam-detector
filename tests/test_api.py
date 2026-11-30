@@ -905,6 +905,30 @@ def test_client_ip_ignores_untrusted_forwarded_header():
     assert api_main._client_ip(scope) == "192.0.2.10"
 
 
+def test_trusted_proxy_uses_forwarded_client_identity(monkeypatch):
+    import ipaddress
+
+    monkeypatch.setattr(api_main, "TRUSTED_PROXIES", (ipaddress.ip_network("127.0.0.1/32"),))
+    scope = {
+        "client": ("127.0.0.1", 1234),
+        "headers": [(b"x-forwarded-for", b"203.0.113.9, 127.0.0.1")],
+    }
+
+    assert api_main._client_ip(scope) == "203.0.113.9"
+
+
+def test_trusted_proxy_ignores_forged_chain_when_peer_is_untrusted(monkeypatch):
+    import ipaddress
+
+    monkeypatch.setattr(api_main, "TRUSTED_PROXIES", (ipaddress.ip_network("127.0.0.1/32"),))
+    scope = {
+        "client": ("192.0.2.55", 1234),
+        "headers": [(b"x-forwarded-for", b"203.0.113.9, 127.0.0.1")],
+    }
+
+    assert api_main._client_ip(scope) == "192.0.2.55"
+
+
 def test_request_id_rejects_log_control_characters():
     scope = {"headers": [(b"x-request-id", b"trusted-id\nforged-log-entry")]}
 
