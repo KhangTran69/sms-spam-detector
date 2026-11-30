@@ -447,6 +447,33 @@ def test_languages_outside_the_plan_are_warned_not_canonicalized(tmp_path, capsy
     _assert_message_free(stdout, file_text)
 
 
+def test_normalization_preview_reaches_the_report_and_stdout(tmp_path, capsys):
+    # The preview is informational, but it must actually be produced: a seam
+    # that only warns and never shows the folded cost is not doing its job.
+    rows = [
+        _row(label="spam", message=MSG_A, language="fil", category="otp", group=GROUP_ONE, consent=CONSENT_A),
+        _row(label="ham", message=MSG_B, language="tl", category="otp", group=GROUP_ONE, consent=CONSENT_A),
+        _row(label="spam", message=MSG_C, language="taglish", category="prize", group=GROUP_TWO, consent=CONSENT_B),
+    ]
+    csv_path = _write_csv(tmp_path / "vocab" / "intake.csv", rows)
+
+    exit_code, report, file_text, _output = _run_with_output(tmp_path, [str(csv_path)])
+    stdout = capsys.readouterr().out
+    preview = report["warnings"]["language_normalization_preview"]
+
+    # Literal coverage is untouched by the preview.
+    assert exit_code == 1
+    assert report["coverage"]["language"]["tl"]["count"] == 1
+    assert report["coverage"]["language"]["tl-en"]["count"] == 0
+
+    assert preview["folded"] == {"tl": 1, "tl-en": 1}
+    assert preview["would_meet"] == []
+    assert "tl" in preview["would_still_need"]
+    assert "provisional" in preview["note"].lower()
+    assert "Provisional normalization (not applied)" in stdout
+    _assert_message_free(stdout, file_text)
+
+
 def test_unexpected_exceptions_reduce_to_the_type_name(tmp_path, capsys, monkeypatch):
     csv_path = _write_csv(tmp_path / "below" / "intake.csv", BELOW_ROWS)
     marker = "INTERNAL-DETAIL-MUST-NOT-PRINT"
