@@ -33,6 +33,7 @@ evidence status, and API examples; this directory covers the
 | [ROADMAP.md](ROADMAP.md) | Long-term improvement tracks (T0–T5), sequencing, owner-decision register, and progress log. |
 | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) | The owner-only decision register (D1–D6): what must be approved, where each decision is defined, and current status. |
 | [UI_UX_DESIGN_PLAN.md](UI_UX_DESIGN_PLAN.md) | Hallmark-method design plan: floor audit of the current UI, the chosen Editorial material, phased de-slop work, and new regression gates. |
+| [templates/measurement-definitions-proposal.md](templates/measurement-definitions-proposal.md) | Proposed freeze of label/language/category/group definitions before any collection: language vocabulary normalization (probe-demonstrated), category vs scam-family split, opaque campaign-group assignment. Owner decision, undecided. |
 | [templates/owner-gate-dossier.md](templates/owner-gate-dossier.md) | Action pack for the three human gates O1-O3: reviewer qualifications and independence screen, recruitment-kit review checklist, countersign assembly and the numbers being signed. Decides nothing. |
 | [templates/g1b-plan-completion-proposal.md](templates/g1b-plan-completion-proposal.md) | Draft G1b proposal: values for the empty plan-template fields, validator constraints, verified against the real evaluator; owner + reviewer decision, unapproved. |
 | [history/README.md](history/README.md) | Archived, already-executed plan documents; provenance only, do not re-execute. |
