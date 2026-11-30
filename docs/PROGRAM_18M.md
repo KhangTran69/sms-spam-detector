@@ -393,6 +393,13 @@ supply the right-hand role.
 | O14 | Execute the single evaluation and sign the report | Custodian | 2027-11-30 |
 | O15 | Sign the release/withhold decision | Owner | 2027-12-15 |
 
+Assembly and review material for O1-O3 is collected in
+[templates/owner-gate-dossier.md](templates/owner-gate-dossier.md) —
+reviewer qualifications and the independence screen, a twelve-point
+recruitment-kit review checklist, and the countersign document order with
+the exact numbers being signed. It decides nothing; it exists so each gate
+is a single sitting rather than a scavenger hunt.
+
 ## 9. The evidence ladder: what each date allows anyone to say
 
 The point of a dated plan is not the schedule; it is knowing which sentence
