@@ -113,7 +113,7 @@ python-dateutil==2.9.0.post0
     #   pandas
 python-dotenv==1.2.4
     # via uvicorn
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via uvicorn
 ruff==0.17.1
     # via philippine-sms-spam-detector (pyproject.toml)
