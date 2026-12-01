@@ -95,7 +95,7 @@ silence.
 
 | Gate | Evidence that closes it | Signer | Target |
 |---|---|---|---|
-| **G0 - Repository parity** | A clean `origin/main` checkout reproduces the CI baseline (825 passed, 4 skipped, floor 85) on 3.11/3.12/3.13; no unpublished local commits; untracked work artifacts archived or removed; dated sections in `ROADMAP.md` section 0 and `DATASET_INVENTORY.md` carry a dated correction instead of contradicting the progress log | Agent + owner | 2026-12-11 |
+| **G0 - Repository parity** | A clean `origin/main` checkout reproduces the CI baseline (**1099 passed, 1 skipped**, floor 85) on 3.11/3.12/3.13; no unpublished local commits; work artifacts resolved; dated corrections in the state docs instead of contradictions | Agent + owner | 2026-12-11 |
 | **G1 - Consent authorization** | Qualified privacy/legal reviewer countersigns D1 and D3; signatures recorded in `OWNER_DECISIONS.md` with dates | Reviewer | 2027-01-31 |
 | **G1b - Gate completion** | D1 addendum sets every empty numerical field in the plan template (replicate fraction, cluster bounds, subgroup codes and bounds, annotation pairs/agreement/kappa) or declines it with a written reason; countersigned | Owner + reviewer | 2027-01-31 |
 | **G2 - Pilot readiness** | Recruitment kit approved; independent labeling reviewer onboarded (D2 precondition); steward, two labelers, adjudicator and sealed-test custodian named against `DATA_COLLECTION.md` roles; donation rehearsal and a retention/withdrawal/backup-deletion drill pass | Owner | 2027-02-28 |
@@ -104,6 +104,24 @@ silence.
 | **G5 - Single evaluation** | One evaluation run by the custodian against the frozen plan: TP/FP/FN/TN, precision, recall, F1, false-positive and false-negative rates with Wilson intervals and campaign-cluster intervals where supported, language and category breakdowns, calibration diagnostics, actual support | Custodian | 2027-11-30 |
 | **G6 - Release decision** | Signed decision: publish the artifact and report (under section 9 wording, gates unchanged), or publish the measured miss and prioritize fixes. Re-running the sealed draw is not an option | Owner | 2027-12-15 |
 | **G7 - Deployment scope** | D5 reviewed in writing. "Local-only" may stand; anything beyond it needs a named gateway, TLS, worker model, monitoring custodian, incident contact, and the gateway-side per-client limiter proven in months 13-15 | Owner | 2027-11-28 |
+
+### Gate status (2026-12-01, measured on `917d502`)
+
+Status vocabulary: **met** (evidence exists and is cited), **open** (work remains
+that no external party blocks), **blocked** (an external signer or data must move
+first). A gate is never marked met by intention.
+
+| Gate | Status | Evidence or blocker |
+|---|---|---|
+| G0 - Repository parity | **met** | Local `main` = `origin/main` `917d502` (was 11 ahead of a 20-behind base on 2026-12-01; reconciled by merging upstream and re-issuing work as #71/#73). Baseline measured at `a312efa` and re-measured after the merge **1099 passed, 1 skipped**, coverage **88.11%** against the enforced 85 floor, mypy 54 files clean, ruff check and format clean. The floor is pinned by `tests/test_repo_hygiene.py` and enforced by the `Python 3.11/3.12/3.13` CI legs ([#73](https://github.com/KhangTran69/sms-spam-detector/pull/73)). Reproductions: `docs/benchmarks/g0-readiness-20261201.md`, `docs/benchmarks/g0-matrix-reproduction-20261201.md`. |
+| G1 - Consent authorization | **blocked** | Requires the qualified privacy/legal reviewer's countersign on D1 and D3. The reviewer is not named: O4 (independent *labeling* reviewer) was filled 2026-12-01, which is a different gate collapsed; O1 remains open. Nothing an agent does advances this. |
+| G1b - Gate completion | **open, partially prepared** | The five empty numerical fields are still null in `templates/consented-evaluation-plan.json`; the evaluator rejects that plan at preflight. A complete proposal with accept/amend/decline boxes exists in `docs/templates/g1b-signoff-slate.md` and is verified to pass the evaluator once accepted. It is unsigned, and signing it is the reviewer's act, not an agent's. |
+| G2 - Pilot readiness | **blocked** | Recruitment kit approved: no. Labeling reviewer onboarded: assigned 2026-12-01, onboarding unscheduled. Steward, labelers, adjudicator, custodian: unnamed. Donation rehearsal: passes (`make rehearse-consented`). Retention/withdrawal/backup-deletion drill: not run (operator). |
+| G3 - Development coverage | **blocked** | Zero consented rows. Blocked behind G1/G1b. `pilot_status.py` reports `below_minimum` by construction and warns on the vocabulary seam. |
+| G4 - Preregistration and freeze | **blocked** | Requires the registered plan, corpus and membership hashes, and a custodian. None exist; the template's hash fields are empty by design until then. |
+| G5 - Single evaluation | **blocked** | Blocked behind G4. The one-shot marker is intact and unspent. |
+| G6 - Release decision | **blocked** | Blocked behind G5. |
+| G7 - Deployment scope | **open (owner date)** | D5 ("local-only this cycle") stands and was not reopened. Scheduled for 2027-11-28. Local hardening is authorized and unchanged; nothing beyond that was built. |
 
 ## 5. Calendar
 
