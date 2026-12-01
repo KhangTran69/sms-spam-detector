@@ -781,6 +781,30 @@ def test_prometheus_metrics_are_content_free(client):
     assert "message" not in body.lower()
 
 
+def test_prometheus_metrics_include_route_status_and_model_version(client):
+    client.get("/health")
+    body = client.get("/metrics").text
+    assert 'smsd_route_requests_total{route_group="status"}' in body
+    assert 'smsd_route_requests_total{route_group="prediction"}' in body
+    assert 'smsd_status_responses_total{class="2xx"}' in body
+    assert 'smsd_model_info{version="test-bundle-1.0"} 1' in body
+    assert "message" not in body.lower()
+
+
+def test_prometheus_metrics_survive_a_missing_model(missing_model_client):
+    response = missing_model_client.get("/metrics")
+    assert response.status_code == 200
+    assert 'smsd_model_info{version="unknown"} 1' in response.text
+
+
+def test_prometheus_model_version_label_is_escaped(client, monkeypatch):
+    bundle = make_bundle(version='v"1\\2\n3')
+    monkeypatch.setattr(api_main, "_model", bundle)
+    monkeypatch.setattr(api_main, "get_model", lambda: bundle)
+    body = client.get("/metrics").text
+    assert 'smsd_model_info{version="v\\"1\\\\2\\n3"} 1' in body
+
+
 def test_prometheus_exposition_stays_parseable_after_a_bad_score(client):
     """A non-finite score must be refused, not leak a NaN/inf token into the text."""
     from src.monitor import default_monitor

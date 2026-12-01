@@ -7,22 +7,24 @@ import threading
 from collections import Counter, deque
 from typing import Any
 
+ROUTE_GROUPS: tuple[str, ...] = ("prediction", "feedback", "donation", "metrics", "status", "static", "other")
+
 
 def _route_group(path: str) -> str:
     canonical = path.removeprefix("/v1") if path.startswith("/v1/") else path
     if canonical in {"/predict", "/analyze", "/analyze/batch"}:
-        return "prediction"
+        return ROUTE_GROUPS[0]
     if canonical == "/feedback":
-        return "feedback"
+        return ROUTE_GROUPS[1]
     if canonical == "/donate" or canonical.startswith("/donate/"):
-        return "donation"
+        return ROUTE_GROUPS[2]
     if canonical == "/metrics" or canonical.startswith("/metrics/"):
-        return "metrics"
+        return ROUTE_GROUPS[3]
     if canonical in {"/health", "/ready", "/model-info"}:
-        return "status"
+        return ROUTE_GROUPS[4]
     if canonical.startswith("/static/") or canonical in {"/", "/sw.js", "/manifest.webmanifest"}:
-        return "static"
-    return "other"
+        return ROUTE_GROUPS[5]
+    return ROUTE_GROUPS[6]
 
 
 class OperationsMonitor:

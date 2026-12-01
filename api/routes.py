@@ -28,7 +28,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.blocking import run_blocking
 from api.donations import RETENTION_DAYS, DonationConflict, create_donation, delete_donation
-from api.ops_metrics import operations_monitor
+from api.ops_metrics import ROUTE_GROUPS, operations_monitor
 from api.rate_limiter import RateLimiterUnavailable, RedisRateLimiter, UnavailableRateLimiter
 from api.request_boundary import valid_operator_token
 from api.schemas import (
@@ -47,7 +47,7 @@ from api.schemas import (
     PredictResponse,
     ReadinessResponse,
 )
-from src.predict import ModelBundle, analyze_batch, analyze_message, model_info
+from src.predict import ModelArtifactError, ModelBundle, analyze_batch, analyze_message, model_info
 from src.privacy.scrub import detect_pii
 
 router = APIRouter()
@@ -55,6 +55,20 @@ router = APIRouter()
 
 def _state() -> ModuleType:
     return sys.modules["api.main"]
+
+
+def _prometheus_label(value: str) -> str:
+    """Escape a label value for the Prometheus text exposition format."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _served_model_version() -> str | None:
+    """Version of the currently served model, or None when the artifact is unusable."""
+    try:
+        model = _state().get_model()
+    except (FileNotFoundError, ModelArtifactError):
+        return None
+    return _state()._model_version(model)
 
 
 def _record_linear_monitor(model: ModelBundle, analyses: Iterable[dict[str, Any]]) -> None:
@@ -216,6 +230,21 @@ def prometheus_metrics(request: Request) -> Response:
         "# TYPE smsd_drift_status gauge",
         f'smsd_drift_status{{status="{drift}"}} 1',
     ]
+    lines.append("# HELP smsd_route_requests_total HTTP requests observed by this process per route group.")
+    lines.append("# TYPE smsd_route_requests_total counter")
+    route_counts = ops.get("route_groups", {})
+    for group in ROUTE_GROUPS:
+        lines.append(f'smsd_route_requests_total{{route_group="{group}"}} {route_counts.get(group, 0)}')
+    lines.append("# HELP smsd_status_responses_total HTTP responses observed by this process per status class.")
+    lines.append("# TYPE smsd_status_responses_total counter")
+    status_counts = ops.get("status_classes", {})
+    for status_class in ("2xx", "3xx", "4xx", "5xx", "other"):
+        lines.append(f'smsd_status_responses_total{{class="{status_class}"}} {status_counts.get(status_class, 0)}')
+    model_version = _served_model_version()
+    lines.append("# HELP smsd_model_info Served model artifact version (1 marks the current label).")
+    lines.append("# TYPE smsd_model_info gauge")
+    version = _prometheus_label(model_version) if model_version is not None else "unknown"
+    lines.append(f'smsd_model_info{{version="{version}"}} 1')
     return Response(
         content="\n".join(lines) + "\n",
         media_type="text/plain; version=0.0.4",
