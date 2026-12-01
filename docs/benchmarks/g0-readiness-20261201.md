@@ -33,7 +33,7 @@ Two details in that wording were already stale when it was written:
 | 5 | Format | `ruff format --check src scripts tests api` | **141 files already formatted** |
 | 6 | Claims guard | `scripts/check_headline_claims.py` | **passed**, 3 files |
 | 7 | Model pin | `scripts/verify_model_pin.py` | pin format valid; no bundle local (git-ignored) |
-| 8 | Interpreter matrix 3.11/3.12/3.13 | CI matrix on PR #68 | green on all three; **not claimed from this machine** |
+| 8 | Interpreter matrix 3.11/3.12/3.13 | CI matrix on PR #68, **superseded by a local run same day** | CI green; a local three-interpreter reproduction was added in [g0-matrix-reproduction-20261201.md](g0-matrix-reproduction-20261201.md), which corrects this row. The "not obtainable on this machine" statement was wrong: `python3.11/3.12/3.13` and `uv` are installed under `~/.local/bin` |
 | 9 | Dated docs corrections | PR #64 changes to ROADMAP section 0, DATASET_INVENTORY, readiness go/no-go, IMPROVEMENT_EXECUTION | merged; each carries its own dated note |
 | 10 | No unpublished local commits | `git rev-list --count origin/main..main` on the primary checkout | **NOT met: 11** (10 commits + 1 merge) - owner action |
 | 11 | Untracked work artifacts resolved | `git check-ignore` on each directory | `models/releases/**` (`.gitignore:46`) and `.superpowers/plans/` (`.gitignore:47`) are ignored, so archived in place. `.superpowers/sdd/**` is not matched by a repo rule; it exists only in the primary checkout and depends on a local `.gitignore` there |
