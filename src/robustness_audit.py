@@ -43,12 +43,12 @@ _MIXED_SCRIPT_TABLE = str.maketrans(
 
 
 def _insert_zero_width(text: str) -> str:
-    """Insert a zero-width space between every character."""
-    return "​".join(text)
+    """Insert a zero-width space (U+200B) between every character."""
+    return "\u200b".join(text)
 
 
 def _to_leetspeak(text: str) -> str:
-    """Translate a->4, e->3, i->1, o->0, s->5, preserving case."""
+    """Map letters to digit lookalikes for both cases (a/A->4, e/E->3, i/I->1, o/O->0, s/S->5)."""
     return text.translate(_LEETSPEAK_TABLE)
 
 

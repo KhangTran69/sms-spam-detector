@@ -47,7 +47,7 @@ from api.schemas import (
     PredictResponse,
     ReadinessResponse,
 )
-from src.predict import ModelArtifactError, ModelBundle, analyze_batch, analyze_message, model_info
+from src.predict import ModelBundle, analyze_batch, analyze_message, model_info
 from src.privacy.scrub import detect_pii
 
 router = APIRouter()
@@ -63,12 +63,20 @@ def _prometheus_label(value: str) -> str:
 
 
 def _served_model_version() -> str | None:
-    """Version of the currently served model, or None when the artifact is unusable."""
+    """Version of the currently served model, or None when the artifact is unusable.
+
+    Prefers the already-loaded bundle so a Prometheus scrape never forces a lazy
+    model load, and swallows any artifact-load failure (telemetry must never 500
+    even when a corrupt artifact raises an exception the app does not map).
+    """
+    state = _state()
+    if state._model is not None:
+        return state._model_version(state._model)
     try:
-        model = _state().get_model()
-    except (FileNotFoundError, ModelArtifactError):
+        model = state.get_model()
+    except Exception:
         return None
-    return _state()._model_version(model)
+    return state._model_version(model)
 
 
 def _record_linear_monitor(model: ModelBundle, analyses: Iterable[dict[str, Any]]) -> None:

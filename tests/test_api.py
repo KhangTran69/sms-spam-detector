@@ -782,10 +782,13 @@ def test_prometheus_metrics_are_content_free(client):
 
 
 def test_prometheus_metrics_include_route_status_and_model_version(client):
+    from api.ops_metrics import operations_monitor
+
+    operations_monitor.clear()
     client.get("/health")
     body = client.get("/metrics").text
     assert 'smsd_route_requests_total{route_group="status"}' in body
-    assert 'smsd_route_requests_total{route_group="prediction"}' in body
+    assert 'smsd_route_requests_total{route_group="prediction"} 0' in body
     assert 'smsd_status_responses_total{class="2xx"}' in body
     assert 'smsd_model_info{version="test-bundle-1.0"} 1' in body
     assert "message" not in body.lower()
@@ -793,6 +796,14 @@ def test_prometheus_metrics_include_route_status_and_model_version(client):
 
 def test_prometheus_metrics_survive_a_missing_model(missing_model_client):
     response = missing_model_client.get("/metrics")
+    assert response.status_code == 200
+    assert 'smsd_model_info{version="unknown"} 1' in response.text
+
+
+def test_prometheus_metrics_survive_a_corrupt_artifact(corrupt_model_client):
+    """A scrape must never 500 when the artifact is corrupt, even if the
+    loader raises an exception the app's handlers do not map."""
+    response = corrupt_model_client.get("/metrics")
     assert response.status_code == 200
     assert 'smsd_model_info{version="unknown"} 1' in response.text
 
