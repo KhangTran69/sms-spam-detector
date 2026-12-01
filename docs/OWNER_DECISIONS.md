@@ -35,3 +35,26 @@ dependency weight, and compute that belong to the owner's budget.
   container/wheel gates).
 - The donation-intake, consented-split, and one-shot sealed-test workflows are
   implemented and rehearsed with synthetic data only.
+
+## Pending, with a default: the bwandowando corpus (opened 2026-12-01)
+
+The `bwandowando/philippine-spam-sms-messages` corpus was STOPPED on
+2026-11-28 under the gap-closure brief's per-corpus stop clause: its
+sender-identifier, hash and per-message-timestamp columns are personal data
+beyond SMS text, and its masking is inconsistent. See the
+[stop report](benchmarks/bwandowando-stop-report-20261128.md).
+
+It is the same class of metadata that Tagalog-SMS carries under a written
+ruling and that this project's normalizer drops World. So the standing "blocked"
+status is a choice the owner has not yet made, not a property of the corpus.
+
+**The decision belongs to the project owner and is not made here.** The three
+options and their costs are on one page in
+[templates/owner-decision-sheet.md](templates/owner-decision-sheet.md)
+(bwandowando section).
+
+**Default if there is no dated owner decision by 2027-03-31: declined.**
+After that date the corpus is recorded as out of scope for this program, and
+re-opening it needs a *new* dated owner decision rather than a continuation of
+this open question. The default is written down so that silence has consequence:
+it becomes a decision on the record rather than an indefinite pending state.
