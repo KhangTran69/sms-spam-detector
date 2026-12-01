@@ -189,17 +189,17 @@ git commit -m "security: require a verified model sidecar in production"
 **Files:**
 - Modify: `src/metrics.py`
 
-- [ ] **Step 1: Update the docstring**
+- [x] **Step 1: Update the docstring**
 
 Replace "choose the lowest threshold" with "choose the best precision-weighted
 F0.5 among thresholds that meet the target".
 
-- [ ] **Step 2: Run the metrics tests**
+- [x] **Step 2: Run the metrics tests**
 
 Run: `python -m pytest tests/test_metrics.py -q`
 Expected: PASS.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src/metrics.py
@@ -434,7 +434,7 @@ git commit -m "feat: configure drift monitoring from the model artifact"
 - Produces: `POST /admin/reload-model` requiring `X-SMSD-Admin-Token`.
 - Produces: `api.main.reload_model() -> str`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
@@ -446,24 +446,24 @@ def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
     assert response.json()["model_version"] == "test-bundle-1.0"
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_api.py::test_admin_reload_requires_token_and_swaps_model -q`
 Expected: FAIL because the route does not exist.
 
-- [ ] **Step 3: Implement reload**
+- [x] **Step 3: Implement reload**
 
 Add `ADMIN_TOKEN = os.environ.get("SMSD_ADMIN_TOKEN", "").strip()`, a
 `reload_model()` function that loads into a temporary variable and swaps
 `_model` under `_model_lock`, and the token-gated route. Return 404 when the
 token is unset or wrong, 503 on load failure.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_api.py::test_admin_reload_requires_token_and_swaps_model -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/main.py api/routes.py tests/test_api.py
@@ -479,7 +479,7 @@ git commit -m "feat: add token-gated model reload"
 **Interfaces:**
 - Produces: `GET /metrics` as `text/plain` with fixed metric names.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_prometheus_metrics_are_content_free(client):
@@ -492,23 +492,23 @@ def test_prometheus_metrics_are_content_free(client):
     assert "message" not in body.lower()
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_api.py::test_prometheus_metrics_are_content_free -q`
 Expected: FAIL with 404.
 
-- [ ] **Step 3: Implement the endpoint**
+- [x] **Step 3: Implement the endpoint**
 
 Build the text format from `operations_monitor.snapshot()` and
 `default_monitor.get_metrics()`. Use only fixed names and numeric values.
 Apply `_authorize_metrics` in production.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_api.py::test_prometheus_metrics_are_content_free -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/routes.py tests/test_api.py
@@ -525,7 +525,7 @@ git commit -m "feat: expose content-free Prometheus metrics"
 - Produces: `SMSD_TRUSTED_PROXIES` (comma-separated CIDRs) and
   `_client_ip(scope)` that uses the first forwarded address only from a trusted peer.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_trusted_proxy_uses_forwarded_client_identity(monkeypatch):
@@ -534,22 +534,22 @@ def test_trusted_proxy_uses_forwarded_client_identity(monkeypatch):
     assert api_main._client_ip(scope) == "203.0.113.9"
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_api.py::test_trusted_proxy_uses_forwarded_client_identity -q`
 Expected: FAIL because `TRUSTED_PROXIES` does not exist.
 
-- [ ] **Step 3: Implement trusted-proxy parsing**
+- [x] **Step 3: Implement trusted-proxy parsing**
 
 Parse the env var at import time, validate CIDRs, and only trust the header
 when the direct peer is in the trusted set. Fall back to the direct peer.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_api.py::test_trusted_proxy_uses_forwarded_client_identity -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/main.py tests/test_api.py
@@ -562,7 +562,7 @@ git commit -m "feat: support trusted reverse-proxy client identity"
 - Modify: `docker-compose.yml`
 - Modify: `tests/test_repo_hygiene.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_compose_hardening() -> None:
@@ -572,22 +572,22 @@ def test_compose_hardening() -> None:
     assert "tmpfs:" in compose
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_compose_hardening -q`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the hardening settings**
+- [x] **Step 3: Add the hardening settings**
 
 Add `pids_limit: 256`, `read_only: true`, and a writable `/tmp` tmpfs to the
 API service. Add a writable donations volume if donations are enabled.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_compose_hardening -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docker-compose.yml tests/test_repo_hygiene.py
@@ -634,21 +634,21 @@ git commit -m "test: enforce i18n key parity"
 - Modify: `tests/browser_smoke.cjs`
 - Modify: `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Add the dependency**
+- [x] **Step 1: Add the dependency**
 
 Add `@axe-core/playwright` to devDependencies and install it.
 
-- [ ] **Step 2: Write the failing check**
+- [x] **Step 2: Write the failing check**
 
 In the browser smoke test, run `AxeBuilder` against the loaded page and fail on
 serious or critical violations.
 
-- [ ] **Step 3: Run the browser test**
+- [x] **Step 3: Run the browser test**
 
 Run: `npm run test:browser`
 Expected: PASS or reveal real violations to fix.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add package.json package-lock.json tests/browser_smoke.cjs .github/workflows/ci.yml
@@ -663,26 +663,26 @@ git commit -m "test: add axe-core accessibility smoke check"
 - Modify: `.github/workflows/ci.yml`
 - Modify: `tests/test_repo_hygiene.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Assert `package.json` has a `lint:js` script and `eslint.config.js` exists.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_javascript_lint_is_wired -q`
 Expected: FAIL.
 
-- [ ] **Step 3: Add ESLint**
+- [x] **Step 3: Add ESLint**
 
 Add `eslint` to devDependencies, a flat config for browser ES modules, and run
 it in CI after `npm ci`.
 
-- [ ] **Step 4: Run the check**
+- [x] **Step 4: Run the check**
 
 Run: `npm run lint:js`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add eslint.config.js package.json package-lock.json .github/workflows/ci.yml tests/test_repo_hygiene.py
@@ -701,7 +701,7 @@ git commit -m "test: add JavaScript linting"
 - Produces: `analyze_errors(frame, probabilities, threshold, *, group_columns) -> dict`
   with counts by category, language, and error type, plus redacted examples.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_error_analysis_counts_and_redacts():
@@ -721,22 +721,22 @@ def test_error_analysis_counts_and_redacts():
     assert "123456" not in json.dumps(result)
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_error_analysis.py::test_error_analysis_counts_and_redacts -q`
 Expected: FAIL with an import error.
 
-- [ ] **Step 3: Implement the analyzer**
+- [x] **Step 3: Implement the analyzer**
 
 Use `src.preprocess.redact_message` for examples. Return aggregate counts and
 redacted snippets only. Add a CLI that reads a CSV and writes JSON.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_error_analysis.py -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/error_analysis.py tests/test_error_analysis.py
@@ -749,30 +749,30 @@ git commit -m "feat: add message-free error analysis"
 - Create: `data/raw/ph_hard_negatives.csv`
 - Test: `tests/test_synthetic_ph.py::test_hard_negatives_are_synthetic_and_labeled`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Assert the CSV exists, has `label,message,category,language,group`, contains
 only `ham` rows for OTP/bank/delivery/personal categories, and uses reserved
 example domains or masked values.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_synthetic_ph.py::test_hard_negatives_are_synthetic_and_labeled -q`
 Expected: FAIL because the file is missing.
 
-- [ ] **Step 3: Create the fixture**
+- [x] **Step 3: Create the fixture**
 
 Add 20-30 clearly synthetic legitimate messages covering OTP, bank alerts,
 delivery notices, bills, promotions, and personal Taglish. Use `[CODE]`,
 `[AMOUNT]`, `example.com`, and fictional senders. Mark `data_kind=synthetic`
 if the schema supports it.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_synthetic_ph.py::test_hard_negatives_are_synthetic_and_labeled -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add data/raw/ph_hard_negatives.csv tests/test_synthetic_ph.py
@@ -785,27 +785,27 @@ git commit -m "test: add synthetic hard-negative challenge set"
 - Create: `scripts/repeated_cv_report.py`
 - Test: `tests/test_model_selection.py::test_repeated_cv_report_is_deterministic`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Assert the report runs two seeds on a tiny dataset and returns stable keys:
 `seeds`, `f1_mean`, `f1_std`, `fold_scores`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_model_selection.py::test_repeated_cv_report_is_deterministic -q`
 Expected: FAIL with an import error.
 
-- [ ] **Step 3: Implement the report**
+- [x] **Step 3: Implement the report**
 
 Reuse `src.model_selection.select_classifier` and `cv_splits`. Emit JSON only;
 no message text.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_model_selection.py::test_repeated_cv_report_is_deterministic -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/repeated_cv_report.py tests/test_model_selection.py
