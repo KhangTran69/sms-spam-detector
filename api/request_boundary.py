@@ -7,8 +7,8 @@ import re
 from urllib.parse import urlsplit
 
 
-def valid_operator_token(value: str) -> bool:
-    return 32 <= len(value) <= 512 and "," not in value and all(33 <= ord(char) <= 126 for char in value)
+def valid_operator_token(value: str, *, minimum_length: int = 32) -> bool:
+    return minimum_length <= len(value) <= 512 and "," not in value and all(33 <= ord(char) <= 126 for char in value)
 
 
 def normalize_authority(value: str) -> str:

@@ -85,6 +85,8 @@ def test_redis_connection_overrides_are_refused(value):
         ("SMSD_RATE_LIMIT", "-1", "invalid_smsd_rate_limit"),
         ("SMSD_RATE_LIMIT_WINDOW", "0", "invalid_smsd_rate_limit_window"),
         ("SMSD_TRANSFORMER_MODEL_PATH", "/private/unapproved-transformer", "unapproved_transformer_routing_configured"),
+        ("SMSD_TRUSTED_PROXIES", "192.0.2.10/32", "direct_peer_identity_required"),
+        ("SMSD_ADMIN_TOKEN", "short", "invalid_operator_admin_token"),
     ],
 )
 def test_gateway_review_refuses_ambiguous_or_unapproved_configuration(name, value, finding):

@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from src.data import DatasetError, group_leakage_report, load_holdout, load_training_dataset
+from src.dataset_schema import DEFAULT_SUPPLEMENTS
 from src.import_consented import import_consented, template_columns
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -154,12 +155,14 @@ def test_consented_import_rejects_unredacted(tmp_path, message, rule):
 def test_hard_negatives_are_synthetic_and_labeled():
     path = RAW / "ph_hard_negatives.csv"
     assert path.exists(), "hard-negative challenge set must be tracked"
+    assert path not in DEFAULT_SUPPLEMENTS
     frame = pd.read_csv(path, dtype=str, keep_default_na=False)
     assert 20 <= len(frame) <= 40
     assert set(frame["label"]) == {"ham"}
     assert set(frame["data_kind"]) == {"synthetic"}
-    assert set(frame["category"]) <= {"otp", "bank", "delivery", "bills", "promo", "personal"}
+    assert set(frame["category"]) <= {"otp", "bank", "delivery", "bills", "promo", "personal", "government"}
     assert set(frame["language"]) <= {"english", "filipino", "taglish"}
+    assert set(frame.loc[frame["category"] == "government", "language"]) == {"english", "filipino", "taglish"}
     assert frame["group"].str.strip().ne("").all()
     joined = chr(10).join(frame["message"])
     assert "[CODE]" in joined or "[AMOUNT]" in joined, "examples must use masked placeholders"

@@ -66,7 +66,7 @@ def verify_artifact_sidecar(
 
     try:
         metadata: Any = json.loads(metadata_text)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ArtifactIntegrityError("Model metadata sidecar is not valid JSON.") from exc
     if not isinstance(metadata, dict):
         raise ArtifactIntegrityError("Model metadata sidecar must contain a JSON object.")

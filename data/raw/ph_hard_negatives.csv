@@ -28,3 +28,9 @@ synthetic,ham,"Mom: Dinner na! Uuwi ka ba ng maaga galing work?",personal,taglis
 synthetic,ham,"See you at the basketball game at 6pm. Bring the tickets.",personal,english,hn_basketball_v1
 synthetic,ham,"Salamat sa pagtulong kanina. Balik ko na lang ang pabor.",personal,taglish,hn_thanks_favor_v1
 synthetic,ham,"Your dentist appointment is confirmed for Friday at 3pm at [LINK].",personal,english,hn_dentist_appt_v1
+synthetic,ham,"Brindle Bay City Hall: The permit renewal deadline is Friday. Counter hours and the fee schedule are at https://brindle-bay.example.com/permits.",government,english,hn_city_permit_v1
+synthetic,ham,"Asterfield Health Office: Your appointment moved to Thursday afternoon. Keep the reference [REF] for the reception desk.",government,english,hn_health_appointment_v1
+synthetic,ham,"Aklatan ng Punong-Ulap: Sarado ang aklatan bukas. Sa Lunes na tatanggapin ang mga librong nakatakdang isauli bukas.",government,filipino,hn_municipal_library_v1
+synthetic,ham,"Tanggapan ng Bagwis na Bituin: Pansamantalang sarado ang tulay mamayang gabi. Nasa https://bagwis-bituin.example.com/abiso ang alternatibong ruta.",government,filipino,hn_public_works_v1
+synthetic,ham,"Luntian Harbor City Hall: Pa-remind lang po, Friday ang last day ng market permit renewal. Check the counter hours at https://luntian-harbor.example.com/market.",government,taglish,hn_market_permit_v1
+synthetic,ham,"Amihan Ridge Community Office: Open na ulit ang public help desk. Bring your appointment slip if naka-schedule ka for tomorrow.",government,taglish,hn_community_desk_v1

@@ -13,6 +13,7 @@ the synthetic, shareable Philippine files listed below and this README.
 | `ph_supplement_4.csv` | synthetic scam templates | 42 new fictional scam-only variations across seven categories, three languages, and 14 campaign-family groups. Uses reserved `example.com` URLs and bracketed placeholders; automatically included in default training. |
 | `ph_supplement_5.csv` | synthetic mixed templates | 150 fictional rows: 21 hand-written legitimate examples plus 129 generated examples from 20 families. Automatically included in default training. |
 | `ph_holdout.csv` | synthetic benchmark | Disjoint-by-message holdout with `category`, `language`, `source`, and `labeling_confidence` metadata. Used only for evaluation, never training. |
+| `ph_hard_negatives.csv` | synthetic challenge | Evaluation-only legitimate messages, including OTP and government notices. The optional [regression diagnostic](../../docs/benchmarks/v2-1-0-known-regressions-20261130.md#reproduction) reports aggregate counts on those two categories. |
 | `spam.csv` (not tracked) | unknown until verified | Operator-supplied base file. Its current provenance is unverified; do not assume it is the UCI corpus. |
 
 **None of these files are a representative sample of real Philippine SMS

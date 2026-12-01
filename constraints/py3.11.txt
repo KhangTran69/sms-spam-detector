@@ -9,6 +9,10 @@ anyio==4.15.1
     #   httpx
     #   starlette
     #   watchfiles
+ast-serialize==0.13.1
+    # via mypy
+async-timeout==5.0.1
+    # via redis
 certifi==2026.11.20
     # via
     #   httpcore

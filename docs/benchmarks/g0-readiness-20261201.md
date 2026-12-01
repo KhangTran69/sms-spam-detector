@@ -3,6 +3,12 @@
 **Due:** 2026-12-11. **Status: partially met.** Measurable clauses are proven
 below; two clauses remain owner actions. Message-free.
 
+**Update after PR #69 (2026-12-01).** The ten feature commits described below
+are included in `main` through [PR #69](https://github.com/KhangTran69/sms-spam-detector/pull/69).
+That PR also incorporated the local theme change in `f3c89dc` and `509607e`.
+The divergence figures below describe the pre-publication checkout. Closing G0
+still requires checking the current owner checkout and its remaining local files.
+
 This page records what a clean checkout of `origin/main` (`7f2b974`) actually
 reproduces, and separates that from the clauses only the owner can close. It
 closes nothing by itself and claims no field performance.

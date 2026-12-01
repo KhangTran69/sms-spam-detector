@@ -50,6 +50,13 @@ SMSD_MODEL_SHA256=732cad3898b3d4bb255ef7ae47f46bff3edff220d58de8a24d3265cc1c55bc
   python -m scripts.check_synthetic_regression --model models/spam_detector_v2_1_candidate.pkl
 ```
 
+Append `--include-hard-negatives` to add false-positive counts for five
+legitimate OTP notices and six legitimate government notices at the same
+threshold. This uses the separate SHA-256-pinned `data/raw/ph_hard_negatives.csv`
+challenge set and reports only the fixture hash, support, and false-positive
+counts by category. The exit code continues to reflect the bank-phishing check.
+B2 and B3 still require the authorized development evidence listed below.
+
 For the wider diagnostic, use the applicable local corpus snapshots.
 
 ```bash

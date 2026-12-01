@@ -1,16 +1,14 @@
-# Verified local environment: runtime `pip freeze` output from the tester's venv
-# (captured before the optional ruff/mypy/pytest-cov dev tools were installed).
+# Local constraints from the tester's runtime `pip freeze` before installing
+# development tools. Includes the later OpenTelemetry security fix.
 #
 #   Python 3.13.3 (CPython)
 #   macOS (Apple Silicon), 2026-10-19
 #   .venv/bin/pip install -r requirements.txt -c constraints.txt
 #
-# These are exact transitive pins, NOT minimum requirements. They reproduce the
-# environment in which the training/evaluation runs and test suite were verified.
+# These exact transitive pins preserve the original training and evaluation
+# dependency baseline with the security fix above.
 # The optional `redis` client is pinned below for reproducible shared-limiter installs.
-# CI installs with pip (no constraints file) and exercises the bounded ranges in
-# requirements.txt on Python 3.11 and 3.12; regenerate this file with
-# `.venv/bin/pip freeze > constraints.txt` after a verified environment change.
+# CI uses the per-version Linux constraints under constraints/.
 # NOTE: the pins below are resolved for Python 3.13 and may differ on 3.11/3.12
 # (notably numpy/pandas/scipy wheels); do not expect byte-identical resolves.
 
@@ -35,7 +33,7 @@ kiwisolver==1.5.1
 matplotlib==3.11.2
 narwhals==2.27.1
 numpy==2.5.4
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 packaging==26.3
 pandas==3.1.1
 pillow==13.0.0
