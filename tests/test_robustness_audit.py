@@ -8,9 +8,16 @@ from types import SimpleNamespace
 import pytest
 
 from src.corpus_audit import Corpus
-from src.robustness_audit import audit, main
+from src.robustness_audit import FORMATS, _mask_trailing_digits, audit, main
 
 FIXTURE = Corpus("synthetic_holdout", ("first private marker", "second private marker"), ("ham", "spam"), ("digest",))
+
+OBFUSCATED = Corpus(
+    "synthetic_holdout",
+    ("Call 09171234567 now", "Win 100000 pesos at http://bit.ly/x"),
+    ("ham", "spam"),
+    ("digest",),
+)
 
 
 def test_paired_errors_distinguish_new_and_corrected_errors():
@@ -81,3 +88,27 @@ def test_cli_error_is_content_free(monkeypatch, capsys):
     output = capsys.readouterr()
     assert output.out == ""
     assert "private path" not in output.err
+
+
+def test_obfuscation_families_are_reported_with_paired_deltas():
+    result = audit(OBFUSCATED, lambda rows: [0.1, 0.9], 0.5)
+    families = {"zero_width", "leetspeak", "mixed_script", "masked_numbers"}
+    assert families <= set(result["variants"])
+    assert set(result["variants"]) == set(FORMATS)
+    for name in families:
+        variant = result["variants"][name]
+        assert variant["changed_rows"] == 2
+        assert set(variant["errors"]) == {"fp", "fn"}
+        assert set(variant["error_delta"]) == {"fp", "fn"}
+
+
+def test_masked_number_family_only_masks_trailing_digits():
+    assert _mask_trailing_digits("Call 09171234567 now") == "Call 0917xxxxxxx now"
+    assert _mask_trailing_digits("Win 1000 pesos") == "Win 1000 pesos"
+
+
+def test_obfuscation_audit_stays_content_free():
+    payload = json.dumps(audit(OBFUSCATED, lambda rows: [0.1, 0.9], 0.5))
+    assert "09171234567" not in payload
+    assert "100000" not in payload
+    assert "http://bit.ly/x" not in payload
