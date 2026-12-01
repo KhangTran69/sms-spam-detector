@@ -16,7 +16,7 @@ def _route_group(path: str) -> str:
         return "feedback"
     if canonical == "/donate" or canonical.startswith("/donate/"):
         return "donation"
-    if canonical.startswith("/metrics/"):
+    if canonical == "/metrics" or canonical.startswith("/metrics/"):
         return "metrics"
     if canonical in {"/health", "/ready", "/model-info"}:
         return "status"

@@ -91,14 +91,19 @@ class ModelBundle:
             )
         try:
             self.threshold = float(self.threshold)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             raise ModelArtifactError(f"Invalid decision threshold stored in artifact: {self.threshold!r}") from exc
         if not 0.0 < self.threshold < 1.0:
             raise ModelArtifactError(f"Decision threshold must be within (0, 1); found {self.threshold!r}.")
         if self.suspicious_threshold is None:
             self.suspicious_threshold = round(max(0.05, self.threshold / 2.0), 4)
         else:
-            self.suspicious_threshold = float(self.suspicious_threshold)
+            try:
+                self.suspicious_threshold = float(self.suspicious_threshold)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ModelArtifactError(
+                    f"Invalid suspicious threshold stored in artifact: {self.suspicious_threshold!r}"
+                ) from exc
             if not 0.0 <= self.suspicious_threshold < self.threshold:
                 raise ModelArtifactError(
                     "suspicious_threshold must be >= 0 and below decision_threshold; "
@@ -271,7 +276,7 @@ def load_model(path: str | Path | None = None, *, identify_artifact: bool = Fals
             )
         try:
             schema_version = int(schema_version)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             raise ModelArtifactError(f"Invalid artifact_schema_version in {artifact_path}: {schema_version!r}") from exc
         if schema_version < MIN_ARTIFACT_SCHEMA_VERSION:
             raise ModelArtifactError(f"Artifact schema {schema_version} is too old; retrain with python -m src.train.")
@@ -310,7 +315,7 @@ def load_model(path: str | Path | None = None, *, identify_artifact: bool = Fals
                 warnings.append(compatibility_warning)
         return ModelBundle(
             pipeline=pipeline,
-            threshold=float(threshold),
+            threshold=threshold,
             suspicious_threshold=suspicious,
             metadata=metadata,
             path=artifact_path,

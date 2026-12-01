@@ -6,9 +6,9 @@
 # project is developed and verified on Python 3.13; Python >= 3.11 is required
 # (see pyproject.toml and docs/DEPLOYMENT.md).
 #
-# Replicate the exact verified Python 3.13 environment with:
+# Use the updated local Python 3.13 macOS pins with this command.
 #   pip install -r requirements.txt -c constraints.txt
-# (constraints.txt records `pip freeze` from the verified Python 3.13 venv.)
+# For Linux CI pins, use the file in constraints/ for your Python version.
 # Optional shared multi-worker rate limiting: install with `pip install -e ".[redis]"`.
 
 numpy>=1.24,<3

@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from types import ModuleType
 from typing import Any
@@ -46,8 +47,7 @@ from api.schemas import (
     PredictResponse,
     ReadinessResponse,
 )
-from src.monitor import default_monitor
-from src.predict import ModelArtifactError, analyze_batch, analyze_message, model_info
+from src.predict import ModelBundle, analyze_batch, analyze_message, model_info
 from src.privacy.scrub import detect_pii
 
 router = APIRouter()
@@ -57,10 +57,15 @@ def _state() -> ModuleType:
     return sys.modules["api.main"]
 
 
-def _record_linear_monitor(analysis: dict[str, Any]) -> None:
-    """Keep the calibrated linear score baseline separate from raw transformer scores."""
-    if analysis.get("model_path", "linear") == "linear":
-        default_monitor.record(analysis["spam_probability"], analysis["prediction"])
+def _record_linear_monitor(model: ModelBundle, analyses: Iterable[dict[str, Any]]) -> None:
+    """Record linear scores only while the generating bundle is still active."""
+    state = _state()
+    with state._model_monitor_lock:
+        if state._model is not model:
+            return
+        for analysis in analyses:
+            if analysis.get("model_path", "linear") == "linear":
+                state.default_monitor.record(analysis["spam_probability"], analysis["prediction"])
 
 
 # ---------------------------------------------------------------------------
@@ -135,20 +140,22 @@ def _append_feedback_report(report: dict[str, Any]) -> str:
     return report_id
 
 
-def _authorize_metrics(request: Request) -> None:
-    """Production metrics require an operator token; no public fallback."""
-    state = _state()
-    if state.SMSD_ENV != "production":
-        return
-    token = state.METRICS_TOKEN
-    supplied = request.headers.getlist("x-smsd-metrics-token")
+def _authorize_operator(request: Request, header: str, token: str, *, minimum_length: int = 32) -> None:
+    supplied = request.headers.getlist(header)
     provided = supplied[0] if len(supplied) == 1 else ""
     if (
-        not valid_operator_token(token)
-        or not valid_operator_token(provided)
+        not valid_operator_token(token, minimum_length=minimum_length)
+        or not valid_operator_token(provided, minimum_length=minimum_length)
         or not hmac.compare_digest(provided, token)
     ):
         raise HTTPException(status_code=404, detail="Not found", headers={"Cache-Control": "no-store"})
+
+
+def _authorize_metrics(request: Request) -> None:
+    """Production metrics require an operator token; no public fallback."""
+    state = _state()
+    if state.SMSD_ENV == "production":
+        _authorize_operator(request, "x-smsd-metrics-token", state.METRICS_TOKEN)
 
 
 @router.get(
@@ -159,7 +166,7 @@ def _authorize_metrics(request: Request) -> None:
 def get_distribution_metrics(request: Request, response: Response) -> dict[str, Any]:
     _authorize_metrics(request)
     response.headers["Cache-Control"] = "no-store"
-    return default_monitor.get_metrics()
+    return _state().default_monitor.get_metrics()
 
 
 @router.get(
@@ -182,7 +189,7 @@ def prometheus_metrics(request: Request) -> Response:
     """
     _authorize_metrics(request)
     ops = operations_monitor.snapshot()
-    monitor = default_monitor.get_metrics()
+    monitor = _state().default_monitor.get_metrics()
     drift = monitor.get("drift", {}).get("drift_status", "no_baseline_configured")
     p95 = ops.get("latency_p95_ms") or 0.0
     p50 = ops.get("latency_p50_ms") or 0.0
@@ -196,7 +203,7 @@ def prometheus_metrics(request: Request) -> Response:
         "# HELP smsd_latency_p50_ms Process-local request latency p50 in milliseconds.",
         "# TYPE smsd_latency_p50_ms gauge",
         f"smsd_latency_p50_ms {p50}",
-        "# HELP smsd_scores_in_window Calibrated linear scores currently in the drift window.",
+        "# HELP smsd_scores_in_window Linear spam scores currently in the rolling window.",
         "# TYPE smsd_scores_in_window gauge",
         f"smsd_scores_in_window {monitor['samples_in_window']}",
         "# HELP smsd_spam_ratio Share of spam predictions in the drift window.",
@@ -213,16 +220,35 @@ def prometheus_metrics(request: Request) -> Response:
     )
 
 
+def _analyze_one(message: str) -> dict[str, Any]:
+    state = _state()
+    model = state.get_model()
+    analysis = analyze_message(
+        message,
+        model=model,
+        transformer_model_path=state.TRANSFORMER_MODEL_PATH,
+        confidence_band=state.TRANSFORMER_CONFIDENCE_BAND,
+    )
+    _record_linear_monitor(model, (analysis,))
+    return analysis
+
+
+def _analyze_many(messages: list[str]) -> list[dict[str, Any]]:
+    state = _state()
+    model = state.get_model()
+    results = analyze_batch(
+        messages,
+        model=model,
+        transformer_model_path=state.TRANSFORMER_MODEL_PATH,
+        confidence_band=state.TRANSFORMER_CONFIDENCE_BAND,
+    )
+    _record_linear_monitor(model, results)
+    return results
+
+
 @router.post("/predict", response_model=PredictResponse, responses=_ERROR_RESPONSES, summary="Minimal verdict")
 async def predict(request: PredictRequest) -> PredictResponse:
-    analysis = await run_blocking(
-        analyze_message,
-        request.message,
-        model=await run_blocking(_state().get_model),
-        transformer_model_path=_state().TRANSFORMER_MODEL_PATH,
-        confidence_band=_state().TRANSFORMER_CONFIDENCE_BAND,
-    )
-    _record_linear_monitor(analysis)
+    analysis = await run_blocking(_analyze_one, request.message)
     return PredictResponse(
         prediction=analysis["prediction"],
         probability=analysis["probability"],
@@ -236,28 +262,13 @@ async def predict(request: PredictRequest) -> PredictResponse:
 
 @router.post("/analyze", response_model=AnalyzeResponse, responses=_ERROR_RESPONSES, summary="Full analysis")
 async def analyze(request: PredictRequest) -> AnalyzeResponse:
-    analysis = await run_blocking(
-        analyze_message,
-        request.message,
-        model=await run_blocking(_state().get_model),
-        transformer_model_path=_state().TRANSFORMER_MODEL_PATH,
-        confidence_band=_state().TRANSFORMER_CONFIDENCE_BAND,
-    )
-    _record_linear_monitor(analysis)
+    analysis = await run_blocking(_analyze_one, request.message)
     return AnalyzeResponse.model_validate(analysis)
 
 
 @router.post("/analyze/batch", response_model=BatchResponse, responses=_ERROR_RESPONSES, summary="Batch analysis")
 async def analyze_batch_endpoint(request: BatchRequest) -> BatchResponse:
-    results = await run_blocking(
-        analyze_batch,
-        request.messages,
-        model=await run_blocking(_state().get_model),
-        transformer_model_path=_state().TRANSFORMER_MODEL_PATH,
-        confidence_band=_state().TRANSFORMER_CONFIDENCE_BAND,
-    )
-    for item in results:
-        _record_linear_monitor(item)
+    results = await run_blocking(_analyze_many, request.messages)
     first = results[0] if results else {}
     return BatchResponse(
         count=len(results),
@@ -599,12 +610,7 @@ async def withdraw_donation(request: Request) -> Response:
     summary="Atomically reload the model artifact (token-gated)",
 )
 def admin_reload_model(request: Request) -> dict[str, Any]:
-    expected = _state().ADMIN_TOKEN
-    provided = request.headers.get("x-smsd-admin-token", "")
-    if not expected or not hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8")):
-        raise StarletteHTTPException(status_code=404, detail="Model reload is disabled.")
-    try:
-        version = _state().reload_model()
-    except (FileNotFoundError, ModelArtifactError) as exc:
-        raise StarletteHTTPException(status_code=503, detail=str(exc)) from exc
-    return {"status": "reloaded", "model_version": version}
+    state = _state()
+    minimum_length = 32 if state.SMSD_ENV == "production" else 1
+    _authorize_operator(request, "x-smsd-admin-token", state.ADMIN_TOKEN, minimum_length=minimum_length)
+    return {"status": "reloaded", "model_version": state.reload_model()}

@@ -408,7 +408,9 @@ commit them.
 | `SMSD_MAX_IN_FLIGHT_WRITES` | `16` | Maximum simultaneous non-GET/HEAD/OPTIONS requests per API process. Excess writes receive a no-store 503 `service_busy` with Retry-After 5. Size for target hardware; not a shared cluster budget. |
 | `SMSD_BODY_TIMEOUT_SECONDS` | `10` | Total ASGI body upload deadline in seconds, independent of chunk count; expiration returns 408. Also configure ingress connection and body deadlines. |
 | `SMSD_RATE_LIMIT_FAILURE_MODE` | `closed` in production, `open` in development | Redis failure policy when Redis is configured: `closed` returns a safe 503 and blocks readiness after failed startup; `open` permits traffic during a Redis outage. Only choose `open` behind an independently enforced gateway limit. |
-| `SMSD_METRICS_TOKEN` | unset | High-entropy operator secret required to access `/metrics/distribution` and `/metrics/operations` in production (including `/v1` aliases). Without a token, those routes return 404. |
+| `SMSD_METRICS_TOKEN` | unset | Operator secret for `/metrics` and the two JSON metrics routes in production, including their `/v1` aliases. Without a token, those routes return 404. |
+| `SMSD_ADMIN_TOKEN` | unset | Operator secret for process-local `POST /admin/reload-model`. Production requires a single token of 32–512 visible ASCII characters excluding commas. Keep the endpoint on a private operator path. |
+| `SMSD_TRUSTED_PROXIES` | unset | Optional comma-separated proxy CIDRs for private deployments. Leave empty for the direct-peer gateway configuration checked by the offline preflight. |
 | `SMSD_MONITOR_BASELINE_PATH` | unset | Optional private JSON score baseline, matched to the exact artifact hash, model version and calibrated linear spam-score semantics. Invalid or incompatible baselines disable drift comparison, not inference. |
 
 - There is **no** `PORT`, log-level, or prediction decision-threshold environment variable. Pass
@@ -440,6 +442,7 @@ commit them.
 | `GET /model-info` | JSON-safe metadata: version, schema version, classes, thresholds, bands, training data info, synthetic-data note, metrics, warnings. | Debugging, audit, UI threshold display. |
 | `GET /metrics/operations` | Process-local aggregate request count, coarse route/status groups, rolling p50/p95 latency. No SMS text or client identifiers. Production requires the `X-SMSD-Metrics-Token` header. | Operator-only service diagnostics; not a cross-replica metrics system. |
 | `GET /metrics/distribution` | Rolling linear spam-score distribution and drift. Without a compatible baseline, drift status is `no_baseline_configured`. Production requires the same metrics token. | Operator-only diagnostics, not labeled field accuracy. |
+| `GET /metrics` | Prometheus-format process-local counters and score summaries. Production requires the same metrics token. | Operator scrape target. |
 
 Notes:
 
@@ -536,6 +539,14 @@ release re-pointed `SMSD_MODEL_PATH` to the previous known-good
 `/model-info` in each direction (3.250 s and 2.801 s; 6.279 s for the whole
 drill). Commands and verified versions:
 [benchmarks/release-drill-20261128.md](benchmarks/release-drill-20261128.md).
+
+For a single private process with reload enabled, send
+`POST /admin/reload-model` with one `X-SMSD-Admin-Token` header. The endpoint
+revalidates the configured bundle and sidecar. A configured independent digest
+still applies, so restart with the new configuration when changing that pin.
+A failed reload returns 503 and keeps the active model and monitoring window.
+A successful reload starts a fresh score window. In-flight predictions can
+finish on the prior model and their scores stay out of the new window.
 
 **Client shells follow the deploy automatically.** Long-lived tabs discover a
 new shell generation through the service-worker update banner
@@ -815,6 +826,13 @@ admission. An explicitly allowed HTTPS Origin still supports approved
 cross-origin clients, and direct API clients may omit browser metadata.
 Operator tokens cannot contain commas, avoiding ambiguity when a proxy
 coalesces repeated headers. Existing local-only behavior is unchanged.
+
+For a private deployment that opts into `SMSD_TRUSTED_PROXIES`, keep Uvicorn's
+`--no-proxy-headers` and configure each trusted proxy to append its actual
+peer. The app checks the single forwarded chain from the socket end and uses
+the nearest address outside the trusted ranges. An absent, ambiguous or
+unusable chain falls back to the socket peer. For the planned public gateway,
+apply per-client limits at the gateway and leave application proxy trust unset.
 
 Offline shell validation now waits for the application module graph to execute,
 not just for cached HTML. The service-worker precache uses the exact versioned

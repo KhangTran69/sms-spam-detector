@@ -48,9 +48,10 @@ from api.rate_limiter import (
 )
 from api.request_boundary import boundary_status, public_origins, trusted_authorities
 from src.ensemble import TransformerModelError
-from src.monitor import default_monitor
+from src.monitor import default_monitor, prepare_artifact_baseline
 from src.predict import (
     ModelArtifactError,
+    ModelBundle,
     load_model,
 )
 
@@ -96,7 +97,9 @@ MONITOR_BASELINE_PATH = Path(_monitor_baseline) if _monitor_baseline else None
 ALLOW_LEGACY_MODEL = os.environ.get("SMSD_ALLOW_LEGACY_MODEL", "").strip().lower() in {"1", "true", "yes"}
 # Optional operator token for POST /admin/reload-model; the route stays closed
 # (404) when unset or when a wrong token is supplied.
-ADMIN_TOKEN = os.environ.get("SMSD_ADMIN_TOKEN", "").strip()
+ADMIN_TOKEN = os.environ.get("SMSD_ADMIN_TOKEN", "")
+if SMSD_ENV != "production":
+    ADMIN_TOKEN = ADMIN_TOKEN.strip()
 if SMSD_ENV == "production":
     # Anonymous correction intake has no authentication or abuse controls.
     FEEDBACK_ENABLED = False
@@ -159,12 +162,11 @@ RATE_LIMIT_ENDPOINTS = {
 }
 RATE_LIMIT = int(os.environ.get("SMSD_RATE_LIMIT", "0"))
 RATE_LIMIT_WINDOW = max(1, int(os.environ.get("SMSD_RATE_LIMIT_WINDOW", "60")))
+MAX_FORWARDED_FOR_BYTES = 2048
 
 
 def _client_ip(scope: dict[str, Any]) -> str:
-    # Forwarded headers are client-controlled unless a trusted proxy is
-    # explicitly configured. Keep logs consistent with the rate limiter's
-    # direct-connection identity and prevent forged values from entering logs.
+    """Resolve the rate-limit identity from the peer and configured proxy hops."""
     client = scope.get("client")
     peer = str(client[0]) if client and len(client) > 0 and client[0] else "unknown"
     if peer == "unknown" or not TRUSTED_PROXIES:
@@ -175,17 +177,21 @@ def _client_ip(scope: dict[str, Any]) -> str:
         return peer
     if not any(address in network for network in TRUSTED_PROXIES):
         return peer
-    # Only the first (client-most) forwarded address is used, and only when the
-    # direct peer is a trusted proxy.
-    for key, value in scope.get("headers", []):
-        if key.lower() != b"x-forwarded-for":
-            continue
-        first = value.decode("latin-1").split(",")[0].strip()
-        try:
-            candidate = ipaddress.ip_address(first)
-        except ValueError:
-            return peer
-        return str(candidate)
+    forwarded = [value for key, value in scope.get("headers", []) if key.lower() == b"x-forwarded-for"]
+    if len(forwarded) != 1 or len(forwarded[0]) > MAX_FORWARDED_FOR_BYTES:
+        return peer
+    try:
+        # Each trusted proxy adds the address of its actual peer at the right.
+        # Stop at the first hop outside the proxy list. Earlier hops may have
+        # been supplied by that untrusted peer.
+        for hop in reversed(forwarded[0].decode("ascii").split(",")):
+            if "%" in hop:
+                return peer
+            candidate = ipaddress.ip_address(hop.strip())
+            if not any(candidate in network for network in TRUSTED_PROXIES):
+                return str(candidate)
+    except ValueError:
+        return peer
     return peer
 
 
@@ -249,8 +255,10 @@ def _safe_log_path(path: str) -> str:
         "/analyze",
         "/analyze/batch",
         "/feedback",
+        "/metrics",
         "/metrics/distribution",
         "/metrics/operations",
+        "/admin/reload-model",
         "/sw.js",
         "/manifest.webmanifest",
         "/privacy-notice",
@@ -611,34 +619,49 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 _model = None
 _model_lock = threading.Lock()
+_model_monitor_lock = threading.Lock()
 
 
-def get_model():
+def _require_serving_model(bundle: ModelBundle) -> None:
+    if SMSD_ENV == "production" and getattr(bundle, "legacy", False) and not ALLOW_LEGACY_MODEL:
+        raise ModelArtifactError(
+            "Production requires a versioned model bundle with recorded training metadata. "
+            "Train and evaluate a candidate bundle before deployment."
+        )
+
+
+def _activate_model(bundle: ModelBundle) -> None:
+    global _model
+    _require_serving_model(bundle)
+    baseline = prepare_artifact_baseline(
+        MONITOR_BASELINE_PATH,
+        model_version=bundle.version,
+        artifact_sha256=bundle.artifact_sha256,
+        calibrated=bundle.metadata.get("probability_calibrated") is True and not bundle.legacy,
+        ensemble_configured=TRANSFORMER_MODEL_PATH is not None,
+    )
+    with _model_monitor_lock:
+        default_monitor.activate_artifact_baseline(baseline)
+        _model = bundle
+
+
+def get_model() -> ModelBundle:
     """Load the model artifact once (lazy, thread-safe) and reuse it.
 
     Raises ``FileNotFoundError`` / ``ModelArtifactError``; the exception handlers
     below translate those into a 503. Tests may monkeypatch this function or
     ``_model`` to inject an in-memory bundle.
     """
-    global _model
-    if _model is None:
+    bundle = _model
+    if bundle is None:
         with _model_lock:
-            if _model is None:
+            bundle = _model
+            if bundle is None:
                 bundle = load_model()
-                default_monitor.configure_artifact_baseline(
-                    MONITOR_BASELINE_PATH,
-                    model_version=bundle.version,
-                    artifact_sha256=bundle.artifact_sha256,
-                    calibrated=bundle.metadata.get("probability_calibrated") is True and not bundle.legacy,
-                    ensemble_configured=TRANSFORMER_MODEL_PATH is not None,
-                )
-                _model = bundle
-    if SMSD_ENV == "production" and getattr(_model, "legacy", False) and not ALLOW_LEGACY_MODEL:
-        raise ModelArtifactError(
-            "Production requires a versioned model bundle with recorded training metadata. "
-            "Train and evaluate a candidate bundle before deployment."
-        )
-    return _model
+                _activate_model(bundle)
+                return bundle
+    _require_serving_model(bundle)
+    return bundle
 
 
 def reload_model() -> str:
@@ -647,19 +670,10 @@ def reload_model() -> str:
     The candidate is fully loaded and validated before the swap, so a corrupt
     or incompatible bundle never replaces the running model.
     """
-    global _model
-    candidate = load_model()
     with _model_lock:
-        _model = candidate
-    if MONITOR_BASELINE_PATH is not None:
-        default_monitor.configure_artifact_baseline(
-            MONITOR_BASELINE_PATH,
-            model_version=candidate.version,
-            artifact_sha256=candidate.artifact_sha256,
-            calibrated=candidate.metadata.get("probability_calibrated") is True and not candidate.legacy,
-            ensemble_configured=TRANSFORMER_MODEL_PATH is not None,
-        )
-    return _model_version(candidate) or "unknown"
+        candidate = load_model()
+        _activate_model(candidate)
+        return candidate.version
 
 
 def _model_version(model: Any) -> str | None:

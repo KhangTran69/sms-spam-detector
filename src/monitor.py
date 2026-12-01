@@ -14,6 +14,7 @@ import os
 import threading
 from collections import deque
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -216,6 +217,36 @@ def compute_drift(
     }
 
 
+@dataclass(frozen=True)
+class ArtifactBaseline:
+    model_version: str
+    scores: tuple[float, ...]
+    status: str
+    source_kind: str | None
+
+
+def prepare_artifact_baseline(
+    path: Path | None,
+    *,
+    model_version: str,
+    artifact_sha256: str | None,
+    calibrated: bool,
+    ensemble_configured: bool,
+) -> ArtifactBaseline:
+    """Read the candidate reference before replacing the running monitor window."""
+    if path is None:
+        return ArtifactBaseline(model_version, (), "not_configured", None)
+    status = "incompatible_baseline"
+    if calibrated and not ensemble_configured and artifact_sha256:
+        try:
+            scores, source_kind = read_artifact_baseline(path, model_version, artifact_sha256)
+            return ArtifactBaseline(model_version, tuple(scores), "configured", source_kind)
+        except (OSError, ValueError, RecursionError):
+            status = "invalid_baseline"
+    logger.warning("Model monitoring baseline disabled: %s", status)
+    return ArtifactBaseline(model_version, (), status, None)
+
+
 class PredictionMonitor:
     """Thread-safe rolling buffer of prediction score distributions.
 
@@ -252,25 +283,22 @@ class PredictionMonitor:
 
         Bad monitoring configuration is visible but does not prevent inference.
         """
-        scores: list[float] = []
-        status = "not_configured"
-        source_kind = None
-        if path is not None:
-            if not calibrated or ensemble_configured or not artifact_sha256:
-                status = "incompatible_baseline"
-            else:
-                try:
-                    scores, source_kind = read_artifact_baseline(path, model_version, artifact_sha256)
-                    status = "configured"
-                except (OSError, ValueError, RecursionError):
-                    status = "invalid_baseline"
-            if status != "configured":
-                logger.warning("Model monitoring baseline disabled: %s", status)
+        baseline = prepare_artifact_baseline(
+            path,
+            model_version=model_version,
+            artifact_sha256=artifact_sha256,
+            calibrated=calibrated,
+            ensemble_configured=ensemble_configured,
+        )
+        self.activate_artifact_baseline(baseline)
+
+    def activate_artifact_baseline(self, baseline: ArtifactBaseline) -> None:
+        """Replace the active reference and discard scores from the prior bundle."""
         with self._lock:
-            self._baseline_scores = scores
-            self._baseline_status = status
-            self._baseline_model_version = model_version
-            self._baseline_source_kind = source_kind
+            self._baseline_scores = list(baseline.scores)
+            self._baseline_status = baseline.status
+            self._baseline_model_version = baseline.model_version
+            self._baseline_source_kind = baseline.source_kind
             self._scores.clear()
             self._labels.clear()
             self._last_alert_time = None

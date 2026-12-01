@@ -34,6 +34,9 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
     token = env.get("SMSD_METRICS_TOKEN", "")
     if not valid_operator_token(token):
         findings.append("operator_metrics_token_required")
+    admin_token = env.get("SMSD_ADMIN_TOKEN", "")
+    if admin_token and not valid_operator_token(admin_token):
+        findings.append("invalid_operator_admin_token")
     if workers < 1:
         findings.append("invalid_worker_count")
     if env.get("SMSD_TRANSFORMER_MODEL_PATH", "").strip():
@@ -52,6 +55,8 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
         findings.append("fail_closed_rate_limiting_required")
     if not gateway_confirmed:
         findings.append("gateway_attestation_required")
+    if env.get("SMSD_TRUSTED_PROXIES", "").strip():
+        findings.append("direct_peer_identity_required")
     for name, default in (("SMSD_MAX_IN_FLIGHT_WRITES", "16"), ("SMSD_RATE_LIMIT_PER_MINUTE", "60")):
         try:
             if int(env.get(name, default)) <= 0:

@@ -8,18 +8,25 @@ how each test swaps in a deterministic or real model.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from sklearn.base import BaseEstimator, ClassifierMixin
 
 import api.main as api_main
+import api.routes as api_routes
 from api.rate_limiter import RedisRateLimiter
-from src.features import make_model, messages_to_frame
+from src import monitor as monitor_module
+from src.features import FEATURE_VERSION, make_model, messages_to_frame
+from src.monitor import PredictionMonitor
 from src.predict import ModelBundle, analyze_message, load_model
 
 MESSAGES = [
@@ -786,40 +793,157 @@ def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
     assert response.json()["model_version"] == "test-bundle-1.0"
 
 
-def test_monitor_uses_spam_probability_for_both_classes():
-    from api.routes import _record_linear_monitor
-    from src.monitor import default_monitor
+def test_production_reload_requires_one_valid_token(client, monkeypatch):
+    token = "fictional-admin-token-32-characters-minimum"
+    header = "X-SMSD-Admin-Token"
+    monkeypatch.setattr(api_main, "SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", token)
 
-    default_monitor.clear()
-    try:
-        _record_linear_monitor(
-            {"spam_probability": 0.10, "probability": 0.90, "prediction": "ham", "model_path": "linear"}
-        )
-        _record_linear_monitor(
-            {"spam_probability": 0.80, "probability": 0.80, "prediction": "spam", "model_path": "linear"}
-        )
-        metrics = default_monitor.get_metrics()
-        assert metrics["samples_in_window"] == 2
-        assert metrics["spam_ratio"] == pytest.approx(0.5)
-        assert metrics["score_distribution"]["mean"] == pytest.approx(0.45)
-        assert metrics["score_distribution"]["min"] == pytest.approx(0.1)
-        assert metrics["score_distribution"]["max"] == pytest.approx(0.8)
-    finally:
-        default_monitor.clear()
+    reloads = []
+
+    def record_reload():
+        reloads.append(True)
+        return MODEL_VERSION
+
+    monkeypatch.setattr(api_main, "reload_model", record_reload)
+    assert client.post("/admin/reload-model", headers=[(header, token), (header, token)]).status_code == 404
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", "short")
+    assert client.post("/admin/reload-model", headers={header: "short"}).status_code == 404
+    assert reloads == []
 
 
-def test_monitor_keeps_uncalibrated_ensemble_scores_out_of_linear_distribution():
-    from api.routes import _record_linear_monitor
-    from src.monitor import default_monitor
+@pytest.mark.parametrize(
+    "failure", ["missing", "legacy", "sidecar", "sidecar_json", "schema", "threshold", "suspicious_threshold"]
+)
+def test_failed_reload_preserves_running_model_and_private_monitor(tmp_path, monkeypatch, bundle, caplog, failure):
+    token = "fictional-admin-token-32-characters-minimum"
+    artifact = tmp_path / "fictional-private-model-path.pkl"
+    monkeypatch.setenv("SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "ALLOW_LEGACY_MODEL", False)
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", token)
+    monkeypatch.setattr(api_main, "_model", bundle)
+    monkeypatch.setenv("SMSD_MODEL_PATH", str(artifact))
+    monkeypatch.delenv("SMSD_MODEL_SHA256", raising=False)
+    monkeypatch.delenv("SMSD_MODEL_METADATA_PATH", raising=False)
+    monitor = PredictionMonitor()
+    monitor.record(0.1, "ham")
+    monkeypatch.setattr(api_main, "default_monitor", monitor)
 
-    default_monitor.clear()
-    try:
-        _record_linear_monitor({"probability": 0.9, "prediction": "spam", "model_path": "ensemble"})
-        assert default_monitor.get_metrics()["samples_in_window"] == 0
-        _record_linear_monitor({"spam_probability": 0.8, "prediction": "spam", "model_path": "linear"})
-        assert default_monitor.get_metrics()["samples_in_window"] == 1
-    finally:
-        default_monitor.clear()
+    if failure != "missing":
+        payload = {**bundle.metadata, "feature_version": FEATURE_VERSION, "model": bundle.pipeline}
+        if failure == "schema":
+            payload["artifact_schema_version"] = float("inf")
+        elif failure in {"threshold", "suspicious_threshold"}:
+            payload[failure] = "fictional-private-invalid-metadata"
+        joblib.dump(bundle.pipeline if failure == "legacy" else payload, artifact)
+        digest = "0" * 64 if failure == "sidecar" else hashlib.sha256(artifact.read_bytes()).hexdigest()
+        sidecar = "[" * 2000 + "]" * 2000 if failure == "sidecar_json" else json.dumps({"artifact_sha256": digest})
+        artifact.with_suffix(".metadata.json").write_text(sidecar, encoding="utf-8")
+
+    with TestClient(api_main.app) as test_client:
+        response = test_client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": token})
+        assert_error_schema(response, 503, "model_unavailable")
+        assert response.headers["cache-control"] == "no-store"
+        assert test_client.get("/ready").json()["model_version"] == bundle.version
+
+    assert api_main.get_model() is bundle
+    assert monitor.get_metrics()["samples_in_window"] == 1
+    assert "fictional-private-" not in response.text
+    assert "fictional-private-" not in caplog.text
+
+
+def test_reload_drops_in_flight_scores_from_replaced_bundle(monkeypatch, bundle, tmp_path):
+    # The version string can stay the same even when different bytes are loaded.
+    replacement = make_bundle(fixed_pipeline(0.1), version=bundle.version)
+    replacement.artifact_sha256 = "a" * 64
+    replacement.metadata["probability_calibrated"] = True
+    test_monitor = PredictionMonitor()
+    token = "fictional-reload-token-for-in-flight-test"
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", token)
+    monkeypatch.setattr(api_main, "_model", bundle)
+    monkeypatch.setattr(api_main, "MONITOR_BASELINE_PATH", tmp_path / "fictional-baseline.json")
+    monkeypatch.setattr(api_main, "default_monitor", test_monitor)
+    started = threading.Event()
+    finish_old = threading.Event()
+    validating = threading.Event()
+    finish_validation = threading.Event()
+
+    def pause_baseline_read(path, model_version, artifact_sha256):
+        validating.set()
+        assert finish_validation.wait(timeout=5)
+        return [0.1] * 50, "synthetic_diagnostic"
+
+    def paused_analysis(message, *, model, **kwargs):
+        if message == "First fictional message":
+            started.set()
+            assert finish_old.wait(timeout=5)
+        return analyze_message(message, model=model, **kwargs)
+
+    monkeypatch.setattr(monitor_module, "read_artifact_baseline", pause_baseline_read)
+    monkeypatch.setattr(api_main, "load_model", lambda: replacement)
+    monkeypatch.setattr(api_routes, "analyze_message", paused_analysis)
+    test_monitor.record(0.9, "spam")
+    with TestClient(api_main.app) as test_client, ThreadPoolExecutor(max_workers=2) as executor:
+        old = executor.submit(test_client.post, "/analyze", json={"message": "First fictional message"})
+        try:
+            assert started.wait(timeout=5)
+            reload = executor.submit(test_client.post, "/admin/reload-model", headers={"X-SMSD-Admin-Token": token})
+            assert validating.wait(timeout=5)
+            during_reload = test_client.post("/analyze", json={"message": "Fictional message during reload"})
+            assert during_reload.json()["prediction"] == "spam"
+            finish_validation.set()
+            assert reload.result(timeout=5).status_code == 200
+            new = test_client.post("/analyze", json={"message": "Fictional message after reload"})
+            assert new.json()["prediction"] == "ham"
+        finally:
+            finish_validation.set()
+            finish_old.set()
+        assert old.result(timeout=5).json()["prediction"] == "spam"
+        metrics = test_client.get("/metrics/distribution").json()
+        monkeypatch.setattr(api_main, "MONITOR_BASELINE_PATH", None)
+        assert test_client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": token}).status_code == 200
+        without_baseline = test_client.get("/metrics/distribution").json()
+
+    assert metrics["baseline_model_version"] == replacement.version
+    assert metrics["baseline_status"] == "configured"
+    assert metrics["samples_in_window"] == 1
+    assert metrics["score_distribution"]["mean"] == pytest.approx(0.1)
+    assert without_baseline["baseline_status"] == "not_configured"
+    assert without_baseline["samples_in_window"] == 0
+
+
+def test_monitor_uses_spam_probability_for_both_classes(monkeypatch, bundle):
+    monitor = PredictionMonitor()
+    monkeypatch.setattr(api_main, "_model", bundle)
+    monkeypatch.setattr(api_main, "default_monitor", monitor)
+    api_routes._record_linear_monitor(
+        bundle,
+        [
+            {"spam_probability": 0.10, "probability": 0.90, "prediction": "ham", "model_path": "linear"},
+            {"spam_probability": 0.80, "probability": 0.80, "prediction": "spam", "model_path": "linear"},
+        ],
+    )
+    metrics = monitor.get_metrics()
+    assert metrics["samples_in_window"] == 2
+    assert metrics["spam_ratio"] == pytest.approx(0.5)
+    assert metrics["score_distribution"]["mean"] == pytest.approx(0.45)
+    assert metrics["score_distribution"]["min"] == pytest.approx(0.1)
+    assert metrics["score_distribution"]["max"] == pytest.approx(0.8)
+
+
+def test_monitor_keeps_uncalibrated_ensemble_scores_out_of_linear_distribution(monkeypatch, bundle):
+    monitor = PredictionMonitor()
+    monkeypatch.setattr(api_main, "_model", bundle)
+    monkeypatch.setattr(api_main, "default_monitor", monitor)
+    api_routes._record_linear_monitor(
+        bundle,
+        [
+            {"probability": 0.9, "prediction": "spam", "model_path": "ensemble"},
+            {"spam_probability": 0.8, "prediction": "spam", "model_path": "linear"},
+        ],
+    )
+    assert monitor.get_metrics()["samples_in_window"] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -929,6 +1053,27 @@ def test_trusted_proxy_ignores_forged_chain_when_peer_is_untrusted(monkeypatch):
     assert api_main._client_ip(scope) == "192.0.2.55"
 
 
+@pytest.mark.parametrize(
+    ("forwarded", "identity"),
+    [
+        ([b"203.0.113.2, 198.51.100.10, 192.0.2.11"], "198.51.100.10"),
+        ([b"2001:db8::1, 192.0.2.11"], "2001:db8::1"),
+        ([b"198.51.100.10", b"192.0.2.11"], "192.0.2.10"),
+        ([b"192.0.2.11"], "192.0.2.10"),
+        ([b"unknown"], "192.0.2.10"),
+    ],
+)
+def test_trusted_proxy_uses_the_nearest_untrusted_hop(monkeypatch, forwarded, identity):
+    import ipaddress
+
+    monkeypatch.setattr(api_main, "TRUSTED_PROXIES", (ipaddress.ip_network("192.0.2.0/24"),))
+    scope = {
+        "client": ("192.0.2.10", 1234),
+        "headers": [(b"x-forwarded-for", value) for value in forwarded],
+    }
+    assert api_main._client_ip(scope) == identity
+
+
 def test_request_id_rejects_log_control_characters():
     scope = {"headers": [(b"x-request-id", b"trusted-id\nforged-log-entry")]}
 
@@ -1021,18 +1166,20 @@ def test_v1_versioned_routes(client):
     assert "risk_band" in analyze.json()
 
 
-def test_distribution_metrics_endpoint(client):
+def test_distribution_metrics_endpoint(client, monkeypatch):
+    monkeypatch.setattr(api_main, "default_monitor", PredictionMonitor())
+    assert client.post("/predict", json={"message": "Fictional metrics sample"}).status_code == 200
+
     res_root = client.get("/metrics/distribution")
     assert res_root.status_code == 200
     data_root = res_root.json()
     assert "score_distribution" in data_root
     assert "spam_ratio" in data_root
+    assert data_root["samples_in_window"] == 1
 
     res_v1 = client.get("/v1/metrics/distribution")
     assert res_v1.status_code == 200
-    data_v1 = res_v1.json()
-    assert "score_distribution" in data_v1
-    assert data_v1["samples_in_window"] >= 1
+    assert res_v1.json() == data_root
 
 
 def test_operations_metrics_report_coarse_counts_without_sensitive_text(client):
@@ -1302,7 +1449,7 @@ def test_missing_ui_entry_asset_returns_clear_service_error(client, monkeypatch,
 
 
 def test_lazy_model_load_initializes_version_bound_monitor(tmp_path, monkeypatch, bundle):
-    from src.monitor import BASELINE_SCORE_SEMANTICS, PredictionMonitor
+    from src.monitor import BASELINE_SCORE_SEMANTICS
 
     bundle.artifact_sha256 = "a" * 64
     bundle.metadata["probability_calibrated"] = True
@@ -1520,7 +1667,7 @@ def test_default_admission_capacity_under_repeated_concurrent_waves(monkeypatch)
     assert snapshot["outcomes"]["service_busy"] == 24
 
 
-@pytest.mark.parametrize("path", ["/metrics/operations", "/v1/metrics/distribution"])
+@pytest.mark.parametrize("path", ["/metrics", "/v1/metrics", "/metrics/operations", "/v1/metrics/distribution"])
 def test_production_metrics_refuse_duplicate_tokens(client, monkeypatch, path):
     monkeypatch.setattr(api_main, "SMSD_ENV", "production")
     monkeypatch.setattr(api_main, "METRICS_TOKEN", "fictional-operator-token-for-duplicate-test")
