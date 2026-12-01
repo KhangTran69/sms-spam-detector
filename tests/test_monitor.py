@@ -204,3 +204,43 @@ def test_write_reference_rejects_invalid_inputs_before_creating_file(tmp_path):
         with pytest.raises(ValueError):
             write_artifact_baseline(path, "fixture", digest, source, scores)
         assert not path.exists()
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_record_refuses_non_finite_scores(bad):
+    """A non-finite score must not enter the window or poison the statistics."""
+    monitor = PredictionMonitor()
+    monitor.record(0.25, "ham")
+    monitor.record(0.75, "spam")
+    monitor.record(bad, "spam")
+
+    metrics = monitor.get_metrics()
+    assert metrics["samples_in_window"] == 2
+    assert metrics["rejected_scores"] == 1
+    summary = metrics["score_distribution"]
+    assert summary["mean"] == pytest.approx(0.5)
+    assert summary["min"] == pytest.approx(0.25)
+    assert summary["max"] == pytest.approx(0.75)
+    json.dumps(metrics, allow_nan=False)
+
+
+def test_record_stays_clean_after_a_refused_score():
+    monitor = PredictionMonitor()
+    monitor.record(float("nan"), "ham")
+    monitor.record(0.9, "spam")
+    monitor.record(0.1, "ham")
+
+    metrics = monitor.get_metrics()
+    assert metrics["samples_in_window"] == 2
+    assert metrics["rejected_scores"] == 1
+    assert metrics["spam_ratio"] == pytest.approx(0.5)
+    json.dumps(metrics, allow_nan=False)
+
+
+def test_clear_resets_rejected_scores():
+    monitor = PredictionMonitor()
+    monitor.record(float("inf"), "spam")
+    assert monitor.get_metrics()["rejected_scores"] == 1
+
+    monitor.clear()
+    assert monitor.get_metrics()["rejected_scores"] == 0
