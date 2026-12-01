@@ -36,7 +36,7 @@ dependency weight, and compute that belong to the owner's budget.
 - The donation-intake, consented-split, and one-shot sealed-test workflows are
   implemented and rehearsed with synthetic data only.
 
-## Pending, with a default: the bwandowando corpus (opened 2026-12-01)
+## Open ruling with an expiry: the bwandowando corpus (opened 2026-12-01)
 
 The `bwandowando/philippine-spam-sms-messages` corpus was STOPPED on
 2026-11-28 under the gap-closure brief's per-corpus stop clause: its
@@ -57,4 +57,4 @@ options and their costs are on one page in
 After that date the corpus is recorded as out of scope for this program, and
 re-opening it needs a *new* dated owner decision rather than a continuation of
 this open question. The default is written down so that silence has consequence:
-it becomes a decision on the record rather than an indefinite pending state.
+it becomes a decision on the record rather than an open question without a date.
