@@ -89,7 +89,7 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
-pydantic==2.14.1
+pydantic==2.14.4
     # via
     #   philippine-sms-spam-detector (pyproject.toml)
     #   fastapi
