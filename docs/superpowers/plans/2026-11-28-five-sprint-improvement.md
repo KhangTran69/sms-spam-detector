@@ -42,7 +42,7 @@
 **Interfaces:**
 - Produces: a Docker `CMD` that includes `--no-access-log`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_dockerfile_disables_uvicorn_access_log() -> None:
@@ -54,24 +54,24 @@ def test_dockerfile_disables_uvicorn_access_log() -> None:
     )
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_dockerfile_disables_uvicorn_access_log -q`
 Expected: FAIL because the Docker CMD lacks `--no-access-log`.
 
-- [ ] **Step 3: Add `--no-access-log` to the Docker CMD**
+- [x] **Step 3: Add `--no-access-log` to the Docker CMD**
 
 Change the final CMD to:
 ```dockerfile
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_dockerfile_disables_uvicorn_access_log -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Dockerfile tests/test_repo_hygiene.py
@@ -89,7 +89,7 @@ git commit -m "fix: keep container access logs content-free"
 **Interfaces:**
 - Produces: docs that describe the actual feedback contract, candidate list, message limit, artifact name, and opt-in run logging.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_architecture_docs_do_not_describe_unimplemented_behavior() -> None:
@@ -106,12 +106,12 @@ def test_architecture_docs_do_not_describe_unimplemented_behavior() -> None:
         assert stale not in architecture, f"stale architecture claim: {stale}"
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_architecture_docs_do_not_describe_unimplemented_behavior -q`
 Expected: FAIL on the first stale claim.
 
-- [ ] **Step 3: Rewrite the stale sections**
+- [x] **Step 3: Rewrite the stale sections**
 
 Update `docs/ARCHITECTURE.md` to say:
 - deduplication lives in `src/data.py` / `src/dataset_loading.py`;
@@ -126,12 +126,12 @@ Update `README.md` to name the current benchmark report or remove the stale
 "latest" commit claim. Update `docs/IMPROVEMENT_EXECUTION.md` with the current
 test count and date, or mark the older numbers as historical.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_architecture_docs_do_not_describe_unimplemented_behavior -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/ARCHITECTURE.md README.md docs/IMPROVEMENT_EXECUTION.md tests/test_repo_hygiene.py
@@ -148,7 +148,7 @@ git commit -m "docs: align architecture claims with runtime behavior"
 - Consumes: `verify_artifact_sidecar(..., require_hash=...)`.
 - Produces: `load_model` rejects a missing sidecar hash when `SMSD_ENV=production`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_production_requires_verified_model_sidecar(tmp_path, monkeypatch):
@@ -159,12 +159,12 @@ def test_production_requires_verified_model_sidecar(tmp_path, monkeypatch):
         load_model(path)
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_model.py::test_production_requires_verified_model_sidecar -q`
 Expected: FAIL because the missing sidecar only produces a warning.
 
-- [ ] **Step 3: Make production require the sidecar hash**
+- [x] **Step 3: Make production require the sidecar hash**
 
 In `load_model`, require a hash when the environment is production:
 ```python
@@ -172,12 +172,12 @@ require_hash = bool(metadata_path_value) or os.environ.get("SMSD_ENV", "").strip
 ```
 Pass that value to `verify_artifact_sidecar`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_model.py::test_production_requires_verified_model_sidecar -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/predict.py tests/test_model.py
@@ -218,7 +218,7 @@ git commit -m "docs: correct threshold selection description"
 **Interfaces:**
 - Produces: `make feedback-summary`, `make triage-feedback`, and `smsd-feedback` / `smsd-triage` entry points.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_feedback_targets_are_wired() -> None:
@@ -230,23 +230,23 @@ def test_feedback_targets_are_wired() -> None:
     assert 'smsd-triage = "src.active_learning:main"' in pyproject
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_feedback_targets_are_wired -q`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the targets and entry points**
+- [x] **Step 3: Add the targets and entry points**
 
 Add Makefile targets that run `python -m src.feedback` and
 `python -m src.active_learning` with an optional `PATH` variable. Add the
 two `[project.scripts]` entries.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_feedback_targets_are_wired -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Makefile pyproject.toml tests/test_repo_hygiene.py
@@ -263,7 +263,7 @@ git commit -m "feat: expose feedback triage workflows"
 **Interfaces:**
 - Produces: scheduled and pull-request dependency/security checks without repository secrets.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_security_workflow_and_dependabot_exist() -> None:
@@ -275,23 +275,23 @@ def test_security_workflow_and_dependabot_exist() -> None:
     assert "pip" in dependabot and "npm" in dependabot
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_security_workflow_and_dependabot_exist -q`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the workflow and Dependabot config**
+- [x] **Step 3: Add the workflow and Dependabot config**
 
 Create a least-privilege security workflow that installs dependencies and runs
 `python -m pip_audit -r requirements.txt` plus `npm audit --omit=dev`.
 Add weekly Dependabot updates for pip and npm.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_security_workflow_and_dependabot_exist -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add .github/dependabot.yml .github/workflows/security.yml tests/test_repo_hygiene.py
@@ -307,7 +307,7 @@ git commit -m "ci: add dependency and security checks"
 **Interfaces:**
 - Produces: `check_budget(result: dict, *, max_p95_ms: float, max_load_ms: float) -> list[str]`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_performance_budget_rejects_slow_p95():
@@ -317,22 +317,22 @@ def test_performance_budget_rejects_slow_p95():
     assert check_budget(result, max_p95_ms=25.0, max_load_ms=500.0)
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_performance_benchmark.py::test_performance_budget_rejects_slow_p95 -q`
 Expected: FAIL with an import error.
 
-- [ ] **Step 3: Implement the checker**
+- [x] **Step 3: Implement the checker**
 
 Read the benchmark JSON, compare p95 and load time, print failures, and exit 1
 when a budget is exceeded. Use generous defaults suitable for CI.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_performance_benchmark.py::test_performance_budget_rejects_slow_p95 -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/check_performance_budget.py tests/test_performance_benchmark.py
@@ -345,25 +345,25 @@ git commit -m "test: add an inference performance budget"
 - Modify: `pyproject.toml`
 - Modify: `tests/test_repo_hygiene.py`
 
-- [ ] **Step 1: Update the expected floor in the repo hygiene test**
+- [x] **Step 1: Update the expected floor in the repo hygiene test**
 
 Change the expected `--cov-fail-under` value from 78 to 82.
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `python -m pytest tests/test_repo_hygiene.py::test_pyproject_configures_pytest_ruff_and_mypy -q`
 Expected: FAIL because pyproject still says 78.
 
-- [ ] **Step 3: Raise the floor**
+- [x] **Step 3: Raise the floor**
 
 Set `--cov-fail-under=82` in `pyproject.toml`.
 
-- [ ] **Step 4: Run the full suite**
+- [x] **Step 4: Run the full suite**
 
 Run: `python -m pytest -q`
 Expected: PASS with coverage at or above 82%.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add pyproject.toml tests/test_repo_hygiene.py
@@ -383,7 +383,7 @@ git commit -m "test: raise the coverage ratchet to 82 percent"
 - Produces: artifact key `monitor_baseline_scores` (list of floats) and a
   `configure_monitor(bundle)` helper in `api.main`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_model_load_configures_monitor_baseline(monkeypatch, bundle):
@@ -399,24 +399,24 @@ def test_model_load_configures_monitor_baseline(monkeypatch, bundle):
     default_monitor.clear()
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_api.py::test_model_load_configures_monitor_baseline -q`
 Expected: FAIL because the monitor is never configured.
 
-- [ ] **Step 3: Store and load the baseline**
+- [x] **Step 3: Store and load the baseline**
 
 In `src/train.py`, add
 `"monitor_baseline_scores": [round(float(value), 6) for value in val_probabilities[:1000]]`
 to the artifact. In `api/main.py`, import `default_monitor`, add
 `configure_monitor(bundle)`, and call it after a successful `load_model`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_api.py::test_model_load_configures_monitor_baseline -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/train.py api/main.py tests/test_api.py
@@ -601,26 +601,26 @@ git commit -m "security: harden container defaults"
 **Files:**
 - Test: `tests/test_web_contract.py::test_i18n_languages_have_the_same_keys`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Parse the `I18N` object from `api/web/i18n.js` with a small Node script or
 regex and assert `set(I18N.en) == set(I18N.taglish)`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_web_contract.py::test_i18n_languages_have_the_same_keys -q`
 Expected: FAIL if any key is missing.
 
-- [ ] **Step 3: Add missing keys or fix the test parser**
+- [x] **Step 3: Add missing keys or fix the test parser**
 
 Use the existing web-contract test helpers to read the module.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `python -m pytest tests/test_web_contract.py::test_i18n_languages_have_the_same_keys -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tests/test_web_contract.py api/web/i18n.js
