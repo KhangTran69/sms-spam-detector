@@ -238,6 +238,7 @@ class PredictionMonitor:
         self._baseline_status = "configured" if self._baseline_scores else "not_configured"
         self._baseline_model_version: str | None = None
         self._baseline_source_kind: str | None = None
+        self._rejected_scores = 0
 
     def configure_artifact_baseline(
         self,
@@ -274,6 +275,7 @@ class PredictionMonitor:
             self._scores.clear()
             self._labels.clear()
             self._last_alert_time = None
+            self._rejected_scores = 0
             self._events_since_check = 0
 
     def set_baseline(self, scores: Sequence[float]) -> None:
@@ -285,9 +287,24 @@ class PredictionMonitor:
             self._baseline_source_kind = None
 
     def record(self, score: float, label: str) -> None:
-        """Record an inference event's calibrated probability score and predicted label."""
+        """Record an inference event's calibrated probability score and predicted label.
+
+        A non-finite score (NaN or infinity) is refused rather than stored. One
+        such value poisons every statistic in the rolling window: mean, std,
+        min, max and all percentiles become NaN and stay NaN until the value
+        ages out, and the content-free exposition then emits a JSON ``NaN``
+        token that strict parsers reject. Refusals are counted so a monitor gone
+        blind is visible rather than silently degraded. The count is a plain
+        integer, never a score, so it cannot leak model or user information.
+        """
+        value = float(score)
+        if not math.isfinite(value):
+            with self._lock:
+                self._rejected_scores += 1
+            logger.warning("Refused a non-finite prediction score; check the model output path")
+            return
         with self._lock:
-            self._scores.append(float(score))
+            self._scores.append(value)
             self._labels.append(str(label))
 
             # Bound the cost of background drift calculations.
@@ -328,6 +345,7 @@ class PredictionMonitor:
             "baseline_status": baseline_status,
             "baseline_model_version": baseline_model_version,
             "baseline_source_kind": baseline_source_kind,
+            "rejected_scores": self._rejected_scores,
         }
 
         if baseline:
@@ -352,6 +370,7 @@ class PredictionMonitor:
             self._labels.clear()
             self._events_since_check = 0
             self._last_alert_time = None
+            self._rejected_scores = 0
 
 
 # Default singleton monitor

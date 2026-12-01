@@ -770,7 +770,33 @@ def test_prometheus_metrics_are_content_free(client):
     assert "smsd_requests_total" in body
     assert "smsd_latency_p95_ms" in body
     assert "smsd_drift_status" in body
+    assert "smsd_rejected_scores" in body
     assert "message" not in body.lower()
+
+
+def test_prometheus_exposition_stays_parseable_after_a_bad_score(client):
+    """A non-finite score must be refused, not leak a NaN/inf token into the text."""
+    from src.monitor import default_monitor
+
+    default_monitor.clear()
+    try:
+        default_monitor.record(float("nan"), "ham")
+        default_monitor.record(float("inf"), "spam")
+        default_monitor.record(0.4, "ham")
+
+        response = client.get("/metrics")
+
+        assert response.status_code == 200
+        body = response.text
+        forbidden_tokens = {"nan", "inf", "-inf"}
+        values = [line for line in body.splitlines() if line and not line.startswith("#")]
+        assert values
+        for line in values:
+            value = line.rsplit(" ", 1)[-1]
+            assert value not in forbidden_tokens, f"non-finite token in exposition: {line}"
+        assert "smsd_rejected_scores 2" in body
+    finally:
+        default_monitor.clear()
 
 
 def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
