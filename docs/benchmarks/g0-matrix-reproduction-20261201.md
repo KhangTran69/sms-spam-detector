@@ -72,3 +72,39 @@ this host, from committed files only.
 **Explicitly not claimed:** Windows, macOS x86, any interpreter below 3.11, or a
 machine without `uv`. "Reproduces on this host from committed files" is the whole
 of the claim.
+
+## Rejected: an "installed pins match the constraint file" doctor check (2026-12-01)
+
+A candidate hardening - `doctor` WARNs when installed versions disagree with
+`constraints/py{version}.txt` - was implemented, exercised, and discarded
+unmerged. Recorded so it is not re-derived.
+
+**Why it was attempted.** `make doctor`'s `python-constraints` line only checks
+that a file *exists* for the running interpreter. On a 3.13 machine, running the
+README Quickstart's `py3.12.txt` step reports `OK`.
+
+**What the exercise showed.**
+
+- The tiers are effectively congruent for this purpose: `py3.12.txt` and
+  `py3.13.txt` pin identical versions for every shared package; 3.11 differs
+  only by `tomli` (3.11-only backport) and four transitive versions. Installing
+  the "wrong" file therefore produces the same environment, so the file-existence
+  check is not currently masking a real difference. This is why it was not
+  urgent.
+- A version comparison cannot tell which tier built an environment anyway, and
+  produces false warnings: the dev environment legitimately carries
+  `httpx2`, `httpcore2`, `truststore` and newer `certifi`,
+  `mypy`, `pandas` from `.[dev]` extra resolution that no constraint file pins.
+- The check would false-WARN on a correctly-built environment and still miss
+  a genuinely mis-tiered one, which is the opposite of what a gate is for.
+
+**What to do instead, if this ever matters.** Have `make dev-install` (and the
+install path a contributor uses) print the tier file it consumed, and keep that
+in the tool's own output. Attribution at the point of build beats reconstruction
+at the point of diagnosis. Not implemented here - it is a small change with no
+current failure behind it.
+
+**Related signal, already covered elsewhere.** If a pin genuinely drifts, the
+existing CI matrix (three interpreters, `make lint typecheck test`, dependency
+audit) fails on the tier that would break, which is a stronger signal than a
+local WARN.
