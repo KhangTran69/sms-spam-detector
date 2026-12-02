@@ -52,10 +52,11 @@ def _create_mock_bundle() -> ModelBundle:
     """Create a mock ModelBundle for testing."""
     mock_pipeline = Mock(spec=BaseEstimator)
     # Add required attributes
-    mock_pipeline.predict_proba = Mock(return_value=np.array([[0.3, 0.7], [0.8, 0.2]]))
+    # Return proper probabilities for 3 messages, sums to 1.0
+    mock_pipeline.predict_proba = Mock(return_value=np.array([[0.3, 0.7], [0.8, 0.2], [0.6, 0.4]]))
     mock_pipeline.classes_ = ["ham", "spam"]
     mock_pipeline.fit = Mock()
-    mock_pipeline.predict = Mock(return_value=np.array(["ham", "spam"]))
+    mock_pipeline.predict = Mock(return_value=np.array(["ham", "spam", "ham"]))
     
     return ModelBundle(
         pipeline=mock_pipeline,
@@ -172,18 +173,24 @@ def test_threshold_diagnostic_no_meta() -> None:
     bundle.metadata = {}
     result = _threshold_diagnostic(bundle, 0.6)
     assert "artifact_threshold" in result
-    assert result["artifact_threshold"] is None
+    # The function returns bundle.threshold which defaults to 0.5
+    assert result["artifact_threshold"] == 0.5
 
 
 # Test suite for _cv_robust_threshold_status
 def test_cv_robust_threshold_status() -> None:
     """Test _cv_robust_threshold_status function."""
-    bundle = _create_mock_bundle()
-    bundle.metadata = {"threshold": 0.5}
-    result = _cv_robust_threshold_status(bundle, 0.55, 0.5)
-    assert isinstance(result, dict)
-    assert "status" in result
-    assert "difference" in result
+    # The function takes (artifact_threshold, candidate, decided_threshold, decision)
+    # Not (bundle, candidate, decided_threshold)
+    decision = {
+        "policy": "cv-robust",
+        "adopted": True,
+        "candidate_threshold": 0.55,
+        "threshold": 0.5
+    }
+    result = _cv_robust_threshold_status(0.5, 0.55, 0.5, decision)
+    assert isinstance(result, str)  # Returns a string, not a dict
+    assert len(result) > 0
 
 
 # Test suite for _metadata_threshold
@@ -222,6 +229,10 @@ def test_format_metrics() -> None:
         "precision": 0.85,
         "recall": 0.90,
         "f1": 0.875,
+        "accuracy": 0.88,
+        "fp": 5,
+        "fn": 3,
+        "support": 100,
         "confidence_intervals_95": {
             "precision": [0.80, 0.90],
             "recall": [0.85, 0.95]
@@ -230,14 +241,26 @@ def test_format_metrics() -> None:
     result = _format_metrics("test", metrics)
     assert isinstance(result, str)
     assert "test" in result
-    assert "85.0%" in result or "85%" in result
+    assert "0.8500" in result  # The function formats as 0.8500, not 85%
 
 
 # Test suite for _split_from_artifact
 def test_split_from_artifact() -> None:
     """Test _split_from_artifact function."""
     bundle = _create_mock_bundle()
-    dataset = _create_test_dataset()
+    # Create a larger dataset for splitting (needs at least 6 messages)
+    frame = pd.DataFrame({
+        "message": [f"Test message {i}" for i in range(10)],
+        "label": ["ham", "spam"] * 5,
+        "group": [f"g{i}" for i in range(10)],
+        "category": ["personal", "promo"] * 5,
+        "language": ["english", "taglish"] * 5,
+    })
+    records = [
+        FileRecord(path=f"test{i}.txt", role="test", sha256=f"hash{i}", rows_in=1, rows_loaded=1, duplicates_removed=0)
+        for i in range(10)
+    ]
+    dataset = Dataset(frame=frame, records=records)
     overrides = {}
     result = _split_from_artifact(bundle, dataset, overrides)
     assert hasattr(result, "train_idx")
@@ -248,16 +271,28 @@ def test_split_from_artifact() -> None:
 def test_split_from_artifact_with_overrides() -> None:
     """Test _split_from_artifact with index overrides."""
     bundle = _create_mock_bundle()
-    dataset = _create_test_dataset()
+    # Create a larger dataset for splitting
+    frame = pd.DataFrame({
+        "message": [f"Test message {i}" for i in range(10)],
+        "label": ["ham", "spam"] * 5,
+        "group": [f"g{i}" for i in range(10)],
+        "category": ["personal", "promo"] * 5,
+        "language": ["english", "taglish"] * 5,
+    })
+    records = [
+        FileRecord(path=f"test{i}.txt", role="test", sha256=f"hash{i}", rows_in=1, rows_loaded=1, duplicates_removed=0)
+        for i in range(10)
+    ]
+    dataset = Dataset(frame=frame, records=records)
     overrides = {
-        "train_indices": [0],
-        "validation_indices": [1],
-        "test_indices": [2]
+        "train_indices": [0, 1, 2],
+        "validation_indices": [3, 4],
+        "test_indices": [5, 6]
     }
     result = _split_from_artifact(bundle, dataset, overrides)
-    assert list(result.train_idx) == [0]
-    assert list(result.val_idx) == [1]
-    assert list(result.test_idx) == [2]
+    assert list(result.train_idx) == [0, 1, 2]
+    assert list(result.val_idx) == [3, 4]
+    assert list(result.test_idx) == [5, 6]
 
 
 # Test suite for _data_hash_warnings
