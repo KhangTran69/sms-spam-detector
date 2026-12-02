@@ -101,3 +101,26 @@ outputs establishes field performance.
 | B2 | Open | Blocked on consented development rows |
 | B3 | Open | Blocked on consented development rows |
 | B4 | Open | Diagnostic re-run when approved local snapshots exist |
+
+## Dated addendum 2026-12-02 — B1 reproduced on the archived candidate
+
+The reproduction command below was run against the archived candidate bundle
+on 2026-12-02 with the independent pin
+`SMSD_MODEL_SHA256=732cad3898b3d4bb255ef7ae47f46bff3edff220d58de8a24d3265cc1c55bca7`
+(`models/spam_detector_v2_1_candidate.pkl`, artifact SHA-256 matches the pin).
+The archived candidate's own run is now recorded; the earlier 2026-11-30 note
+said it "still needs its own run". Exit code 1 (regression) is the expected
+outcome for the archived candidate, not a fix or a gate change.
+
+- Base run (24 synthetic `bank_phishing` spam fixtures, threshold 0.50):
+  candidate false negatives **13**, incumbent false negatives **0** —
+  `status: "regression"`, `support: 24`, fixture SHA-256
+  `ec5ff937…` (tracked holdout digest).
+- Hard-negative run (`--include-hard-negatives`, pinned synthetic challenge
+  set `6568bca9…`): OTP false positives **0 of 5**, government false
+  positives **3 of 6**, at the same threshold. Diagnostic only; these are
+  challenge fixtures, not field numbers.
+
+Status remains **Open**: the archived candidate still misses half of a
+synthetic phishing family — promotion of this candidate is blocked on an
+owner decision or a future candidate that meets the B1 closing evidence.

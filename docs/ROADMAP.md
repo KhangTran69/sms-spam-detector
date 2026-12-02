@@ -622,3 +622,9 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   64 near-duplicate candidates (single-inbox publisher lineage); the
   uci–tagalog pair carries the recorded cross-source label conflict.
   Diagnostic only; no development split, model, or release change.
+- B1: the archived v2.1.0 candidate's own run is now recorded (2026-12-02):
+  13 of 24 synthetic bank_phishing false negatives at 0.50 — the recorded
+  54.2% regression reproduces; hard-negative OTP 0/5, government 3/6
+  (synthetic challenge only). Addendum in
+  [v2-1-0-known-regressions-20261130.md](benchmarks/v2-1-0-known-regressions-20261130.md).
+  No promotion, no gate change.
