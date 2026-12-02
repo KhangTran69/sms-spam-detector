@@ -79,7 +79,7 @@ export function createApiClient({
   }
 
   async function parseResponse(response) {
-    let data = null;
+    let data;
     try {
       data = await response.json();
     } catch (error) {

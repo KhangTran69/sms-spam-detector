@@ -757,7 +757,7 @@ function renderSafetyGuidance(container, analysis, idPrefix = "single") {
   copyStatus.setAttribute("role", "status");
   copyStatus.setAttribute("aria-live", "polite");
   copy.addEventListener("click", async () => {
-    let copied = false;
+    let copied;
     try {
       await navigator.clipboard.writeText(guidanceRecommendations(state).join("\n"));
       copied = true;
@@ -833,7 +833,7 @@ async function copySummary() {
   const status = $("copy-status");
   if (!analysis) return;
   const text = buildSummaryText(analysis);
-  let copied = false;
+  let copied;
   try {
     await navigator.clipboard.writeText(text);
     copied = true;
