@@ -786,4 +786,3 @@ def test_documentation_drift_guards_are_wired_into_make_and_ci() -> None:
     workflow = _text(".github/workflows/ci.yml")
     for script in ("check_headline_claims.py", "check_docs_index.py", "check_model_card.py"):
         assert script in workflow, f"CI must run {script}"
-
