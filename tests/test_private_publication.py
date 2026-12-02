@@ -52,3 +52,39 @@ def test_shared_stage_refused(tmp_path):
     with pytest.raises(ValueError, match="unshared"):
         storage.publish_private_file(stage, tmp_path / "output.csv")
     assert not (tmp_path / "output.csv").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+def test_permissive_existing_directory_is_rejected_without_chmod(tmp_path):
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o755)
+    directory.chmod(0o755)
+
+    with pytest.raises(ValueError, match="restrictive permissions"):
+        storage.ensure_private_directory(directory)
+
+    assert directory.stat().st_mode & 0o777 == 0o755, "existing directories must not be chmodded"
+
+
+def test_staging_and_destination_must_share_a_directory(tmp_path):
+    stage = _stage(tmp_path / ".stage")
+    other = tmp_path / "other"
+    other.mkdir(mode=0o700)
+
+    with pytest.raises(ValueError, match="share a directory"):
+        storage.publish_private_file(stage, other / "output.csv")
+
+    assert stage.exists()
+    assert not (other / "output.csv").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission semantics")
+def test_permissive_staging_file_is_rejected(tmp_path):
+    stage = _stage(tmp_path / ".stage")
+    stage.chmod(0o644)
+
+    with pytest.raises(ValueError, match="permissions are required"):
+        storage.publish_private_file(stage, tmp_path / "output.csv")
+
+    assert stage.exists()
+    assert not (tmp_path / "output.csv").exists()

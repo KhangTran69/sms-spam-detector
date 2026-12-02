@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import io
 import os
+import urllib.error
 import urllib.request
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
 import scripts.download_datasets as dataset_downloader
+import src.public_datasets as public_datasets
 from scripts.download_datasets import main
 from src.public_datasets import (
     _KaggleCredentialRedirectHandler,
@@ -286,3 +289,159 @@ def test_default_ph_cli_path_needs_no_kaggle_credentials(tmp_path, monkeypatch):
 
     assert result == 0
     assert (external / "ph-spam-marketing-sms.csv").is_file()
+
+
+def test_private_writer_removes_a_partial_file_when_writing_fails(tmp_path, monkeypatch):
+    destination = tmp_path / "partial.csv"
+
+    def fail_write(_handle, _content):
+        raise OSError("simulated full disk")
+
+    monkeypatch.setattr(public_datasets.os, "fdopen", fail_write)
+
+    with pytest.raises(OSError, match="simulated full disk"):
+        public_datasets._write_private_bytes(destination, b"fixture")
+
+    assert not destination.exists(), "failed private writes must not leave a partial artifact"
+
+
+def test_archive_member_validation_rejects_windows_traversal(tmp_path):
+    class Archive:
+        @staticmethod
+        def infolist():
+            return [SimpleNamespace(filename="..\\outside.csv", file_size=20)]
+
+    with pytest.raises(ValueError, match="unsafe archive path"):
+        public_datasets._safe_data_member(Archive())  # type: ignore[arg-type]
+
+    assert not (tmp_path / "outside.csv").exists()
+
+
+def test_archive_member_validation_rejects_oversized_and_ambiguous_members(tmp_path):
+    class Archive:
+        def __init__(self, members):
+            self.members = members
+
+        def infolist(self):
+            return self.members
+
+    oversized = Archive([SimpleNamespace(filename="messages.csv", file_size=public_datasets.MAX_CSV_BYTES + 1)])
+    with pytest.raises(ValueError, match="size limit"):
+        public_datasets._safe_data_member(oversized)  # type: ignore[arg-type]
+
+    ambiguous = Archive(
+        [
+            SimpleNamespace(filename="first.csv", file_size=10),
+            SimpleNamespace(filename="second.xlsx", file_size=10),
+        ]
+    )
+    with pytest.raises(ValueError, match="exactly one"):
+        public_datasets._safe_data_member(ambiguous)  # type: ignore[arg-type]
+
+    nested = Archive(
+        [
+            SimpleNamespace(filename="nested\\messages.csv", file_size=10),
+            SimpleNamespace(filename="README.txt", file_size=5),
+        ]
+    )
+    member, suffix = public_datasets._safe_data_member(nested)  # type: ignore[arg-type]
+    assert member.filename == "nested\\messages.csv"
+    assert suffix == ".csv"
+
+
+def test_excel_normalization_rejects_an_empty_workbook(tmp_path, monkeypatch):
+    pytest.importorskip("openpyxl")
+    import openpyxl
+
+    workbook = openpyxl.Workbook()
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    archive_bytes = zip_bytes(("tagalog.xlsx", buffer.getvalue()))
+    mock_kaggle_opener(monkeypatch, archive_bytes)
+
+    with pytest.raises(ValueError, match="no header row"):
+        download_kaggle_tagalog(tmp_path / "tagalog.csv", "kaggle-user", "kaggle-token")
+
+    assert not (tmp_path / "tagalog.csv").exists()
+
+
+def test_same_origin_handles_default_ports_bad_ports_and_missing_hosts():
+    same_origin = public_datasets._same_origin
+
+    assert same_origin("https://example.com/path", "https://example.com:443/other")
+    assert same_origin("http://example.com/path", "http://example.com:80/other")
+    assert not same_origin("http://example.com/path", "https://example.com/path")
+    assert not same_origin("not a URL", "https://example.com")
+    assert not same_origin("https://example.com:invalid/", "https://example.com/")
+
+
+def test_downloaders_refuse_existing_metadata_and_blank_credentials(tmp_path, monkeypatch):
+    output = tmp_path / "raw.csv"
+    metadata = tmp_path / "raw.csv.metadata.json"
+    metadata.write_text("{}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="overwrite"):
+        download_kaggle_ph(output, "kaggle-user", "kaggle-token")
+    with pytest.raises(ValueError, match="overwrite"):
+        download_ph_github_csv(output)
+
+    metadata.unlink()
+    with pytest.raises(ValueError, match="requires KAGGLE_USERNAME and KAGGLE_KEY"):
+        download_kaggle_ph(output, " ", " ")
+    assert not output.exists()
+
+
+def test_kaggle_download_reports_network_and_size_failures(tmp_path, monkeypatch):
+    class FailingOpener:
+        def open(self, _request, *, timeout):
+            raise urllib.error.URLError("offline fixture")
+
+    monkeypatch.setattr(
+        "urllib.request.build_opener",
+        lambda *handlers: FailingOpener(),
+    )
+
+    with pytest.raises(ValueError, match="Could not download the Kaggle dataset"):
+        download_kaggle_ph(tmp_path / "network.csv", "kaggle-user", "kaggle-token")
+
+    mock_kaggle_opener(monkeypatch, b"x" * (public_datasets.MAX_ARCHIVE_BYTES + 1))
+    with pytest.raises(ValueError, match="download size limit"):
+        download_kaggle_ph(tmp_path / "large.csv", "kaggle-user", "kaggle-token")
+
+    mock_kaggle_opener(monkeypatch, b"not a zip archive")
+    with pytest.raises(ValueError, match="invalid dataset archive"):
+        download_kaggle_ph(tmp_path / "invalid.csv", "kaggle-user", "kaggle-token")
+
+
+def test_publisher_download_reports_network_and_size_failures(tmp_path, monkeypatch):
+    def offline(*_args, **_kwargs):
+        raise urllib.error.URLError("offline fixture")
+
+    monkeypatch.setattr("urllib.request.urlopen", offline)
+    with pytest.raises(ValueError, match="Could not download the publisher"):
+        download_ph_github_csv(tmp_path / "network.csv")
+
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *_args, **_kwargs: io.BytesIO(b"x" * (public_datasets.MAX_CSV_BYTES + 1)),
+    )
+    with pytest.raises(ValueError, match="download size limit"):
+        download_ph_github_csv(tmp_path / "large.csv")
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        (b"\xff\xfe\x00", "valid UTF-8"),
+        (b"text,text\nfixture,duplicate\n", "unique headers"),
+        (b"", "empty"),
+        (b"text,message\nfixture,duplicate columns\n", "missing the expected"),
+    ],
+)
+def test_publisher_download_rejects_invalid_headers(tmp_path, monkeypatch, payload, expected):
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_args, **_kwargs: io.BytesIO(payload))
+
+    with pytest.raises(ValueError, match=expected):
+        download_ph_github_csv(tmp_path / "invalid.csv")
+
+    assert not (tmp_path / "invalid.csv").exists()
