@@ -841,4 +841,3 @@ def test_api_contract_guard_is_wired_into_make_and_ci() -> None:
     assert "\ncheck-api-contract:" in makefile, "check-api-contract must be a make target"
     ci = _text(".github/workflows/ci.yml")
     assert "python scripts/check_api_contract.py" in ci, "CI must run the API contract guard"
-
