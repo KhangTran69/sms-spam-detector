@@ -239,7 +239,8 @@ affected UI tests.
 5. **Docs drift guard:** extend `scripts/check_headline_claims.py` and repo
    hygiene tests to fail on (a) accuracy claims outside allowed docs, (b)
    `docs/README.md` entries pointing at missing files, (c) served-model
-   version ≠ MODEL_CARD "last reviewed" model.
+   version ≠ MODEL_CARD "last reviewed" model. Done 2026-12-02; see the
+   progress log.
 6. **Quarterly ritual:** re-run the dated benchmark, refresh
    DATASET_INVENTORY counts, update IMPROVEMENT_EXECUTION.md, and review this
    roadmap. One PR, one afternoon.
@@ -634,3 +635,23 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   incremented only after a report is persisted; refusals (disabled, stale
   model version, queue full) do not count. No content, path, or client
   identity is exposed; shared gateway aggregation remains open.
+
+
+### 2026-12-02 — T5.5 docs drift guard completed
+
+- The public-doc claim guard now scans Markdown prose and list items as well
+  as headings and meta/H2 copy, while allowing only an overlapping disclaimer
+  or a nearby provenance cue; it never echoes matched text. Markdown fences,
+  tables, HTML comments, and HTML script/style text are ignored.
+- Documentation reachability is transitive from `docs/README.md` and
+  CI-enforced; the two G0 reports, two Tagalog reports, and two human-task
+  templates are now index rows. `docs/superpowers/**` stays exempt as
+  committed provenance. Broken index links are hard failures.
+- `docs/MODEL_CARD.md` records the reviewed model, feature version and
+  artifact schema; pytest and `make check-model-card` compare them with the
+  code, and `make doctor` WARNs when the optional local service serves a
+  different model.
+- Verification: full suite 1140 passed (coverage 88.22%); the three guards
+  report 24 scanned files, 48 reachable pages, and a consistent model card;
+  ruff, format, and mypy are clean. No evidence, model, API, or owner
+  decision changed.

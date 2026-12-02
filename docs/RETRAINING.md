@@ -158,7 +158,7 @@ Drift evaluation:
   Never trigger automatic retraining or promotion from a drift alert.
 - Periodically sample **masked** real messages through the data workflow to
   measure precision/recall on real traffic; this is the only way to validate
-  real-world performance. Until then, state clearly that it is unmeasured.
+  performance on real traffic; until then, that performance is unmeasured.
 - Keep dashboards message-free. Aggregate counts only; no per-user tracking.
 
 ## 7. Rollback procedure

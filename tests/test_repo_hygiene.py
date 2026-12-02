@@ -15,6 +15,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -749,3 +750,39 @@ def test_dockerfile_disables_uvicorn_access_log() -> None:
     assert any("--no-access-log" in line for line in cmd_lines), (
         "container deployments must not emit Uvicorn access logs with client IPs"
     )
+
+
+def test_model_card_records_reviewed_model_consistent_with_code() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_model_card
+
+    text = (ROOT / "docs" / "MODEL_CARD.md").read_text(encoding="utf-8")
+    assert check_model_card.current_card_findings(text) == []
+
+
+def test_documentation_drift_guards_are_wired_into_make_and_ci() -> None:
+    """The three docs guards must stay reachable from one make target and run in CI.
+
+    Each guard script is unit-tested on its own; this pins the wiring so a
+    renamed target or a dropped CI step cannot silently disable a guard.
+    """
+    makefile = _text("Makefile")
+    phony = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    for target in ("check-headlines", "check-docs", "check-model-card", "check-docs-drift"):
+        assert target in phony.split(), f"{target} must be declared .PHONY"
+        assert f"\n{target}:" in makefile, f"{target} must be a make target"
+    aggregate = makefile.split("\ncheck-docs-drift:", 1)[1].split("\n\n", 1)[0]
+    assert "check-headlines check-docs check-model-card" in aggregate, (
+        "check-docs-drift must depend on all three guards"
+    )
+    for target, script in (
+        ("check-headlines", "check_headline_claims.py"),
+        ("check-docs", "check_docs_index.py"),
+        ("check-model-card", "check_model_card.py"),
+    ):
+        recipe = makefile.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
+        assert script in recipe, f"{target} must run {script}"
+        assert (ROOT / "scripts" / script).is_file(), f"{script} must exist"
+    workflow = _text(".github/workflows/ci.yml")
+    for script in ("check_headline_claims.py", "check_docs_index.py", "check_model_card.py"):
+        assert script in workflow, f"CI must run {script}"

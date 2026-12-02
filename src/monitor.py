@@ -359,6 +359,7 @@ class PredictionMonitor:
             baseline_status = self._baseline_status
             baseline_model_version = self._baseline_model_version
             baseline_source_kind = self._baseline_source_kind
+            rejected_scores = self._rejected_scores
 
         summary = compute_distribution_summary(scores)
         spam_count = labels.count("spam")
@@ -373,7 +374,7 @@ class PredictionMonitor:
             "baseline_status": baseline_status,
             "baseline_model_version": baseline_model_version,
             "baseline_source_kind": baseline_source_kind,
-            "rejected_scores": self._rejected_scores,
+            "rejected_scores": rejected_scores,
         }
 
         if baseline:

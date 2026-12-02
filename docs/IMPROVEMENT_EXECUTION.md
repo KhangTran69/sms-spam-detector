@@ -273,3 +273,34 @@ classes alongside the existing formatting variants. Output stays a synthetic
 formatting diagnostic only; no field robustness or accuracy is claimed, and
 no consented collection, model release, public deployment, or owner decision
 changed in this session.
+
+
+## 9. 2026-12-02 — Documentation drift guards
+
+T5.5 is closed with three repository controls: a prose-aware public-claim
+guard, a transitive docs-index reachability check with broken-link detection,
+and a MODEL_CARD reviewed model/feature/schema check plus a WARN-only
+served-model comparison. The guards read repository documentation only; they
+do not collect messages, touch model artifacts, or assert performance. CI runs
+the guards in the quality matrix, and the local `make check-docs-drift` target
+reproduces them. Verification: 1140 tests passed (coverage 88.22%); ruff,
+format, and mypy clean; doctor exits 0 with only optional warnings.
+
+
+## 10. 2026-12-02 — Reliability failure paths and accessibility states
+
+This follow-up stayed within synthetic fixtures and repository checks. The
+monitor now snapshots its rejected-score counter under the same lock as the
+rest of its state. New tests cover malformed/oversized/incompatible monitoring
+baselines, monitor-baseline replacement and training-export validation,
+artifact-loading failures, and CLI port boundaries. The full Python suite
+passed 1176 tests with 88.52% coverage; lint, formatting, and mypy are clean.
+
+Browser accessibility coverage now waits for finite reveal animations before
+running axe, then checks the single result, expanded safety guidance,
+comparison, batch, donation form, and PII-correction states. That broader
+coverage exposed invalid ARIA ownership on the donation PII list: `role=alert`
+made the `li` children presentational. The alert semantics now live on a
+wrapper while the findings remain a real list. The module, browser, docs-drift,
+and installed-wheel checks also passed. No model, evidence, collection,
+release, or deployment decision changed.

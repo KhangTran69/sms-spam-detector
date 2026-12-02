@@ -358,6 +358,15 @@ jobs:
       - name: Type check (mypy)
         run: mypy src api
 
+      - name: Documentation claim guard
+        run: python scripts/check_headline_claims.py
+
+      - name: Documentation index guard
+        run: python scripts/check_docs_index.py
+
+      - name: Model card guard
+        run: python scripts/check_model_card.py
+
       # The data/raw/spam.csv base corpus and models/*.pkl artifact are
       # git-ignored and therefore absent in CI (only the synthetic Philippine
       # CSVs are tracked). Tests must synthesize tiny datasets or skip when

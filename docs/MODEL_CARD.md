@@ -4,6 +4,8 @@ Version: see `GET /model-info` (`model_version`, `artifact_schema_version`,
 `trained_at`) and the sidecar for the configured artifact. Owner: repository
 maintainers. Last reviewed: 2026-11-28.
 
+Reviewed model: `spam_detector_v1-2026-11-28` (feature version 2.2.0; artifact schema 2).
+
 ## 1. What this model is
 
 A text classifier that returns `spam` or `ham` for a single SMS message, plus a

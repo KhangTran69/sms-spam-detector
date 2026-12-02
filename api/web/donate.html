@@ -64,7 +64,9 @@
         </fieldset>
         <p class="hint">The server records this notice version and a consent timestamp. Messages expire after 90 days. A random retry-key hash is retained with the record to avoid duplicate storage. You can withdraw after submission using the withdrawal ID below.</p>
 
-        <ul id="donation-pii-findings" class="donation-findings" role="alert" aria-live="assertive" aria-label="Personal details to review" hidden></ul>
+        <div role="alert" aria-live="assertive" aria-atomic="true" aria-label="Personal details to review">
+          <ul id="donation-pii-findings" class="donation-findings" hidden></ul>
+        </div>
         <p id="donation-status" class="donation-status" role="status" aria-live="polite" aria-atomic="true"></p>
         <div class="buttons donation-actions">
           <button type="submit" id="donation-submit" class="btn primary">Submit for local review</button>

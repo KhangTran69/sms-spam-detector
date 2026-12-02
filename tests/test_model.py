@@ -26,6 +26,7 @@ from src.predict import (
     predict_message,
     spam_probabilities,
 )
+from src.preprocess import extract_features
 from src.train import log_experiment_run, train
 
 SPAM = [
@@ -708,3 +709,56 @@ def test_training_and_evaluation_cli_roundtrip_is_message_free(tmp_path, capsys)
     output = capsys.readouterr().out + report.read_text(encoding="utf-8")
     assert "Calibration" in output
     assert not any(message in output for message in SPAM + HAM)
+
+
+def test_analyze_empty_message_does_not_crash():
+    """Empty string message feature extraction should not crash and returns a valid result."""
+    result = extract_features("")
+    assert set(result.keys()) == {
+        "has_url",
+        "has_phone",
+        "has_money",
+        "has_urgency",
+        "has_brand",
+        "message_length",
+        "capital_ratio",
+    }
+    assert result["message_length"] == 0.0
+    assert result["capital_ratio"] == 0.0
+    assert all(isinstance(v, float) for v in result.values())
+
+
+def test_analyze_whitespace_only_message():
+    """Whitespace-only message feature extraction should handle gracefully."""
+    whitespace_message = "   \t\n   "
+    result = extract_features(whitespace_message)
+    assert set(result.keys()) == {
+        "has_url",
+        "has_phone",
+        "has_money",
+        "has_urgency",
+        "has_brand",
+        "message_length",
+        "capital_ratio",
+    }
+    assert result["message_length"] == len(whitespace_message)
+    assert result["capital_ratio"] == 0.0
+    assert all(isinstance(v, float) for v in result.values())
+
+
+def test_analyze_special_characters_only():
+    """Message with only emojis or unicode punctuation should not crash."""
+    special_chars_message = "😀😁😂🤣😃😄😅"
+    result = extract_features(special_chars_message)
+    assert set(result.keys()) == {
+        "has_url",
+        "has_phone",
+        "has_money",
+        "has_urgency",
+        "has_brand",
+        "message_length",
+        "capital_ratio",
+    }
+    assert result["message_length"] == len(special_chars_message)
+    assert result["capital_ratio"] == 0.0
+    assert all(isinstance(v, float) for v in result.values())

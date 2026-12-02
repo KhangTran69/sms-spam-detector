@@ -249,6 +249,7 @@ def test_doctor_stdout_stays_message_free(monkeypatch, capsys, tmp_path) -> None
         "check_git_state",
         "check_artifact_references",
         "check_served_model",
+        "check_model_card_static",
         "check_docs_index",
     ):
         monkeypatch.setattr(doctor, name, lambda: None)
@@ -343,3 +344,22 @@ def test_non_object_sidecar_is_reported_as_missing(tmp_path):
     sidecar = tmp_path / "bad.metadata.json"
     sidecar.write_text("[]", encoding="utf-8")
     assert doctor._sidecar_model_version(sidecar) is None
+
+
+def test_model_card_static_check_passes_for_the_tracked_card(capsys) -> None:
+    doctor.check_model_card_static()
+
+    assert "model-card: reviewed model, feature version and artifact schema match the code" in capsys.readouterr().out
+
+
+def test_model_card_served_mismatch_warns(monkeypatch, capsys, tmp_path) -> None:
+    _point_sidecar(monkeypatch, tmp_path, RELEASE_VERSION)
+    model_info = copy.deepcopy(MODEL_INFO_SNAPSHOT)
+    model_info["model_version"] = DEMO_VERSION
+    _patch_endpoints(monkeypatch, model_info=model_info)
+
+    doctor.check_operations_baseline()
+
+    assert doctor.FAILURES == []
+    assert "model-card-served" in doctor.WARNINGS
+    assert "WARN  model-card-served" in capsys.readouterr().out

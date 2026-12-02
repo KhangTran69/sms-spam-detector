@@ -26,8 +26,17 @@ from typing import Any
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(ROOT))
+
+try:
+    from scripts import check_model_card  # noqa: E402
+except ImportError:  # pragma: no cover - direct script execution
+    import check_model_card  # noqa: E402
+
 OPERATIONAL_MODEL_FILES = (ROOT / "Makefile", ROOT / "docker-compose.yml", ROOT / "Dockerfile")
 DOCS_INDEX = ROOT / "docs" / "README.md"
+MODEL_CARD = ROOT / "docs" / "MODEL_CARD.md"
 LOCAL_API = "http://127.0.0.1:8000/health"
 # Opt-in override for the served-API checks; failure of the service is always
 # a WARN because it is optional, never a FAIL.
@@ -135,6 +144,19 @@ def _known_model_versions() -> set[str]:
         if isinstance(value, str) and value:
             versions.add(value)
     return versions
+
+
+def check_model_card_static() -> None:
+    try:
+        text = MODEL_CARD.read_text(encoding="utf-8")
+    except OSError:
+        check("model-card", False, "cannot read docs/MODEL_CARD.md")
+        return
+    findings = check_model_card.current_card_findings(text)
+    if findings:
+        check("model-card", False, findings[0])
+    else:
+        check("model-card", True, "reviewed model, feature version and artifact schema match the code")
 
 
 def check_served_model() -> None:
@@ -263,6 +285,18 @@ def check_operations_baseline() -> None:
     )
 
     served = model_info.get("model_version") if isinstance(model_info, dict) else None
+    try:
+        card_text = MODEL_CARD.read_text(encoding="utf-8")
+    except OSError:
+        card_text = None
+    if card_text is not None and served is not None:
+        findings = check_model_card.current_card_findings(card_text, served_version=served)
+        check(
+            "model-card-served",
+            not findings,
+            findings[0] if findings else f"served model_version is {served!r}, matching MODEL_CARD.md",
+            warn_only=True,
+        )
     sidecar = _expected_sidecar()
     expected = _sidecar_model_version(sidecar)
     sidecar_label = _display_path(sidecar)
@@ -333,6 +367,7 @@ def main() -> int:
     check_python_constraints()
     check_git_state()
     check_artifact_references()
+    check_model_card_static()
     check_served_model()
     check_operations_baseline()
     check_docs_index()
