@@ -636,6 +636,19 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   model version, queue full) do not count. No content, path, or client
   identity is exposed; shared gateway aggregation remains open.
 
+### 2026-12-02 — 18-month Month 1 security and dependency hygiene
+
+- Refreshed the Python 3.11, 3.12, and 3.13 constraint tiers together from
+  unchanged project metadata. Fresh-environment runs on CPython 3.11.15,
+  3.12.13, and 3.13.12 each passed 1227 tests with 2 expected skips and
+  89.25% coverage; Ruff, formatting, mypy, and pip-audit also passed on every
+  tier. This is dependency/runtime compatibility evidence only, not a model
+  evaluation.
+- Extended the container hygiene regression to require `--no-proxy-headers`
+  as well as `--no-access-log`, keeping client forwarding metadata and client
+  IPs out of the supported container path. No application behavior, model,
+  dataset, API contract, evidence claim, collection, release, or deployment
+  state changed.
 
 ### 2026-12-02 — T5.5 docs drift guard completed
 

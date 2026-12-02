@@ -323,3 +323,28 @@ failed against actual contracts, or exercised test doubles rather than the
 application. The useful cases were moved into the tracked module suites. No
 production source, model, dataset, API contract, dependency, evidence claim,
 collection decision, or deployment state changed.
+
+## 12. 2026-12-02 — Dependency tiers and fail-closed regression checks
+
+This Month 1 security/dependency-hygiene slice refreshed all three supported
+Python constraint tiers together from the unchanged project metadata. Notable
+pins include FastAPI 0.165.0, OpenTelemetry API 1.45.3, HTTPX/HTTPX2 0.29.0 /
+2.17.0, and the tier-appropriate NumPy and SciPy releases. The lockstep refresh
+keeps the development and optional Redis dependencies aligned without changing
+runtime requirements or supported Python versions.
+
+Each resulting constraint file was installed into a fresh environment on its
+matching CPython patch release (3.11.15, 3.12.13, and 3.13.12). All three runs
+completed 1227 passed, 2 skipped, with 89.25% coverage against the enforced 85%
+floor. The skips are the opt-in timing comparison and the optional-openpyxl
+case absent from a constraints-only environment. Ruff lint/format and mypy also
+passed on every tier, and pip-audit 2.10.1 reported no known vulnerabilities
+for each tier (the local project package is not a PyPI audit target).
+
+The hygiene regression now requires the container command to include both
+`--no-access-log` and `--no-proxy-headers`, so the documented rejection of
+client-supplied forwarding metadata cannot drift independently of access-log
+suppression. Existing artifact-sidecar/hash, operator-token, admission and
+message-free failure-path checks remain unchanged. No application behavior,
+model, dataset, API contract, evidence claim, collection, release, or
+deployment state changed.
