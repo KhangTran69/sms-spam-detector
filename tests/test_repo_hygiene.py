@@ -807,3 +807,23 @@ def test_documentation_drift_guards_are_wired_into_make_and_ci() -> None:
     workflow = _text(".github/workflows/ci.yml")
     for script in ("check_headline_claims.py", "check_docs_index.py", "check_model_card.py"):
         assert script in workflow, f"CI must run {script}"
+
+
+def test_month1_state_refresh_points_to_authoritative_decisions() -> None:
+    """Historical snapshots must not be read as the current owner/gate state."""
+    roadmap = _text("docs/ROADMAP.md")
+    assert "### State refresh (2026-12-02, no new measurements)" in roadmap
+    assert 'snapshot\'s "never fetched" row' in roadmap
+    assert "D1 as **decided 2026-11-28**" in roadmap
+    assert "**85% target as decided**" in roadmap
+    assert "The draft program authorizes no collection, evaluation, release, or deployment" in roadmap
+    assert 'supersede its "all remain undecided" wording' in roadmap
+
+    execution = _text("docs/IMPROVEMENT_EXECUTION.md")
+    assert "refreshed\n> 2026-12-02" in execution
+    assert "D6's coverage target is also decided" in execution
+
+    readiness = _text("docs/PH_FIELD_EVALUATION_READINESS.md")
+    assert "**State pointer (2026-12-02, no new measurements):**" in readiness
+    assert "D3 also remains pending the\nqualified-reviewer countersign" in readiness
+    assert "no authorized consented corpus exists" in readiness
