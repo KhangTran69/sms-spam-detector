@@ -3,7 +3,7 @@
 Target: Increase coverage from 87% to 95% by covering:
 - Custom metric implementations
 - Weighted scoring
-- Threshold validation  
+- Threshold validation
 - Metric correctness
 - Edge cases
 - Weighted voting
@@ -111,7 +111,7 @@ def test_labels_property_based(labels: list[str]) -> None:
     assert len(result) == len(labels)
     if len(labels) > 0:
         # It returns an object array
-        assert result.dtype == np.dtype('O')
+        assert result.dtype == np.dtype("O")
 
 
 # Test suite for fbeta
@@ -210,6 +210,7 @@ def test_binary_metrics_no_ham_labels() -> None:
 def test_bootstrap_metrics_empty() -> None:
     """Test bootstrap_metrics with empty input."""
     import pytest
+
     with pytest.raises(ValueError, match="Cannot bootstrap empty"):
         bootstrap_metrics([], [], 0.5, n_bootstraps=10)
 
@@ -242,7 +243,7 @@ def test_bootstrap_metrics_property_based(
     n = min(len(labels), len(probabilities))
     labels = labels[:n]
     probabilities = probabilities[:n]
-    
+
     if n == 0:
         # bootstrap_metrics raises ValueError for empty input
         return
@@ -291,7 +292,7 @@ def test_threshold_sweep_property_based(labels: list[str], probabilities: list[f
     n = min(len(labels), len(probabilities))
     labels = labels[:n]
     probabilities = probabilities[:n]
-    
+
     result = threshold_sweep(labels, probabilities)
     assert isinstance(result, list)
     if n > 0:
@@ -330,12 +331,7 @@ def test_select_threshold_cost_based() -> None:
     """Test select_threshold with cost-based selection."""
     labels = ["ham", "spam", "ham", "spam"]
     probabilities = [0.1, 0.9, 0.4, 0.6]
-    result = select_threshold(
-        labels, 
-        probabilities, 
-        false_positive_cost=10.0,
-        false_negative_cost=1.0
-    )
+    result = select_threshold(labels, probabilities, false_positive_cost=10.0, false_negative_cost=1.0)
     assert result.strategy == "minimum_validation_weighted_error_cost"
     assert "cost" in result.note.lower()
 
@@ -344,16 +340,16 @@ def test_select_threshold_invalid_cost() -> None:
     """Test select_threshold with invalid cost parameters."""
     labels = ["ham", "spam"]
     probabilities = [0.1, 0.9]
-    
+
     with pytest.raises(ValueError, match="provided together"):
         select_threshold(labels, probabilities, false_positive_cost=1.0)
-    
+
     with pytest.raises(ValueError, match="provided together"):
         select_threshold(labels, probabilities, false_negative_cost=1.0)
-    
+
     with pytest.raises(ValueError, match="must be positive"):
         select_threshold(labels, probabilities, false_positive_cost=0.0, false_negative_cost=1.0)
-    
+
     with pytest.raises(ValueError, match="must be positive"):
         select_threshold(labels, probabilities, false_positive_cost=1.0, false_negative_cost=-1.0)
 
@@ -361,10 +357,12 @@ def test_select_threshold_invalid_cost() -> None:
 # Test suite for campaign_bootstrap_intervals
 def test_campaign_bootstrap_intervals_empty() -> None:
     """Test campaign_bootstrap_intervals with empty input."""
-    frame = pd.DataFrame({
-        "label": [],
-        "campaign": [],
-    })
+    frame = pd.DataFrame(
+        {
+            "label": [],
+            "campaign": [],
+        }
+    )
     result = campaign_bootstrap_intervals(frame, [], 0.5, group_column="campaign")
     assert isinstance(result, dict)
     # campaign_bootstrap_intervals returns "available" flag and intervals
@@ -376,10 +374,12 @@ def test_campaign_bootstrap_intervals_empty() -> None:
 
 def test_campaign_bootstrap_intervals_single_campaign() -> None:
     """Test campaign_bootstrap_intervals with single campaign."""
-    frame = pd.DataFrame({
-        "label": ["ham", "spam", "ham", "spam"],
-        "campaign": ["A", "A", "A", "A"],
-    })
+    frame = pd.DataFrame(
+        {
+            "label": ["ham", "spam", "ham", "spam"],
+            "campaign": ["A", "A", "A", "A"],
+        }
+    )
     probabilities = [0.1, 0.9, 0.2, 0.8]
     result = campaign_bootstrap_intervals(frame, probabilities, 0.5, group_column="campaign", minimum_groups=1)
     assert isinstance(result, dict)
@@ -396,20 +396,20 @@ def test_campaign_bootstrap_intervals_single_campaign() -> None:
     st.integers(min_value=2, max_value=100),
 )
 @settings(max_examples=10)
-def test_campaign_bootstrap_intervals_property_based(
-    data: st.DataObject, n_rows: int, n_bootstrap: int
-) -> None:
+def test_campaign_bootstrap_intervals_property_based(data: st.DataObject, n_rows: int, n_bootstrap: int) -> None:
     """Test campaign_bootstrap_intervals with property-based input."""
     # Generate test data
     labels = data.draw(st.lists(st.sampled_from(["ham", "spam"]), min_size=n_rows, max_size=n_rows))
     campaigns = data.draw(st.lists(st.text(min_size=1, max_size=5), min_size=n_rows, max_size=n_rows))
     probabilities = data.draw(st.lists(st.floats(min_value=0.0, max_value=1.0), min_size=n_rows, max_size=n_rows))
-    
-    frame = pd.DataFrame({
-        "label": labels,
-        "campaign": campaigns,
-    })
-    
+
+    frame = pd.DataFrame(
+        {
+            "label": labels,
+            "campaign": campaigns,
+        }
+    )
+
     result = campaign_bootstrap_intervals(frame, probabilities, 0.5, group_column="campaign", minimum_groups=1)
     assert isinstance(result, dict)
     # campaign_bootstrap_intervals returns "available" flag and intervals
@@ -431,6 +431,7 @@ def test_expected_calibration_error_perfect() -> None:
 def test_expected_calibration_error_empty() -> None:
     """Test expected_calibration_error with empty input."""
     import pytest
+
     with pytest.raises(ValueError, match="calibration requires at least one example"):
         expected_calibration_error([], [], n_bins=10)
 
@@ -441,15 +442,13 @@ def test_expected_calibration_error_empty() -> None:
     st.integers(min_value=2, max_value=10),
 )
 @settings(max_examples=10)
-def test_expected_calibration_error_property_based(
-    labels: list[str], probabilities: list[float], n_bins: int
-) -> None:
+def test_expected_calibration_error_property_based(labels: list[str], probabilities: list[float], n_bins: int) -> None:
     """Test expected_calibration_error with property-based input."""
     # Ensure same length
     n = min(len(labels), len(probabilities))
     labels = labels[:n]
     probabilities = probabilities[:n]
-    
+
     if n == 0:
         # expected_calibration_error raises ValueError for empty input
         return
@@ -462,6 +461,7 @@ def test_expected_calibration_error_property_based(
 def test_calibration_metrics_empty() -> None:
     """Test calibration_metrics with empty input."""
     import pytest
+
     with pytest.raises(ValueError, match="calibration requires at least one example"):
         calibration_metrics([], [])
 
@@ -518,11 +518,13 @@ def test_normalize_group_metric_row_mixed() -> None:
 # Test suite for per_group_metrics
 def test_per_group_metrics_empty() -> None:
     """Test per_group_metrics with empty input."""
-    frame = pd.DataFrame({
-        "label": [],
-        "group1": [],
-        "group2": [],
-    })
+    frame = pd.DataFrame(
+        {
+            "label": [],
+            "group1": [],
+            "group2": [],
+        }
+    )
     result = list(per_group_metrics(frame, [], 0.5, group_columns=("group1", "group2")))
     assert isinstance(result, list)
     assert len(result) == 0
@@ -530,10 +532,12 @@ def test_per_group_metrics_empty() -> None:
 
 def test_per_group_metrics_single_group() -> None:
     """Test per_group_metrics with single group column."""
-    frame = pd.DataFrame({
-        "label": ["ham", "spam", "ham", "spam"],
-        "category": ["A", "A", "B", "B"],
-    })
+    frame = pd.DataFrame(
+        {
+            "label": ["ham", "spam", "ham", "spam"],
+            "category": ["A", "A", "B", "B"],
+        }
+    )
     probabilities = [0.1, 0.9, 0.4, 0.6]
     result = list(per_group_metrics(frame, probabilities, 0.5, group_columns=("category",)))
     assert len(result) == 2
@@ -543,11 +547,13 @@ def test_per_group_metrics_single_group() -> None:
 
 def test_per_group_metrics_multiple_groups() -> None:
     """Test per_group_metrics with multiple group columns."""
-    frame = pd.DataFrame({
-        "label": ["ham", "spam", "ham", "spam"],
-        "category": ["A", "A", "B", "B"],
-        "language": ["en", "en", "es", "es"],
-    })
+    frame = pd.DataFrame(
+        {
+            "label": ["ham", "spam", "ham", "spam"],
+            "category": ["A", "A", "B", "B"],
+            "language": ["en", "en", "es", "es"],
+        }
+    )
     probabilities = [0.1, 0.9, 0.4, 0.6]
     result = list(per_group_metrics(frame, probabilities, 0.5, group_columns=("category", "language")))
     assert len(result) == 2  # (A, en) and (B, es)
@@ -557,10 +563,12 @@ def test_per_group_metrics_multiple_groups() -> None:
 def test_false_positive_categories_empty() -> None:
     """Test false_positive_categories with empty input."""
     # false_positive_categories expects a DataFrame
-    frame = pd.DataFrame({
-        "label": [],
-        "category": [],
-    })
+    frame = pd.DataFrame(
+        {
+            "label": [],
+            "category": [],
+        }
+    )
     result = false_positive_categories(frame, [], 0.5)
     assert isinstance(result, dict)
     assert result == {}
@@ -572,10 +580,12 @@ def test_false_positive_categories_basic() -> None:
     probabilities = [0.9, 0.8, 0.1, 0.2]  # First two are false positives
     categories = ["A", "B", "A", "B"]
     # false_positive_categories expects a DataFrame
-    frame = pd.DataFrame({
-        "label": labels,
-        "category": categories,
-    })
+    frame = pd.DataFrame(
+        {
+            "label": labels,
+            "category": categories,
+        }
+    )
     result = false_positive_categories(frame, probabilities, 0.5, category_column="category")
     assert "A" in result
     assert "B" in result
@@ -613,11 +623,11 @@ def test_jsonable_numpy_types() -> None:
     result = jsonable(np.int64(42))
     assert result == 42
     assert isinstance(result, int)
-    
+
     result = jsonable(np.float64(3.14))
     assert result == 3.14
     assert isinstance(result, float)
-    
+
     result = jsonable(np.bool_(True))
     assert result is True
     assert isinstance(result, bool)
@@ -644,12 +654,12 @@ def test_binary_metrics_extreme_threshold() -> None:
     """Test binary_metrics with extreme threshold values."""
     labels = ["ham", "spam", "ham", "spam"]
     probabilities = [0.1, 0.9, 0.4, 0.6]
-    
+
     # Threshold 0.0 - everything predicted as spam
     result = binary_metrics(labels, probabilities, 0.0)
     assert result["recall"] == 1.0  # All spam correctly identified
     assert result["precision"] == 0.5  # Half are actually spam
-    
+
     # Threshold 1.0 - everything predicted as ham
     result = binary_metrics(labels, probabilities, 1.0)
     assert result["recall"] == 0.0  # No spam identified
@@ -666,10 +676,14 @@ def test_select_threshold_conflicting_constraints() -> None:
     # Impossible to satisfy both!
     labels = ["spam", "ham"]
     probabilities = [0.4, 0.6]
-    
+
     result = select_threshold(labels, probabilities, target_precision=1.0, min_recall=1.0)
     assert result.strategy == "f0.5_fallback"
-    assert "cannot satisfy" in result.note.lower() or "conflict" in result.note.lower() or "no validation threshold" in result.note.lower()
+    assert (
+        "cannot satisfy" in result.note.lower()
+        or "conflict" in result.note.lower()
+        or "no validation threshold" in result.note.lower()
+    )
 
 
 def test_calibration_metrics_custom_bins() -> None:
@@ -680,10 +694,10 @@ def test_calibration_metrics_custom_bins() -> None:
     # Expected calibration error = (50/100 * 0.1) + (50/100 * 0.1) = 0.1
     labels = ["ham"] * 50 + ["spam"] * 50
     probabilities = [0.1] * 50 + [0.9] * 50
-    
+
     result_5 = calibration_metrics(labels, probabilities, n_bins=5)
     result_10 = calibration_metrics(labels, probabilities, n_bins=10)
-    
+
     # With 5 bins, ECE should be 0.1 (10%)
     assert abs(result_5["expected_calibration_error"] - 0.1) < 1e-10
     # With 10 bins, should be similar
@@ -694,13 +708,15 @@ def test_calibration_metrics_custom_bins() -> None:
 
 def test_per_group_metrics_with_missing_groups() -> None:
     """Test per_group_metrics with missing group values."""
-    frame = pd.DataFrame({
-        "label": ["ham", "spam", "ham", "spam"],
-        "category": ["A", None, "B", pd.NA],  # Missing values
-    })
+    frame = pd.DataFrame(
+        {
+            "label": ["ham", "spam", "ham", "spam"],
+            "category": ["A", None, "B", pd.NA],  # Missing values
+        }
+    )
     probabilities = [0.1, 0.9, 0.4, 0.6]
     result = list(per_group_metrics(frame, probabilities, 0.5, group_columns=("category",)))
-    
+
     # Should handle missing values gracefully
     group_names = {row["category"] for row in result if row["category"] is not None}
     assert "A" in group_names

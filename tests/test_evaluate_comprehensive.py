@@ -3,7 +3,7 @@
 Target: Increase coverage from 75% to 90% by covering:
 - Statistical calculations
 - Cross-validation
-- Performance comparison  
+- Performance comparison
 - Result serialization
 - Confidence intervals
 - Metric calculations
@@ -57,23 +57,21 @@ def _create_mock_bundle() -> ModelBundle:
     mock_pipeline.classes_ = ["ham", "spam"]
     mock_pipeline.fit = Mock()
     mock_pipeline.predict = Mock(return_value=np.array(["ham", "spam", "ham"]))
-    
-    return ModelBundle(
-        pipeline=mock_pipeline,
-        artifact_sha256="test_hash",
-        metadata={}
-    )
+
+    return ModelBundle(pipeline=mock_pipeline, artifact_sha256="test_hash", metadata={})
 
 
 def _create_test_dataset() -> Dataset:
     """Create a test dataset."""
-    frame = pd.DataFrame({
-        "message": ["Test message 1", "Test message 2", "Test message 3"],
-        "label": ["ham", "spam", "ham"],
-        "group": ["g1", "g2", "g3"],
-        "category": ["personal", "promo", "personal"],
-        "language": ["english", "taglish", "english"],
-    })
+    frame = pd.DataFrame(
+        {
+            "message": ["Test message 1", "Test message 2", "Test message 3"],
+            "label": ["ham", "spam", "ham"],
+            "group": ["g1", "g2", "g3"],
+            "category": ["personal", "promo", "personal"],
+            "language": ["english", "taglish", "english"],
+        }
+    )
     records = [
         FileRecord(path="test1.txt", role="test", sha256="hash1", rows_in=1, rows_loaded=1, duplicates_removed=0),
         FileRecord(path="test2.txt", role="test", sha256="hash2", rows_in=1, rows_loaded=1, duplicates_removed=0),
@@ -157,10 +155,7 @@ def test_score_interpretation_random_model() -> None:
 def test_threshold_diagnostic() -> None:
     """Test _threshold_diagnostic function."""
     bundle = _create_mock_bundle()
-    bundle.metadata = {
-        "threshold": 0.5,
-        "threshold_args": {"target_precision": 0.95}
-    }
+    bundle.metadata = {"threshold": 0.5, "threshold_args": {"target_precision": 0.95}}
     result = _threshold_diagnostic(bundle, 0.6)
     assert isinstance(result, dict)
     assert "artifact_threshold" in result
@@ -182,12 +177,7 @@ def test_cv_robust_threshold_status() -> None:
     """Test _cv_robust_threshold_status function."""
     # The function takes (artifact_threshold, candidate, decided_threshold, decision)
     # Not (bundle, candidate, decided_threshold)
-    decision = {
-        "policy": "cv-robust",
-        "adopted": True,
-        "candidate_threshold": 0.55,
-        "threshold": 0.5
-    }
+    decision = {"policy": "cv-robust", "adopted": True, "candidate_threshold": 0.55, "threshold": 0.5}
     result = _cv_robust_threshold_status(0.5, 0.55, 0.5, decision)
     assert isinstance(result, str)  # Returns a string, not a dict
     assert len(result) > 0
@@ -207,8 +197,8 @@ def test_metadata_number_invalid() -> None:
     """Test _metadata_number with invalid values."""
     assert _metadata_number(None) is None
     assert _metadata_number("invalid") is None
-    assert _metadata_number(float('inf')) is None
-    assert _metadata_number(float('-inf')) is None
+    assert _metadata_number(float("inf")) is None
+    assert _metadata_number(float("-inf")) is None
 
 
 # Test suite for _probabilities
@@ -233,10 +223,7 @@ def test_format_metrics() -> None:
         "fp": 5,
         "fn": 3,
         "support": 100,
-        "confidence_intervals_95": {
-            "precision": [0.80, 0.90],
-            "recall": [0.85, 0.95]
-        }
+        "confidence_intervals_95": {"precision": [0.80, 0.90], "recall": [0.85, 0.95]},
     }
     result = _format_metrics("test", metrics)
     assert isinstance(result, str)
@@ -249,13 +236,15 @@ def test_split_from_artifact() -> None:
     """Test _split_from_artifact function."""
     bundle = _create_mock_bundle()
     # Create a larger dataset for splitting (needs at least 6 messages)
-    frame = pd.DataFrame({
-        "message": [f"Test message {i}" for i in range(10)],
-        "label": ["ham", "spam"] * 5,
-        "group": [f"g{i}" for i in range(10)],
-        "category": ["personal", "promo"] * 5,
-        "language": ["english", "taglish"] * 5,
-    })
+    frame = pd.DataFrame(
+        {
+            "message": [f"Test message {i}" for i in range(10)],
+            "label": ["ham", "spam"] * 5,
+            "group": [f"g{i}" for i in range(10)],
+            "category": ["personal", "promo"] * 5,
+            "language": ["english", "taglish"] * 5,
+        }
+    )
     records = [
         FileRecord(path=f"test{i}.txt", role="test", sha256=f"hash{i}", rows_in=1, rows_loaded=1, duplicates_removed=0)
         for i in range(10)
@@ -272,23 +261,21 @@ def test_split_from_artifact_with_overrides() -> None:
     """Test _split_from_artifact with index overrides."""
     bundle = _create_mock_bundle()
     # Create a larger dataset for splitting
-    frame = pd.DataFrame({
-        "message": [f"Test message {i}" for i in range(10)],
-        "label": ["ham", "spam"] * 5,
-        "group": [f"g{i}" for i in range(10)],
-        "category": ["personal", "promo"] * 5,
-        "language": ["english", "taglish"] * 5,
-    })
+    frame = pd.DataFrame(
+        {
+            "message": [f"Test message {i}" for i in range(10)],
+            "label": ["ham", "spam"] * 5,
+            "group": [f"g{i}" for i in range(10)],
+            "category": ["personal", "promo"] * 5,
+            "language": ["english", "taglish"] * 5,
+        }
+    )
     records = [
         FileRecord(path=f"test{i}.txt", role="test", sha256=f"hash{i}", rows_in=1, rows_loaded=1, duplicates_removed=0)
         for i in range(10)
     ]
     dataset = Dataset(frame=frame, records=records)
-    overrides = {
-        "train_indices": [0, 1, 2],
-        "validation_indices": [3, 4],
-        "test_indices": [5, 6]
-    }
+    overrides = {"train_indices": [0, 1, 2], "validation_indices": [3, 4], "test_indices": [5, 6]}
     result = _split_from_artifact(bundle, dataset, overrides)
     assert list(result.train_idx) == [0, 1, 2]
     assert list(result.val_idx) == [3, 4]
@@ -336,7 +323,7 @@ def test_repeated_group_stability() -> None:
     expanded_frame = pd.concat([dataset.frame] * 4, ignore_index=True)
     expanded_frame["group"] = [f"g{i}" for i in range(len(expanded_frame))]
     dataset = Dataset(frame=expanded_frame, records=[])
-    
+
     seeds = [42, 43, 44]
     result = _repeated_group_stability(
         dataset,
@@ -347,7 +334,7 @@ def test_repeated_group_stability() -> None:
         min_recall=0.8,
         text_features="tfidf",
         false_positive_cost=None,
-        false_negative_cost=None
+        false_negative_cost=None,
     )
     assert isinstance(result, dict)
     assert "available" in result
@@ -391,10 +378,10 @@ def test_plot_creation() -> None:
     """Test _plot function creates plot."""
     dataset = _create_test_dataset()
     probabilities = [0.1, 0.9, 0.2]
-    
+
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp_path = Path(tmp.name)
-    
+
     try:
         _plot(dataset, probabilities, tmp_path)
         assert tmp_path.exists()
@@ -408,47 +395,43 @@ def test_evaluate_minimal() -> None:
     """Test evaluate function with minimal inputs."""
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir_path = Path(tmpdir)
-        
+
         # Create mock model file
         model_path = tmpdir_path / "model.pkl"
         model_path.write_bytes(b"mock model")
-        
+
         # Create test data file
         data_path = tmpdir_path / "data.csv"
-        test_data = pd.DataFrame({
-            "message": ["Test 1", "Test 2", "Test 3"],
-            "label": ["ham", "spam", "ham"],
-            "group": ["g1", "g2", "g3"]
-        })
+        test_data = pd.DataFrame(
+            {"message": ["Test 1", "Test 2", "Test 3"], "label": ["ham", "spam", "ham"], "group": ["g1", "g2", "g3"]}
+        )
         test_data.to_csv(data_path, index=False)
-        
+
         # Create test holdout file
         holdout_path = tmpdir_path / "holdout.csv"
-        holdout_data = pd.DataFrame({
-            "message": ["Holdout 1", "Holdout 2"],
-            "label": ["spam", "ham"],
-            "group": ["h1", "h2"]
-        })
+        holdout_data = pd.DataFrame(
+            {"message": ["Holdout 1", "Holdout 2"], "label": ["spam", "ham"], "group": ["h1", "h2"]}
+        )
         holdout_data.to_csv(holdout_path, index=False)
-        
+
         # Create plot path
         plot_path = tmpdir_path / "plot.png"
-        
+
         # Create JSON output path
         json_path = tmpdir_path / "output.json"
-        
+
         # Mock model loading to avoid actual model dependencies
-        with patch('src.evaluate.load_model') as mock_load:
+        with patch("src.evaluate.load_model") as mock_load:
             mock_bundle = _create_mock_bundle()
             mock_load.return_value = mock_bundle
-            
+
             # Mock dataset loading
-            with patch('src.evaluate.load_training_dataset') as mock_load_data:
+            with patch("src.evaluate.load_training_dataset") as mock_load_data:
                 mock_load_data.return_value = _create_test_dataset()
-                
-                with patch('src.evaluate.load_holdout') as mock_load_holdout:
+
+                with patch("src.evaluate.load_holdout") as mock_load_holdout:
                     mock_load_holdout.return_value = _create_test_dataset()
-                    
+
                     # Run evaluation
                     result = evaluate(
                         data_path=str(data_path),
@@ -457,15 +440,15 @@ def test_evaluate_minimal() -> None:
                         plot_path=str(plot_path),
                         json_output=str(json_path),
                         strict_supplement_paths=False,
-                        strict_data=False
+                        strict_data=False,
                     )
-        
+
         # Verify results
         assert isinstance(result, dict)
         assert "internal_test" in result
         assert "holdout" in result or "holdout" not in result  # May be None
         assert json_path.exists()
-        
+
         # Verify JSON contains expected structure
         with json_path.open() as f:
             json_result = json.load(f)
@@ -476,32 +459,30 @@ def test_evaluate_without_holdout() -> None:
     """Test evaluate function without holdout."""
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir_path = Path(tmpdir)
-        
+
         # Create mock model file
         model_path = tmpdir_path / "model.pkl"
         model_path.write_bytes(b"mock model")
-        
+
         # Create test data file
         data_path = tmpdir_path / "data.csv"
-        test_data = pd.DataFrame({
-            "message": ["Test 1", "Test 2", "Test 3"],
-            "label": ["ham", "spam", "ham"],
-            "group": ["g1", "g2", "g3"]
-        })
+        test_data = pd.DataFrame(
+            {"message": ["Test 1", "Test 2", "Test 3"], "label": ["ham", "spam", "ham"], "group": ["g1", "g2", "g3"]}
+        )
         test_data.to_csv(data_path, index=False)
-        
+
         # Create plot path
         plot_path = tmpdir_path / "plot.png"
-        
+
         # Mock model loading
-        with patch('src.evaluate.load_model') as mock_load:
+        with patch("src.evaluate.load_model") as mock_load:
             mock_bundle = _create_mock_bundle()
             mock_load.return_value = mock_bundle
-            
+
             # Mock dataset loading
-            with patch('src.evaluate.load_training_dataset') as mock_load_data:
+            with patch("src.evaluate.load_training_dataset") as mock_load_data:
                 mock_load_data.return_value = _create_test_dataset()
-                
+
                 # Run evaluation without holdout
                 result = evaluate(
                     data_path=str(data_path),
@@ -510,9 +491,9 @@ def test_evaluate_without_holdout() -> None:
                     plot_path=str(plot_path),
                     json_output=None,
                     strict_supplement_paths=False,
-                    strict_data=False
+                    strict_data=False,
                 )
-        
+
         assert isinstance(result, dict)
         assert "internal_test" in result
         assert "holdout" not in result or result.get("holdout") is None

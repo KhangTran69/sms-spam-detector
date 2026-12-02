@@ -581,17 +581,18 @@ def jsonable(value: Any) -> Any:
         return value.item()
     if isinstance(value, np.ndarray):
         return [jsonable(item) for item in value.tolist()]
-    
+
     # Handle pandas Series and DataFrame
     try:
         import pandas as pd
+
         if isinstance(value, pd.Series):
             return [jsonable(item) for item in value.tolist()]
         if isinstance(value, pd.DataFrame):
-            return [jsonable(row) for row in value.to_dict(orient='records')]
+            return [jsonable(row) for row in value.to_dict(orient="records")]
     except ImportError:
         pass  # pandas not available, skip pandas-specific handling
-    
+
     if isinstance(value, float):
         if math.isnan(value) or math.isinf(value):
             return None

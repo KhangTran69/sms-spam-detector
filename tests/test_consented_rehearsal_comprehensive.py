@@ -32,10 +32,14 @@ from src.consented_rehearsal import (
 )
 
 # Hypothesis strategies for property-based testing
-text_strategy = st.text(min_size=1, max_size=1000, alphabet=st.characters(whitelist_categories=('L', 'N', 'S', 'P', 'Z')))
+text_strategy = st.text(
+    min_size=1, max_size=1000, alphabet=st.characters(whitelist_categories=("L", "N", "S", "P", "Z"))
+)
 label_strategy = st.sampled_from(["spam", "ham"])
 index_strategy = st.integers(min_value=0, max_value=1000)
-file_path_strategy = st.builds(Path, st.text(min_size=1, max_size=50, alphabet=st.characters(whitelist_categories=('L', 'N'))))
+file_path_strategy = st.builds(
+    Path, st.text(min_size=1, max_size=50, alphabet=st.characters(whitelist_categories=("L", "N")))
+)
 date_strategy = st.dates(min_value=date(2024, 1, 1), max_value=date(2030, 12, 31))
 
 
@@ -125,17 +129,17 @@ def test_write_private_csv_creates_secure_file(tmp_path: Path) -> None:
     """Test that private CSV files are created with secure permissions."""
     import os
     import stat
-    
+
     test_file = tmp_path / "private.csv"
     rows = [{"col1": "value1", "col2": "value2"}]
-    
+
     _write_private_csv(test_file, rows, ("col1", "col2"))
-    
+
     assert test_file.exists()
     if os.name == "posix":
         file_mode = stat.S_IMODE(test_file.stat().st_mode)
         assert file_mode == 0o600, f"Expected mode 0o600, got {oct(file_mode)}"
-    
+
     # Verify content
     df = pd.read_csv(test_file)
     assert len(df) == 1
@@ -147,7 +151,7 @@ def test_write_private_csv_existing_file_fails(tmp_path: Path) -> None:
     """Test that writing to existing file fails."""
     test_file = tmp_path / "existing.csv"
     test_file.touch()
-    
+
     rows = [{"col1": "value1"}]
     with pytest.raises(FileExistsError):
         _write_private_csv(test_file, rows, ("col1",))
@@ -157,7 +161,7 @@ def test_sha256_empty_file(tmp_path: Path) -> None:
     """Test SHA256 of empty file."""
     empty_file = tmp_path / "empty.txt"
     empty_file.touch()
-    
+
     digest = _sha256(empty_file)
     # SHA256 of empty string
     expected = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -168,7 +172,7 @@ def test_sha256_deterministic(tmp_path: Path) -> None:
     """Test SHA256 is deterministic."""
     test_file = tmp_path / "test.txt"
     test_file.write_text("test content")
-    
+
     digest1 = _sha256(test_file)
     digest2 = _sha256(test_file)
     assert digest1 == digest2
@@ -182,24 +186,26 @@ def test_rehearsal_error_contains_stage() -> None:
     assert stage in str(error)
 
 
-@pytest.mark.skip(reason="complex integration test requiring extensive mocking of database, file operations, and ML subsystems")
+@pytest.mark.skip(
+    reason="complex integration test requiring extensive mocking of database, file operations, and ML subsystems"
+)
 def test_rehearsal_completes_without_leakage() -> None:
     """Test that rehearsal completes without leaking synthetic content."""
     with tempfile.TemporaryDirectory() as tmpdir:
         with patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir):
             report = run_synthetic_rehearsal()
-    
+
     # Verify report structure
     assert report["status"] == "completed"
     assert report["evidence_class"] == "synthetic_rehearsal"
-    
+
     # Verify no synthetic content in serialized report
     serialized = json.dumps(report)
     assert "Synthetic campaign" not in serialized
     assert "reviewer-two-disagreement" not in serialized
     assert "unsolicited promotion claim" not in serialized.lower()
     assert "bank alert" not in serialized.lower()
-    
+
     # Verify privacy invariants
     assert report["intake"]["explicit_consent"] is True
     assert report["review"]["blind"] is True
@@ -218,22 +224,26 @@ def test_rehearsal_handles_temporary_directory_failure() -> None:
 @pytest.mark.skip(reason="complex integration test requiring extensive mocking of database operations")
 def test_rehearsal_handles_donation_creation_failure() -> None:
     """Test that rehearsal handles donation creation failure."""
-    with tempfile.TemporaryDirectory() as tmpdir, \
-         patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir), \
-         patch("api.donations.create_donation", side_effect=Exception("Donation failed")):
-        
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+        patch("api.donations.create_donation", side_effect=Exception("Donation failed")),
+    ):
         with pytest.raises(RehearsalError) as exc:
             run_synthetic_rehearsal()
         assert exc.value.stage == "intake"
 
 
-@pytest.mark.skip(reason="complex integration test requiring extensive mocking of validation and data processing subsystems")
+@pytest.mark.skip(
+    reason="complex integration test requiring extensive mocking of validation and data processing subsystems"
+)
 def test_rehearsal_handles_validation_failure() -> None:
     """Test that rehearsal handles validation failure."""
-    with tempfile.TemporaryDirectory() as tmpdir, \
-         patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir), \
-         patch("src.consented_data.validate_batch", return_value=Mock(valid=False, findings=[Mock(row=1, rule="test")])):
-        
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+        patch("src.consented_data.validate_batch", return_value=Mock(valid=False, findings=[Mock(row=1, rule="test")])),
+    ):
         with pytest.raises(RehearsalError) as exc:
             run_synthetic_rehearsal()
         assert exc.value.stage == "preflight"
@@ -242,10 +252,11 @@ def test_rehearsal_handles_validation_failure() -> None:
 @pytest.mark.skip(reason="complex integration test requiring extensive mocking of dataset splitting operations")
 def test_rehearsal_handles_split_failure() -> None:
     """Test that rehearsal handles dataset split failure."""
-    with tempfile.TemporaryDirectory() as tmpdir, \
-         patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir), \
-         patch("src.consented_split.split_consented_dataset", side_effect=Exception("Split failed")):
-        
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+        patch("src.consented_split.split_consented_dataset", side_effect=Exception("Split failed")),
+    ):
         with pytest.raises(RehearsalError) as exc:
             run_synthetic_rehearsal()
         assert exc.value.stage == "split"
@@ -253,10 +264,11 @@ def test_rehearsal_handles_split_failure() -> None:
 
 def test_rehearsal_handles_training_failure() -> None:
     """Test that rehearsal handles training failure."""
-    with tempfile.TemporaryDirectory() as tmpdir, \
-         patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir), \
-         patch("src.train.train", side_effect=Exception("Training failed")):
-        
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+        patch("src.train.train", side_effect=Exception("Training failed")),
+    ):
         with pytest.raises(RehearsalError) as exc:
             run_synthetic_rehearsal()
         assert exc.value.stage == "training"
@@ -264,10 +276,11 @@ def test_rehearsal_handles_training_failure() -> None:
 
 def test_rehearsal_handles_evaluation_failure() -> None:
     """Test that rehearsal handles evaluation failure."""
-    with tempfile.TemporaryDirectory() as tmpdir, \
-         patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir), \
-         patch("src.public_evaluation.evaluate_public_dataset", side_effect=Exception("Evaluation failed")):
-        
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+        patch("src.public_evaluation.evaluate_public_dataset", side_effect=Exception("Evaluation failed")),
+    ):
         with pytest.raises(RehearsalError) as exc:
             run_synthetic_rehearsal()
         assert exc.value.stage == "evaluation"
@@ -275,10 +288,11 @@ def test_rehearsal_handles_evaluation_failure() -> None:
 
 def test_rehearsal_handles_cleanup_failure() -> None:
     """Test that rehearsal handles cleanup failure but still reports."""
-    with tempfile.TemporaryDirectory() as tmpdir, \
-         patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir), \
-         patch("src.privacy.quarantine.quarantine_workspace", side_effect=Exception("Cleanup failed")):
-        
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+        patch("src.privacy.quarantine.quarantine_workspace", side_effect=Exception("Cleanup failed")),
+    ):
         report = run_synthetic_rehearsal()
         assert report["status"] == "completed"
         assert report["cleanup"]["temporary_workspace_removed"] is False
@@ -287,18 +301,18 @@ def test_rehearsal_handles_cleanup_failure() -> None:
 def test_rehearsal_produces_consistent_audit_trail() -> None:
     """Test that rehearsal produces a consistent audit trail structure."""
     report = run_synthetic_rehearsal()
-    
+
     # Verify required audit trail sections
     required_sections = ["intake", "review", "preflight", "split", "training", "evaluation", "cleanup"]
     for section in required_sections:
         assert section in report
-    
+
     # Verify audit trail invariants
     assert isinstance(report["intake"], dict)
     assert isinstance(report["review"], dict)
     assert isinstance(report["review"].get("reviewer_count"), int)
     assert report["review"]["reviewer_count"] >= 2
-    
+
     # Verify timing information if present
     if "duration_seconds" in report:
         assert isinstance(report["duration_seconds"], (int, float))
@@ -308,12 +322,12 @@ def test_rehearsal_produces_consistent_audit_trail() -> None:
 def test_rehearsal_metadata_invariants() -> None:
     """Test metadata invariants in rehearsal report."""
     report = run_synthetic_rehearsal()
-    
+
     # Verify metadata
     assert "timestamp" in report
     assert "version" in report
     assert "evidence_class" in report
-    
+
     # Verify timestamp format if present as string
     if isinstance(report.get("timestamp"), str):
         # Should be ISO 8601 format

@@ -137,7 +137,7 @@ def test_bootstrap_metrics_property_based():
 ### Solution 3: Mock Filesystem Operations
 For file-related failures:
 ```python
-@mock.patch('builtins.open', mock.mock_open())
+@mock.patch("builtins.open", mock.mock_open())
 def test_main_missing_files():
     # File operations mocked
     pass
