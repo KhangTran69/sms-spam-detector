@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import hashlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from scripts import check_synthetic_regression as regression
+from src.train import train
+
+ROOT = Path(__file__).resolve().parents[1]
+SYNTHETIC_BASE = ROOT / "data" / "raw" / "ph_supplement.csv"
+SYNTHETIC_SUPPLEMENTS = tuple(ROOT / "data" / "raw" / f"ph_supplement_{index}.csv" for index in range(2, 6))
 
 
 @pytest.mark.parametrize(("misses", "exit_code", "status"), [(0, 0, "baseline_matched"), (13, 1, "regression")])
@@ -105,3 +112,29 @@ def test_synthetic_comparison_refuses_unverified_inputs_before_scoring(tmp_path,
     assert json.loads(captured.err) == {"status": "synthetic_regression_check_refused"}
     assert load.call_count == int(fault == "changed_threshold")
     score.assert_not_called()
+
+
+def test_current_synthetic_training_pipeline_matches_the_recorded_bank_phishing_baseline(tmp_path, monkeypatch):
+    """B1 regression: the current synthetic-trained pipeline must keep all 24 bank-phishing fixtures."""
+    model_path = tmp_path / "synthetic-b1-model.pkl"
+    train(
+        data_path=SYNTHETIC_BASE,
+        supplement_path=SYNTHETIC_SUPPLEMENTS,
+        holdout_path=None,
+        model_path=model_path,
+        model_version="synthetic-b1-regression",
+        write_metadata=False,
+        verbose=False,
+    )
+    model_sha256 = hashlib.sha256(model_path.read_bytes()).hexdigest()
+    monkeypatch.setenv("SMSD_MODEL_SHA256", model_sha256)
+
+    report = regression.check_regression(model_path)
+
+    assert report["fixture_sha256"] == regression.FIXTURE_SHA256
+    assert report["model_sha256"] == model_sha256
+    assert report["threshold"] == regression.THRESHOLD
+    assert report["support"] == 24
+    assert report["incumbent_false_negatives"] == 0
+    assert report["candidate_false_negatives"] == 0
+    assert report["status"] == "baseline_matched"

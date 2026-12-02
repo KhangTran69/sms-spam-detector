@@ -348,3 +348,21 @@ suppression. Existing artifact-sidecar/hash, operator-token, admission and
 message-free failure-path checks remain unchanged. No application behavior,
 model, dataset, API contract, evidence claim, collection, release, or
 deployment state changed.
+
+## 13. 2026-12-02 — B1 synthetic regression in CI
+
+The Month 1 regression-disposition work now has an executable guard in
+`tests/test_synthetic_regression.py`. The test trains the current pipeline on
+the five tracked synthetic supplements only, with no real-message holdout or
+private input, then invokes the digest-pinned B1 checker against the tracked
+synthetic bank-phishing fixture. It fails if the candidate misses more than the
+recorded incumbent's zero false negatives or if the fixture, threshold, model
+hash, or support changes unexpectedly.
+
+The local verification trained a disposable synthetic model and matched the
+baseline with 0 false negatives out of 24 bank-phishing fixtures. This guards
+the current synthetic training path only; it does not fix or promote the
+archived v2.1.0 candidate, whose recorded 13/24 regression remains open. The
+separate OTP and government-notice diagnostics remain outside this assertion
+and are not represented as passing. No real data, model artifact, threshold,
+gate, release, deployment, or evidence claim changed.

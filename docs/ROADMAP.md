@@ -668,3 +668,16 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   report 24 scanned files, 48 reachable pages, and a consistent model card;
   ruff, format, and mypy are clean. No evidence, model, API, or owner
   decision changed.
+
+### 2026-12-02 — B1 continuous synthetic regression guard
+
+- Added a CI regression that trains the current pipeline on the five tracked
+  synthetic supplements only and runs the digest-pinned B1 checker on the 24
+  synthetic `bank_phishing` fixtures. It requires 0 false negatives, matching
+  the recorded incumbent, and fails on changed fixture, threshold, model hash,
+  or support. This is the executable regression guard for the program's Month
+  1 regression-disposition item.
+- The archived v2.1.0 candidate remains blocked by its recorded 13/24 B1
+  regression; this guard does not fix, accept, or promote it. OTP and
+  government-notice challenge results remain separate diagnostics. No real
+  data, model, threshold, gate, release, deployment, or evidence claim changed.
