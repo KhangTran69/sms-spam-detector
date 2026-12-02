@@ -8,11 +8,25 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 
+async function settleFiniteAnimations(page) {
+  await page.evaluate(() => Promise.all(
+    document.getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => {})),
+  ));
+}
+
 async function assertAxeSeriousViolations(page, label) {
+  // Axe blends an animating element's opacity into its computed contrast.
+  // Wait for reveals to finish so the check measures the settled design.
+  await settleFiniteAnimations(page);
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   const serious = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
   if (serious.length) {
-    const summary = serious.map((violation) => `${violation.id}: ${violation.impact}`).join(', ');
+    const summary = serious.map((violation) => {
+      const targets = violation.nodes.flatMap((node) => node.target).join(' ');
+      return `${violation.id}: ${violation.impact} [${targets}]`;
+    }).join(', ');
     throw new Error(`axe ${label}: ${serious.length} serious/critical violation(s): ${summary}`);
   }
 }
@@ -306,6 +320,7 @@ async function main() {
     await page.locator('#btn-check').click();
     await page.locator('#result').waitFor({ state: 'visible' });
     await page.waitForFunction(() => typeof window.currentAnalysis === 'object');
+    await assertAxeSeriousViolations(page, 'single-message result');
     console.log('browser-smoke: delayed metadata did not block result');
     releaseModelInfo();
     await page.waitForTimeout(50);
@@ -370,6 +385,7 @@ async function main() {
     if (!(await guide.locator('.guidance-advice').textContent()).includes('You were not expecting it')) {
       throw new Error('unexpected-message context did not update recommendations');
     }
+    await assertAxeSeriousViolations(page, 'expanded safety guidance');
     for (const [action, phrase] of [
       ['notInteracted', 'Pause before acting'],
       ['openedLink', 'Opening a link alone does not prove'],
@@ -574,6 +590,7 @@ async function main() {
     await page.locator('#btn-compare-run').click();
     await page.locator('#compare-result-cards').waitFor({ state: 'visible' });
     if (await page.locator('#compare-result-cards article').count() !== 2) throw new Error('comparison did not render both result cards');
+    await assertAxeSeriousViolations(page, 'comparison results');
     if (!(await page.locator('#compare-summary').textContent()).includes('percentage points')) throw new Error('compatible scores did not show a difference');
     if (await page.locator('#compare-result-cards img').count()) throw new Error('untrusted SMS markup created an image element');
     if ((await page.locator('.compare-provenance').allTextContents()).some((text) => text.includes('Synthetic browser fixture only'))) {
@@ -654,6 +671,7 @@ async function main() {
     await page.locator('#batch-results').waitFor({ state: 'visible' });
     await page.locator('#batch-tbody tr[aria-label]').first().waitFor({ state: 'visible' });
     const rowLabel = await page.locator('#batch-tbody tr[aria-label]').first().getAttribute('aria-label');
+    await assertAxeSeriousViolations(page, 'batch results');
     if (!rowLabel || !rowLabel.includes('calibrated spam score') || /\{[^}]+\}/.test(rowLabel)) {
       const markup = await page.locator('#batch-tbody tr[aria-label]').first().evaluate((item) => item.outerHTML);
       throw new Error(`batch accessible label is incomplete: ${rowLabel}; ${markup}`);
@@ -841,6 +859,7 @@ async function main() {
       throw new Error('donation form overflows a 360px mobile viewport');
     }
     await assertDomAccessibility(donationPage, 'donation-main');
+    await assertAxeSeriousViolations(donationPage, 'donation form');
     const donationMessage = donationPage.locator('#donation-message');
     const donationConsent = donationPage.locator('#donation-consent');
     const donationAuthorization = donationPage.locator('#donation-authorized');
@@ -873,6 +892,7 @@ async function main() {
       throw new Error('PII rejection did not associate correction guidance with the focused input');
     }
     await assertDomAccessibility(donationPage, 'donation-main');
+    await assertAxeSeriousViolations(donationPage, 'donation PII correction');
     await donationMessage.fill('Fictional fixture: a message I received that has been reviewed and redacted.');
     if (await donationMessage.getAttribute('aria-invalid') !== null
       || await donationPage.locator('#donation-pii-findings').isVisible()) {
