@@ -254,3 +254,19 @@ Still required before any real-message collection or real-world claim:
    before the sealed test is opened; this project sets no sample-size target.
 5. Manual screen-reader review and any separately approved usability review.
 6. A locally exercised rollback and a named operator before any service pilot.
+
+## 8. 2026-12-02 — Continuation: monitoring counters and robustness audit
+
+The section 6 note about absent aggregate telemetry is superseded for the
+local, process-scoped case: a Prometheus `/metrics` scrape endpoint now
+exposes route-group request counts, response status classes, and the served
+model version alongside the existing request/latency/drift series. Labels are
+bounded and escaped; no path, message, or client identity is exposed and no
+request-body logging exists. Shared gateway aggregation remains open.
+
+The paired synthetic robustness audit additionally covers zero-width,
+leetspeak, mixed-script, and masked-number obfuscation families for both
+classes alongside the existing formatting variants. Output stays a synthetic
+formatting diagnostic only; no field robustness or accuracy is claimed, and
+no consented collection, model release, public deployment, or owner decision
+changed in this session.

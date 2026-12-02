@@ -253,6 +253,12 @@ def test_anti_evasion_leetspeak_normalization():
     assert extract_features(leetspeak_msg)["has_urgency"] == 1.0
 
 
+def test_normalization_handles_zero_width_leetspeak_and_homoglyphs():
+    assert clean_text("Fr33 pr1z3\u200b") == "free prize"
+    assert clean_text("Clаim") == "claim"  # Cyrillic а
+    assert extract_features("Call 0917xxxxxxx now")["has_phone"] == 1.0
+
+
 def test_detect_language_heuristic():
     assert detect_language("Your BDO OTP is 583920. Do not share.") == "english"
     assert detect_language("Salamat po sa tulong ninyo kahapon, ingat kayo lagi.") == "filipino"

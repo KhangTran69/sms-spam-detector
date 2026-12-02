@@ -596,3 +596,16 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
 - Fixed the Make entry points for donation export and pilot preflight in a
   requirements-only checkout. The export, pilot preflight, and fictional
   study rehearsal ran successfully on Python 3.12.
+
+### 2026-12-02 — T5.2 and T3.3 continuation
+
+- T5.2: `GET /metrics` now exposes process-local route-group request counts,
+  response status classes, and the served model version alongside the existing
+  request/latency/drift series. Labels are bounded and escaped; no path,
+  message, or client identity is exposed.
+- T3.3: the paired synthetic robustness audit now covers zero-width,
+  leetspeak, mixed-script, and masked-number families in addition to the
+  existing formatting variants. Output remains a synthetic formatting
+  diagnostic only; no field robustness or accuracy is claimed.
+- No consented data, model release, public deployment, or owner decision
+  changed in this session.
