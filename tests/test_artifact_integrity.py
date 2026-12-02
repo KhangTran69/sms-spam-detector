@@ -87,3 +87,64 @@ def test_release_cli_refuses_missing_metadata_and_changed_bytes(tmp_path, capsys
     artifact.write_bytes(b"changed fictional bytes")
     assert main([str(artifact), "--metadata", str(sidecar)]) == 2
     assert "mismatch" in capsys.readouterr().err
+
+
+def test_sidecar_missing_read_and_shape_failures_are_distinct(tmp_path, monkeypatch):
+    from src import artifact_integrity
+
+    model = tmp_path / "model.pkl"
+    model.write_bytes(b"synthetic model bytes")
+    digest, warning = artifact_integrity.verify_artifact_sidecar(model, model.read_bytes())
+    assert digest == hashlib.sha256(model.read_bytes()).hexdigest()
+    assert warning and "sidecar is missing" in warning
+    with pytest.raises(ArtifactIntegrityError, match="sidecar is missing"):
+        artifact_integrity.verify_artifact_sidecar(model, model.read_bytes(), require_hash=True)
+
+    sidecar = model.with_suffix(".metadata.json")
+    sidecar.write_text("[]", encoding="utf-8")
+    with pytest.raises(ArtifactIntegrityError, match="JSON object"):
+        artifact_integrity.verify_artifact_sidecar(model, model.read_bytes())
+    for value in (123, "not-a-digest"):
+        sidecar.write_text(json.dumps({"artifact_sha256": value}), encoding="utf-8")
+        with pytest.raises(ArtifactIntegrityError, match="64-character hexadecimal"):
+            artifact_integrity.verify_artifact_sidecar(model, model.read_bytes())
+    sidecar.write_text(json.dumps({"artifact_sha256": ""}), encoding="utf-8")
+    assert "legacy bundle" in artifact_integrity.verify_artifact_sidecar(model, model.read_bytes())[1]
+
+    original = artifact_integrity.Path.read_text
+
+    def deny(self, *args, **kwargs):
+        if self == sidecar:
+            raise PermissionError("synthetic denial")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(artifact_integrity.Path, "read_text", deny)
+    with pytest.raises(ArtifactIntegrityError, match="PermissionError"):
+        artifact_integrity.verify_artifact_sidecar(model, model.read_bytes())
+
+
+def test_directory_hash_is_stable_excludes_paths_and_refuses_non_directories(tmp_path):
+    from src.artifact_integrity import directory_sha256
+
+    root = tmp_path / "checkpoint"
+    (root / "nested").mkdir(parents=True)
+    (root / "b.bin").write_bytes(b"b")
+    (root / "nested" / "a.bin").write_bytes(b"a")
+    first = directory_sha256(root)
+    assert first == directory_sha256(root)
+    assert (
+        first
+        == hashlib.sha256(
+            b"\x00\x00\x00\x05b.bin\x00\x00\x00\x00\x00\x00\x00\x01b"
+            b"\x00\x00\x00\x0cnested/a.bin\x00\x00\x00\x00\x00\x00\x00\x01a"
+        ).hexdigest()
+    )
+    assert (
+        directory_sha256(root, excluded_paths=("b.bin",))
+        == hashlib.sha256(b"\x00\x00\x00\x0cnested/a.bin\x00\x00\x00\x00\x00\x00\x00\x01a").hexdigest()
+    )
+    (root / "b.bin").write_bytes(b"changed")
+    assert directory_sha256(root) != first
+    for path in (tmp_path / "missing", root / "b.bin"):
+        with pytest.raises(ArtifactIntegrityError, match="existing directory"):
+            directory_sha256(path)

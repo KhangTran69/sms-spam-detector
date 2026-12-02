@@ -68,3 +68,53 @@ def test_span_offsets_and_non_pii_controls():
     span = detect_pii(message)[0]
     assert message[span.start : span.end] == span.value == "493821"
     assert detect_pii("Meet me at 5pm; total is ₱500 on 2026-11-01") == []
+
+
+def test_non_string_empty_and_placeholders_are_safe_controls():
+    assert detect_pii("") == []
+    assert detect_pii(None) == []  # type: ignore[arg-type]
+    assert detect_pii("Example placeholder 00000000000") == []
+    assert detect_pii("Sample 111-111-11111") == []
+    assert detect_pii("00000000000", strict=False) == []
+
+
+@pytest.mark.parametrize(
+    "message,expected,category",
+    [
+        ("https://example.com/a,", "https://example.com/a", "url"),
+        ("+63 917 123 4567", "+63 917 123 4567", "phone"),
+        ("639171234567", "639171234567", "phone"),
+        ("Call 09171234567 ref 12345678901", "09171234567", "phone"),
+        ("Call 09171234567 ref 12345678901", "12345678901", "numeric_id"),
+    ],
+)
+def test_detection_boundaries_preserve_exact_values(message, expected, category):
+    spans = detect_pii(message)
+    match = next(span for span in spans if span.category == category)
+    assert message[match.start : match.end] == match.value == expected
+
+
+def test_partial_overlap_coalescing_and_redaction(monkeypatch):
+    import re
+
+    from src import privacy
+
+    monkeypatch.setattr(privacy.scrub, "GOVERNMENT_ID_RE", re.compile(r"AAA(?P<value>\d{3})"))
+    monkeypatch.setattr(privacy.scrub, "SHORT_NUMERIC_RE", re.compile(r"\d{5}"))
+    monkeypatch.setattr(privacy.scrub, "OTP_CONTEXT_RE", re.compile(r"OTP"))
+    spans = privacy.scrub.detect_pii("xAAA12345 OTP", strict=False)
+    assert [(span.category, span.value) for span in spans] == [("otp", "12345")]
+    assert privacy.scrub.redact("xAAA12345 OTP", strict=False) == "xAAA[REDACTED] OTP"
+
+
+def test_partial_overlap_merges_fragment_categories(monkeypatch):
+    import re
+
+    from src import privacy
+
+    monkeypatch.setattr(privacy.scrub, "GOVERNMENT_ID_RE", re.compile(r"(?P<value>abcd)"))
+    monkeypatch.setattr(privacy.scrub, "SHORT_NUMERIC_RE", re.compile(r"cdef"))
+    monkeypatch.setattr(privacy.scrub, "OTP_CONTEXT_RE", re.compile(r"OTP"))
+    spans = privacy.scrub.detect_pii("abcdef OTP", strict=False)
+    assert [(span.category, span.start, span.end, span.value) for span in spans] == [("government_id", 0, 6, "abcdef")]
+    assert privacy.scrub.redact("abcdef OTP", strict=False) == "[REDACTED] OTP"

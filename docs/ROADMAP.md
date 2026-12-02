@@ -800,3 +800,13 @@ No evidence, model, API, or owner decision changed.
   These are synthetic engineering checks only: no real backup drill, consent
   evidence, countersign, collection, field evaluation, model promotion,
   release, or deployment is established.
+
+### 2026-12-02 — Input-integrity contract coverage
+
+- Extended synthetic tests for artifact sidecar/read/hash failures, corpus
+  role/provenance/schema/budget refusal, and exact PII boundaries/coalescing.
+  `artifact_integrity` and `corpus_audit` reached 99%; `privacy.scrub` reached
+  100%.
+- Full isolated suite passed 1643 tests with 66 skips and 93.93% coverage.
+  The 92% floor is unchanged. No production source, dataset, model, API, API
+  threshold, dependency, evidence claim, or operational decision changed.
