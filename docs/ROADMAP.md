@@ -609,3 +609,28 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   diagnostic only; no field robustness or accuracy is claimed.
 - No consented data, model release, public deployment, or owner decision
   changed in this session.
+
+### 2026-12-02 — Cross-corpus overlap audit executed (T2.3)
+
+- T2.3 executed on the verified UCI import, the PH inbox snapshot, the
+  Tagalog-SMS snapshot, and the tracked synthetic fixtures:
+  [cross-corpus-overlap-20261202.json](benchmarks/cross-corpus-overlap-20261202.json)
+  with a message-free summary
+  ([cross-corpus-overlap-20261202.md](benchmarks/cross-corpus-overlap-20261202.md)).
+  Synthetic–public overlap is zero at the 0.90 thresholds (exact, normalized,
+  and near-duplicate). The two public PH corpora share 76 exact messages and
+  64 near-duplicate candidates (single-inbox publisher lineage); the
+  uci–tagalog pair carries the recorded cross-source label conflict.
+  Diagnostic only; no development split, model, or release change.
+- B1: the archived v2.1.0 candidate's own run is now recorded (2026-12-02):
+  13 of 24 synthetic bank_phishing false negatives at 0.50 — the recorded
+  54.2% regression reproduces; hard-negative OTP 0/5, government 3/6
+  (synthetic challenge only). Addendum in
+  [v2-1-0-known-regressions-20261130.md](benchmarks/v2-1-0-known-regressions-20261130.md).
+  No promotion, no gate change.
+- T5.2 completion: accepted anonymous correction reports are counted
+  process-locally and exposed as `smsd_feedback_reports_total` on `GET
+  /metrics` and `feedback_reports_total` in `/metrics/operations`,
+  incremented only after a report is persisted; refusals (disabled, stale
+  model version, queue full) do not count. No content, path, or client
+  identity is exposed; shared gateway aggregation remains open.

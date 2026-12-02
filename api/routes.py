@@ -253,6 +253,9 @@ def prometheus_metrics(request: Request) -> Response:
     lines.append("# TYPE smsd_model_info gauge")
     version = _prometheus_label(model_version) if model_version is not None else "unknown"
     lines.append(f'smsd_model_info{{version="{version}"}} 1')
+    lines.append("# HELP smsd_feedback_reports_total Anonymous correction reports accepted by this process.")
+    lines.append("# TYPE smsd_feedback_reports_total counter")
+    lines.append(f"smsd_feedback_reports_total {ops.get('feedback_reports_total', 0)}")
     return Response(
         content="\n".join(lines) + "\n",
         media_type="text/plain; version=0.0.4",
@@ -356,6 +359,7 @@ def submit_feedback(request: FeedbackRequest) -> FeedbackResponse:
     except OSError as exc:
         _state().logger.error("Could not save anonymous feedback (%s)", type(exc).__name__)
         raise StarletteHTTPException(status_code=503, detail="Feedback is temporarily unavailable.") from exc
+    operations_monitor.record_feedback()
     return FeedbackResponse(
         status="received",
         report_id=report_id,

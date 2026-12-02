@@ -262,7 +262,10 @@ local, process-scoped case: a Prometheus `/metrics` scrape endpoint now
 exposes route-group request counts, response status classes, and the served
 model version alongside the existing request/latency/drift series. Labels are
 bounded and escaped; no path, message, or client identity is exposed and no
-request-body logging exists. Shared gateway aggregation remains open.
+request-body logging exists. Accepted anonymous correction reports are also
+counted process-locally (`smsd_feedback_reports_total` /
+`feedback_reports_total`), incremented only after a report is persisted.
+Shared gateway aggregation remains open.
 
 The paired synthetic robustness audit additionally covers zero-width,
 leetspeak, mixed-script, and masked-number obfuscation families for both

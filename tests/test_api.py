@@ -354,6 +354,40 @@ def test_feedback_rejects_stale_model_version(client, tmp_path, monkeypatch):
     assert not report_path.exists()
 
 
+def test_accepted_feedback_increments_correction_counter_only(client, tmp_path, monkeypatch):
+    from api.ops_metrics import operations_monitor
+
+    report_path = tmp_path / "feedback.jsonl"
+    monkeypatch.setattr(api_main, "FEEDBACK_ENABLED", True)
+    monkeypatch.setattr(api_main, "FEEDBACK_PATH", report_path)
+    operations_monitor.clear()
+    try:
+        payload = {
+            "model_version": MODEL_VERSION,
+            "predicted_label": "spam",
+            "expected_label": "ham",
+            "category": "otp",
+        }
+        assert client.post("/feedback", json=payload).status_code == 200
+        assert client.get("/metrics/operations").json()["feedback_reports_total"] == 1
+        assert "smsd_feedback_reports_total 1" in client.get("/metrics").text
+
+        # Refusals must not count: disabled route, stale model version, queue full.
+        monkeypatch.setattr(api_main, "FEEDBACK_ENABLED", False)
+        assert client.post("/feedback", json=payload).status_code == 404
+        monkeypatch.setattr(api_main, "FEEDBACK_ENABLED", True)
+        stale = dict(payload, model_version="old-model-version")
+        assert client.post("/feedback", json=stale).status_code == 409
+        full = report_path
+        full.write_bytes(b"x" * (api_main.MAX_FEEDBACK_BYTES + 1))
+        assert client.post("/feedback", json=payload).status_code == 503
+        report = client.get("/metrics/operations").json()
+        assert report["feedback_reports_total"] == 1
+        assert "smsd_feedback_reports_total 1" in client.get("/metrics").text
+    finally:
+        operations_monitor.clear()
+
+
 def test_streamed_request_without_content_length_is_limited(client):
     chunks = iter([b'{"message":"', b"x" * api_main.MAX_REQUEST_BYTES, b'"}'])
     response = client.post("/analyze", content=chunks, headers={"content-type": "application/json"})
