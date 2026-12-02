@@ -129,7 +129,11 @@ def _provenance_banner(dataset: Dataset) -> str:
 
 def _require_gated_consent_holdout(holdout: Dataset | None) -> None:
     """Prevent the legacy report path from bypassing consented-test gates."""
-    if holdout is not None and "consented" in set(holdout.frame["data_kind"].astype(str)):
+    if (
+        holdout is not None
+        and "data_kind" in holdout.frame.columns
+        and "consented" in set(holdout.frame["data_kind"].astype(str))
+    ):
         raise DatasetError(
             "Consented final holdouts require the hash-bound readiness gate; "
             "use python -m src.public_evaluation with the registered evaluation plan."
@@ -138,7 +142,7 @@ def _require_gated_consent_holdout(holdout: Dataset | None) -> None:
 
 def _require_gated_consent_training_data(dataset: Dataset) -> None:
     """Keep consented rows out of the legacy evaluator's internal test split."""
-    if "consented" in set(dataset.frame["data_kind"].astype(str)):
+    if "data_kind" in dataset.frame.columns and "consented" in set(dataset.frame["data_kind"].astype(str)):
         raise DatasetError(
             "Consented training-split inputs require the hash-bound consent evaluation gate; "
             "use python -m src.public_evaluation with the registered evaluation plan."
@@ -360,6 +364,24 @@ def _format_metrics(label: str, metrics: dict[str, Any]) -> str:
 
 
 def _split_from_artifact(bundle: ModelBundle, dataset: Dataset, overrides: dict[str, Any]) -> Any:
+    # Check for direct index overrides first
+    if "train_indices" in overrides or "validation_indices" in overrides or "test_indices" in overrides:
+        train_indices = overrides.get("train_indices", [])
+        val_indices = overrides.get("validation_indices", [])
+        test_indices = overrides.get("test_indices", [])
+        from src.dataset_splits import Split
+
+        seed = overrides.get("seed")
+        return Split(
+            train_idx=list(train_indices),
+            val_idx=list(val_indices),
+            test_idx=list(test_indices),
+            method="manual_override",
+            seed=int(seed if seed is not None else DEFAULT_SEED),
+            requested_val_size=len(val_indices) / len(dataset.frame) if len(dataset.frame) else 0.0,
+            requested_test_size=len(test_indices) / len(dataset.frame) if len(dataset.frame) else 0.0,
+        )
+
     config = bundle.metadata.get("training_config")
     config = config if isinstance(config, dict) else {}
     val_size = overrides.get("val_size") or config.get("val_size", DEFAULT_VAL_SIZE)

@@ -333,9 +333,11 @@ def check_operations_baseline() -> None:
         check(
             "ops-drift",
             False,
-            f"monitor reports drift_status=no_baseline_configured (baseline_status={payload.get('baseline_status')!r}; "
-            f"{measured}); export a reference with python -m src.train --monitor-baseline-output <new private file> "
-            "--monitor-baseline-source synthetic_diagnostic|approved_development and serve it via SMSD_MONITOR_BASELINE_PATH",
+            f"monitor reports drift_status=no_baseline_configured "
+            f"(baseline_status={payload.get('baseline_status')!r}; {measured}); "
+            f"export a reference with python -m src.train --monitor-baseline-output <new private file> "
+            "--monitor-baseline-source synthetic_diagnostic|approved_development and "
+            "serve it via SMSD_MONITOR_BASELINE_PATH",
             warn_only=True,
         )
     elif status in DRIFT_OK_STATUSES:

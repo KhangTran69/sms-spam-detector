@@ -819,7 +819,10 @@ async def model_unavailable_exception_handler(request: Request, exc: Exception) 
         logger.warning("Model unavailable (%s)", type(exc).__name__)
         message = "The model is temporarily unavailable. Contact the service operator or try again later."
     elif isinstance(exc, TransformerModelError):
-        message = "The optional transformer model is unavailable or could not process this request. Check the server's local model configuration."
+        message = (
+            "The optional transformer model is unavailable or could not process this request. "
+            "Check the server's local model configuration."
+        )
     else:
         message = _with_train_hint(str(exc).strip() or "The model artifact is unavailable.")
     return _error_response(503, "model_unavailable", message)
