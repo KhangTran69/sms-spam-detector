@@ -161,3 +161,60 @@ def test_empty_and_malformed_csv_are_not_partial_successes(tmp_path):
     path.write_text("message,label,data_kind,dataset_id\nmissing columns,ham\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Malformed CSV row"):
         load_corpus("uci", [path])
+
+
+def test_corpus_role_arity_and_canonical_schema_are_checked_before_rows(tmp_path):
+    from src.corpus_audit import load_corpus
+
+    with pytest.raises(ValueError, match="Unexpected number"):
+        load_corpus("synthetic_training", [])
+    with pytest.raises(ValueError, match="Unexpected number"):
+        load_corpus("uci", [tmp_path / "a.csv", tmp_path / "b.csv"])
+
+    path = tmp_path / "duplicate-canonical.csv"
+    path.write_text("message,label,data_kind,Message\ntext,ham,public,other\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="columns"):
+        load_corpus("uci", [path])
+
+    path.write_text("message,label,data_kind,record_id\ntext,ham,public,abc\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="columns"):
+        load_corpus("uci", [path])
+
+    path.write_text(
+        "message,label,data_kind,dataset_id\ntext,ham,synthetic,uci-sms-spam-collection-228\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="provenance"):
+        load_corpus("uci", [path])
+
+    path = tmp_path / "too-long.csv"
+    path.write_text(
+        "message,label,data_kind,dataset_id\n" + "x" * 10_001 + ",ham,public,uci-sms-spam-collection-228\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Invalid message"):
+        load_corpus("uci", [path])
+
+
+def test_audit_rejects_duplicate_roles_and_combined_row_budget(monkeypatch):
+    from src.corpus_audit import Corpus, audit
+
+    left = Corpus("uci", ("first",), ("ham",), ("left",))
+    duplicate = Corpus("uci", ("second",), ("spam",), ("right",))
+    with pytest.raises(ValueError, match="distinct corpus roles"):
+        audit([left, duplicate])
+    monkeypatch.setattr("src.corpus_audit.MAX_ROWS", 1)
+    with pytest.raises(ValueError, match="Combined corpora"):
+        audit([left, Corpus("tagalog", ("second",), ("spam",), ("right",))])
+
+
+def test_private_derivative_provenance_cannot_enter_public_or_synthetic_rows(tmp_path):
+    from src.corpus_audit import load_corpus
+
+    path = tmp_path / "private-derivative.csv"
+    path.write_text(
+        "message,label,data_kind,dataset_id,source\n"
+        "text,ham,public,uci-sms-spam-collection-228,consented_batch_fixture\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Private derivative provenance"):
+        load_corpus("uci", [path])

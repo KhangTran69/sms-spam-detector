@@ -501,3 +501,17 @@ The enforced floor remains 92%. No real SMS, production source, model
 artifact, dataset, API contract, threshold, dependency, release, deployment,
 real backup drill, consent evidence, countersign, collection, or field
 evaluation changed.
+
+## 21. 2026-12-02 — Input-integrity contract coverage
+
+Focused synthetic contracts now cover artifact sidecar, integrity-hash, and
+directory-hash failure behavior; corpus role/schema/provenance/budget
+refusal; and exact PII detection/redaction boundaries, including overlap
+coalescing, placeholder suppression, URL punctuation, and ordinary-date or
+amount false-positive controls. `src/artifact_integrity.py` and
+`src/corpus_audit.py` are each 99% covered; `src/privacy/scrub.py` is 100%.
+
+The full isolated suite passed 1643 tests with 66 skips and 93.93% coverage.
+The enforced 92% floor is unchanged. These are synthetic engineering checks;
+they do not establish real-world privacy, robustness, detection performance,
+collection approval, release readiness, or deployment evidence.
