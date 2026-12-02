@@ -40,7 +40,7 @@
 **Interfaces:**
 - Consumes: text of `api/main.py` (for `_HTTP_ERROR_CODES`), the repo root `Path`.
 - Produces:
-  - `EXPECTED_ERROR_CODES: set[int]` — `{400, 401, 403, 404, 405, 408, 413, 415, 422, 429, 500, 503}`.
+  - `EXPECTED_ERROR_CODES: set[int]` — `{400, 401, 403, 404, 405, 408, 409, 413, 415, 422, 429, 500, 503}`.
   - `declared_error_codes(api_source: str) -> set[int]` — regex-extract integer keys from the `_HTTP_ERROR_CODES = {…}` literal in `api_source`.
   - `missing_error_codes(api_source: str) -> list[int]` — `EXPECTED_ERROR_CODES - declared_error_codes(...)`, sorted.
   - `main(argv: list[str] | None = None) -> int` — CLI: prints `error: api error code {code} is not declared in _HTTP_ERROR_CODES` per missing code, exit `1` if any; else `print("API contract check passed (N error codes declared).")`, exit `0`.
@@ -71,6 +71,7 @@ def test_expected_error_codes_cover_the_http_statuses() -> None:
         404,
         405,
         408,
+        409,
         413,
         415,
         422,
@@ -116,7 +117,7 @@ Expected: PASS (5 passed).
 - [ ] **Step 5: Run the guard script on the clean repo**
 
 Run: `.venv/bin/python scripts/check_api_contract.py`
-Expected: exit 0, `API contract check passed (12 error codes declared).`
+Expected: exit 0, `API contract check passed (13 error codes declared).`
 
 - [ ] **Step 6: Lint and commit**
 
