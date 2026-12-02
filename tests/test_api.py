@@ -875,6 +875,53 @@ def test_prometheus_exposition_stays_parseable_after_a_bad_score(client):
         default_monitor.clear()
 
 
+def test_prometheus_metrics_returns_plain_text_regardless_of_accept(client):
+    """The /metrics endpoint must always return text/plain even when the client prefers JSON."""
+    response = client.get("/metrics", headers={"Accept": "application/json"})
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "version=0.0.4" in response.headers["content-type"]
+    # Verify the body is still Prometheus text format, not JSON
+    body = response.text
+    assert "smsd_requests_total" in body
+    assert "# HELP" in body or "# TYPE" in body
+    # These should not appear in Prometheus text format
+    assert body.strip().startswith("#") or any(line.startswith("smsd_") for line in body.splitlines())
+
+
+def test_prometheus_metrics_are_parseable_format(client):
+    """All metric lines must follow the Prometheus text exposition format."""
+    response = client.get("/metrics")
+    assert response.status_code == 200
+
+    body = response.text
+    lines = [line for line in body.splitlines() if line and not line.strip().startswith("#")]
+
+    for line in lines:
+        # Each metric line should have at least a metric name and a value
+        parts = line.split()
+        assert len(parts) >= 2, f"Metric line has insufficient parts: {line}"
+
+        # Metric name should start with smsd_ prefix
+        metric_name = parts[0]
+        assert metric_name.startswith("smsd_"), f"Metric name should start with 'smsd_': {metric_name}"
+
+        # Value should be parseable as a number
+        value_part = parts[-1]
+        try:
+            # Prometheus supports integers and floats
+            float(value_part)
+        except ValueError:
+            # This could be a metric with labels, e.g., smsd_metric{label="value"}
+            # Extract the final value after the closing brace
+            if "}" in value_part:
+                actual_value = value_part.split("}")[-1]
+                float(actual_value)
+            else:
+                raise AssertionError(f"Metric value is not a number: {value_part}")
+
+
 def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
     monkeypatch.setattr(api_main, "ADMIN_TOKEN", "secret")
 
