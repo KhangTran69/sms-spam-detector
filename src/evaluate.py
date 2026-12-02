@@ -144,7 +144,7 @@ def _require_gated_consent_training_data(dataset: Dataset) -> None:
             raise DatasetError(
                 "Consented training-split inputs require the hash-bound consent evaluation gate; "
                 "use python -m src.public_evaluation with the registered evaluation plan."
-        )
+            )
 
 
 def _coverage_counts(frame: Any, column: str) -> dict[str, int]:
@@ -368,13 +368,14 @@ def _split_from_artifact(bundle: ModelBundle, dataset: Dataset, overrides: dict[
         val_indices = overrides.get("validation_indices", [])
         test_indices = overrides.get("test_indices", [])
         from src.dataset_splits import Split
+
         return Split(
             train_idx=list(train_indices),
             val_idx=list(val_indices),
             test_idx=list(test_indices),
-            method="manual_override"
+            method="manual_override",
         )
-    
+
     config = bundle.metadata.get("training_config")
     config = config if isinstance(config, dict) else {}
     val_size = overrides.get("val_size") or config.get("val_size", DEFAULT_VAL_SIZE)

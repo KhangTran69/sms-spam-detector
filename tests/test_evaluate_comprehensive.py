@@ -296,10 +296,13 @@ def test_data_hash_warnings_no_warnings() -> None:
 def test_data_hash_warnings_with_warnings() -> None:
     """Test _data_hash_warnings with hash mismatch."""
     from src.data import FileRecord
+
     bundle = _create_mock_bundle()
     bundle.metadata = {"data_sources": [{"role": "train", "sha256": "hash1"}]}
     dataset = Mock()
-    dataset.records = [FileRecord(path="test.txt", role="train", sha256="hash2", rows_in=1, rows_loaded=1, duplicates_removed=0)]
+    dataset.records = [
+        FileRecord(path="test.txt", role="train", sha256="hash2", rows_in=1, rows_loaded=1, duplicates_removed=0)
+    ]
     result = _data_hash_warnings(bundle, dataset)
     assert len(result) > 0
     assert "hash" in result[0].lower()
@@ -372,7 +375,7 @@ def test_errors() -> None:
     assert isinstance(result, list)
     # With threshold=0.5, probabilities=[0.1, 0.9, 0.2], labels=['ham', 'spam', 'ham']
     # First message: label=ham, prob=0.1 -> prediction=ham, correct (no error)
-    # Second message: label=spam, prob=0.9 -> prediction=spam, correct (no error)  
+    # Second message: label=spam, prob=0.9 -> prediction=spam, correct (no error)
     # Third message: label=ham, prob=0.2 -> prediction=ham, correct (no error)
     # So result should be empty list
     assert result == []
@@ -383,12 +386,12 @@ def test_plot_creation() -> None:
     """Test _plot function creates plot."""
     dataset = _create_test_dataset()
     probabilities = [0.1, 0.9, 0.2]
-    
+
     # Create minimal results dict
     results = {
         "threshold": 0.5,
         "metrics": {"test": {"precision": 0.8, "recall": 0.7, "f1": 0.75}},
-        "calibration": {"test": {"brier": 0.1, "ece": 0.05}}
+        "calibration": {"test": {"brier": 0.1, "ece": 0.05}},
     }
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
@@ -403,7 +406,7 @@ def test_plot_creation() -> None:
             val_probabilities=probabilities,
             holdout=None,
             holdout_probabilities=None,
-            plot_path=tmp_path
+            plot_path=tmp_path,
         )
         assert tmp_path.exists()
         assert tmp_path.stat().st_size > 0
