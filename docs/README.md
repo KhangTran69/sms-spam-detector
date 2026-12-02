@@ -20,6 +20,10 @@ evidence status, and API examples; this directory covers the
 | [benchmarks/bwandowando-stop-report-20261128.md](benchmarks/bwandowando-stop-report-20261128.md) | STOP record: the bwandowando archive contains real personal data beyond SMS text; no normalization, diagnostic, or cross-corpus check was run. |
 | [benchmarks/rollback-drill-v2-1-0-candidate-20261128.md](benchmarks/rollback-drill-v2-1-0-candidate-20261128.md) | Timed rollback drill: candidate → v2.0.0 immutable copies in 2.444 s (total drill 5.311 s), `/ready`-verified both directions. |
 | [benchmarks/public-prior-shift-diagnostic-20261129.md](benchmarks/public-prior-shift-diagnostic-20261129.md) | Hypothetical class-prior sensitivity calculated from published public diagnostic counts; no new evaluation or release decision. |
+| [benchmarks/g0-readiness-20261201.md](benchmarks/g0-readiness-20261201.md) | Gate G0 readiness record for the 2026-12-01 parity check: what a clean checkout reproduced, and which clauses remain owner actions. |
+| [benchmarks/g0-matrix-reproduction-20261201.md](benchmarks/g0-matrix-reproduction-20261201.md) | Gate G0 matrix reproduction: the clean-checkout Python 3.11/3.12/3.13 baseline and its measured CI result. |
+| [benchmarks/tagalog-sms-attempt-20261128.md](benchmarks/tagalog-sms-attempt-20261128.md) | Message-free record of the blocked 2026-11-28 Tagalog-SMS download attempt and the credentials it required. |
+| [benchmarks/tagalog-sms.md](benchmarks/tagalog-sms.md) | Tagalog-SMS fetch, normalization, and message-free diagnostic; a public-dataset result, not representative traffic. |
 | [benchmarks/cross-corpus-overlap-20261202.md](benchmarks/cross-corpus-overlap-20261202.md) | Aggregate-only T2.3 overlap audit across the verified UCI import, PH inbox, Tagalog-SMS, and tracked synthetic fixtures at the 0.90 thresholds; synthetic–public overlap measures zero; the two public PH corpora share 76 exact messages. Diagnostic, not evidence of independence. |
 | [BENCHMARKING.md](BENCHMARKING.md) | Reproducible training/evaluation commands, the dated UCI/synthetic benchmark, near-duplicate audit, and optional transformer research workflow. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Local setup, training, serving, Docker/compose, reverse proxy + TLS, environment variables, health/readiness, artifact mounting, rollback, and limits. |
@@ -40,6 +44,8 @@ evidence status, and API examples; this directory covers the
 | [templates/owner-decision-sheet.md](templates/owner-decision-sheet.md) | One-sitting decision sheet for O1, O2, O3 and the bwandowando ruling: each row is a concrete choice with its consequence and a named default. All rows blank. Decides nothing. |
 | [templates/g1b-signoff-slate.md](templates/g1b-signoff-slate.md) | The five open G1b choices on one page with accept/amend/decline boxes and the two signature blocks; rows are drafted, nothing is signed. Decides nothing. |
 | [templates/g1b-plan-completion-proposal.md](templates/g1b-plan-completion-proposal.md) | Draft G1b proposal: values for the empty plan-template fields, validator constraints, verified against the real evaluator; owner + reviewer decision, unapproved. |
+| [templates/comprehension-session-script.md](templates/comprehension-session-script.md) | Facilitator script for the UI comprehension session; a plan, not a report, with no passing percentage set. |
+| [templates/labeling-worksheet.md](templates/labeling-worksheet.md) | Blank independent-labeling worksheet for donation review exports; no consented batch exists yet. |
 | [history/README.md](history/README.md) | Archived, already-executed plan documents; provenance only, do not re-execute. |
 
 ## Scope of current evidence
