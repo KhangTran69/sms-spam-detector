@@ -89,11 +89,11 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
-pydantic==2.14.1
+pydantic==2.14.4
     # via
     #   philippine-sms-spam-detector (pyproject.toml)
     #   fastapi
-pydantic-core==2.50.1
+pydantic-core==2.50.5
     # via pydantic
 pygments==2.21.0
     # via pytest
