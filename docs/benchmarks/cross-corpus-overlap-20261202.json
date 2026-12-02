@@ -1,0 +1,374 @@
+{
+  "comparisons": [
+    {
+      "category_independent_template": {
+        "distinct_keys": 1,
+        "left_rows": 1,
+        "right_rows": 1,
+        "row_pairs": 1
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "uci",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "ph_inbox"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 2,
+        "left_rows": 20,
+        "right_rows": 3,
+        "row_pairs": 21
+      },
+      "exact": {
+        "distinct_keys": 1,
+        "left_rows": 4,
+        "right_rows": 1,
+        "row_pairs": 4
+      },
+      "left": "uci",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 1,
+        "left_rows": 4,
+        "right_rows": 1,
+        "row_pairs": 4
+      },
+      "normalized_conflicting_label_pairs": 4,
+      "right": "tagalog"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "uci",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_training"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "uci",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_holdout"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 162,
+        "left_rows": 289,
+        "right_rows": 258,
+        "row_pairs": 939
+      },
+      "exact": {
+        "distinct_keys": 76,
+        "left_rows": 76,
+        "right_rows": 76,
+        "row_pairs": 76
+      },
+      "left": "ph_inbox",
+      "near_duplicate_conflicting_label_pairs": 13,
+      "near_duplicate_left_rows": 52,
+      "near_duplicate_pairs_excluding_normalized": 64,
+      "near_duplicate_right_rows": 51,
+      "normalized": {
+        "distinct_keys": 123,
+        "left_rows": 123,
+        "right_rows": 123,
+        "row_pairs": 123
+      },
+      "normalized_conflicting_label_pairs": 20,
+      "right": "tagalog"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "ph_inbox",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_training"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "ph_inbox",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_holdout"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "tagalog",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_training"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "tagalog",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_holdout"
+    },
+    {
+      "category_independent_template": {
+        "distinct_keys": 2,
+        "left_rows": 2,
+        "right_rows": 2,
+        "row_pairs": 2
+      },
+      "exact": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "left": "synthetic_training",
+      "near_duplicate_conflicting_label_pairs": 0,
+      "near_duplicate_left_rows": 0,
+      "near_duplicate_pairs_excluding_normalized": 0,
+      "near_duplicate_right_rows": 0,
+      "normalized": {
+        "distinct_keys": 0,
+        "left_rows": 0,
+        "right_rows": 0,
+        "row_pairs": 0
+      },
+      "normalized_conflicting_label_pairs": 0,
+      "right": "synthetic_holdout"
+    }
+  ],
+  "corpora": [
+    {
+      "class_counts": {
+        "ham": 4825,
+        "spam": 747
+      },
+      "role": "uci",
+      "rows": 5572,
+      "source_sha256": [
+        "18d69dd0eaefced609c353220af15b0ac4beebccdd1d9732a7e804dfe3a05ef3"
+      ],
+      "within_corpus": {
+        "normalized_conflicting_keys": 0,
+        "normalized_conflicting_label_pairs": 0,
+        "normalized_duplicate_rows": 415
+      }
+    },
+    {
+      "class_counts": {
+        "ham": 65,
+        "spam": 1599
+      },
+      "role": "ph_inbox",
+      "rows": 1664,
+      "source_sha256": [
+        "981f837ca8eb7f88848e8756e89321aee2a6b139e52b4c8828683afc712674e2"
+      ],
+      "within_corpus": {
+        "normalized_conflicting_keys": 0,
+        "normalized_conflicting_label_pairs": 0,
+        "normalized_duplicate_rows": 0
+      }
+    },
+    {
+      "class_counts": {
+        "ham": 1995,
+        "spam": 744
+      },
+      "role": "tagalog",
+      "rows": 2739,
+      "source_sha256": [
+        "cc7506627eec4de0018bd8ede7d22ffbc2febde428c5d72138e0d0f85134fee8"
+      ],
+      "within_corpus": {
+        "normalized_conflicting_keys": 0,
+        "normalized_conflicting_label_pairs": 0,
+        "normalized_duplicate_rows": 0
+      }
+    },
+    {
+      "class_counts": {
+        "ham": 237,
+        "spam": 276
+      },
+      "role": "synthetic_training",
+      "rows": 513,
+      "source_sha256": [
+        "e2551477919b8def8f87cb8c03f47630b399b26e132f99ddb60974fa43146d00",
+        "fc421a56d05211bc74422f5fe00936de3401eec5ccbf7ecaccaf60a55804324e",
+        "638d4992e5cccf9168dfaea85e01fb0bf78361182fa8014bf051488e873dffd2",
+        "1695232f09c55ae852dda75eeee019c525dbdf3eef32dd316ff5f47cb5b1dd91",
+        "a58a8352670b96385d1ae6ec9e78d7e8d1fb7678ddca96c222b76a61a74690d7"
+      ],
+      "within_corpus": {
+        "normalized_conflicting_keys": 0,
+        "normalized_conflicting_label_pairs": 0,
+        "normalized_duplicate_rows": 0
+      }
+    },
+    {
+      "class_counts": {
+        "ham": 124,
+        "spam": 140
+      },
+      "role": "synthetic_holdout",
+      "rows": 264,
+      "source_sha256": [
+        "ec5ff937c0e2b55e160fa45cb5639b8afd9b1d86c481c230dd3213608a16ac51"
+      ],
+      "within_corpus": {
+        "normalized_conflicting_keys": 0,
+        "normalized_conflicting_label_pairs": 0,
+        "normalized_duplicate_rows": 0
+      }
+    }
+  ],
+  "limitations": [
+    "Similarity candidates require private review; they are not confirmed duplicates.",
+    "Zero measured overlap does not establish independent sampling.",
+    "No model scores, individual texts, row identifiers or template keys are reported."
+  ],
+  "method": {
+    "cosine_threshold": 0.9,
+    "near_duplicate": "pair-local char_wb TF-IDF 3-5 grams and SequenceMatcher",
+    "normalization": "NFKC, casefold, whitespace collapse",
+    "sequence_threshold": 0.9,
+    "template": "project category-independent template key"
+  },
+  "purpose": "diagnostic_overlap_only",
+  "schema_version": 1
+}

@@ -298,6 +298,16 @@ as a release gate or as model performance evidence. A full real-corpus run
 requires the existing local approved snapshots; CI exercises fictional data
 only.
 
+Executed on 2026-12-02 on the verified UCI import, the PH inbox snapshot, the
+Tagalog-SMS snapshot, and the tracked synthetic fixtures:
+[cross-corpus-overlap-20261202.json](benchmarks/cross-corpus-overlap-20261202.json)
+(summary: [cross-corpus-overlap-20261202.md](benchmarks/cross-corpus-overlap-20261202.md)).
+The synthetic fixtures show zero exact, normalized, and near-duplicate overlap
+with every public corpus at the 0.90 thresholds; the two public PH corpora
+share 76 exact messages and 64 near-duplicate candidates (single-inbox
+publisher lineage), all subject to private review before any development
+split. This record is a diagnostic, not evidence of independence.
+
 ## Synthetic formatting robustness diagnostic
 
 Run `python -m src.robustness_audit --model models/ci-smoke.pkl` after training
