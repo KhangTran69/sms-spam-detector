@@ -40,6 +40,7 @@ class OperationsMonitor:
         self._groups: Counter[str] = Counter()
         self._total = 0
         self._outcomes: Counter[str] = Counter()
+        self._feedback_reports = 0
         self._active_writes = 0
         self._peak_writes = 0
 
@@ -51,6 +52,11 @@ class OperationsMonitor:
     def write_finished(self) -> None:
         with self._lock:
             self._active_writes -= 1
+
+    def record_feedback(self) -> None:
+        """Count one accepted anonymous correction report; never message content."""
+        with self._lock:
+            self._feedback_reports += 1
 
     def record(self, method: str, path: str, status: int, latency_ms: float, outcome: str = "") -> None:
         del method
@@ -74,6 +80,7 @@ class OperationsMonitor:
             statuses = dict(self._status)
             groups = dict(self._groups)
             outcomes = dict(self._outcomes)
+            feedback_reports = self._feedback_reports
             active_writes = self._active_writes
             peak_writes = self._peak_writes
 
@@ -91,6 +98,7 @@ class OperationsMonitor:
             "status_classes": statuses,
             "route_groups": groups,
             "outcomes": outcomes,
+            "feedback_reports_total": feedback_reports,
             "active_writes": active_writes,
             "peak_active_writes": peak_writes,
             "latency_window_samples": len(values),
@@ -105,6 +113,7 @@ class OperationsMonitor:
             self._groups.clear()
             self._latencies.clear()
             self._outcomes.clear()
+            self._feedback_reports = 0
             self._peak_writes = self._active_writes
 
 

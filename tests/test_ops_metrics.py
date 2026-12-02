@@ -52,3 +52,13 @@ def test_admission_gauges_and_fixed_outcomes_are_content_free():
     assert monitor.snapshot()["peak_active_writes"] == 1
     monitor.write_finished()
     assert monitor.snapshot()["active_writes"] == 0
+
+
+def test_feedback_reports_are_counted_and_reset():
+    monitor = OperationsMonitor()
+    assert monitor.snapshot()["feedback_reports_total"] == 0
+    monitor.record_feedback()
+    monitor.record_feedback()
+    assert monitor.snapshot()["feedback_reports_total"] == 2
+    monitor.clear()
+    assert monitor.snapshot()["feedback_reports_total"] == 0

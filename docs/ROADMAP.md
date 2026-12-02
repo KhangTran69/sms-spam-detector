@@ -628,3 +628,9 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   (synthetic challenge only). Addendum in
   [v2-1-0-known-regressions-20261130.md](benchmarks/v2-1-0-known-regressions-20261130.md).
   No promotion, no gate change.
+- T5.2 completion: accepted anonymous correction reports are counted
+  process-locally and exposed as `smsd_feedback_reports_total` on `GET
+  /metrics` and `feedback_reports_total` in `/metrics/operations`,
+  incremented only after a report is persisted; refusals (disabled, stale
+  model version, queue full) do not count. No content, path, or client
+  identity is exposed; shared gateway aggregation remains open.

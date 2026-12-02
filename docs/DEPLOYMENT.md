@@ -442,7 +442,7 @@ commit them.
 | `GET /model-info` | JSON-safe metadata: version, schema version, classes, thresholds, bands, training data info, synthetic-data note, metrics, warnings. | Debugging, audit, UI threshold display. |
 | `GET /metrics/operations` | Process-local aggregate request count, coarse route/status groups, rolling p50/p95 latency. No SMS text or client identifiers. Production requires the `X-SMSD-Metrics-Token` header. | Operator-only service diagnostics; not a cross-replica metrics system. |
 | `GET /metrics/distribution` | Rolling linear spam-score distribution and drift. Without a compatible baseline, drift status is `no_baseline_configured`. Production requires the same metrics token. | Operator-only diagnostics, not labeled field accuracy. |
-| `GET /metrics` | Prometheus-format process-local counters and score summaries: `smsd_route_requests_total`, `smsd_status_responses_total`, and `smsd_model_info` are among the fixed-name series. Production requires the same metrics token. | Operator scrape target. |
+| `GET /metrics` | Prometheus-format process-local counters and score summaries: `smsd_route_requests_total`, `smsd_status_responses_total`, `smsd_feedback_reports_total`, and `smsd_model_info` are among the fixed-name series. Production requires the same metrics token. | Operator scrape target. |
 
 Notes:
 
