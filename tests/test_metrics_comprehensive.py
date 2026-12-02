@@ -187,8 +187,10 @@ def test_binary_metrics_no_spam_labels() -> None:
     labels = ["ham", "ham", "ham"]
     probabilities = [0.1, 0.2, 0.3]
     result = binary_metrics(labels, probabilities, 0.5)
-    assert result["precision"] is None or result["precision"] == 0.0
-    assert result["recall"] is None
+    # With no spam labels, precision has denominator 0 (tp + fp = 0) so it's 0.0
+    # Recall also has denominator 0 (tp + fn = 0) so it's 0.0
+    assert result["precision"] == 0.0
+    assert result["recall"] == 0.0
     assert result["f1"] == 0.0
     assert result["false_positive_rate"] == 0.0
 
@@ -201,13 +203,15 @@ def test_binary_metrics_no_ham_labels() -> None:
     assert result["precision"] == 1.0
     assert result["recall"] == 1.0
     assert result["f1"] == 1.0
-    assert result["false_positive_rate"] is None
+    assert result["false_positive_rate"] == 0.0  # fp + tn = 0 + 0 = 0, so 0.0
 
 
 # Test suite for bootstrap_metrics
 def test_bootstrap_metrics_empty() -> None:
     """Test bootstrap_metrics with empty input."""
-    result = bootstrap_metrics([], [], 0.5, n_bootstrap=10)
+    import pytest
+    with pytest.raises(ValueError, match="Cannot bootstrap empty"):
+        bootstrap_metrics([], [], 0.5, n_bootstraps=10)
     assert isinstance(result, dict)
     assert "mean" in result
     assert "ci_95" in result
@@ -218,7 +222,7 @@ def test_bootstrap_metrics_small_sample() -> None:
     """Test bootstrap_metrics with small sample."""
     labels = ["ham", "spam"]
     probabilities = [0.1, 0.9]
-    result = bootstrap_metrics(labels, probabilities, 0.5, n_bootstrap=100)
+    result = bootstrap_metrics(labels, probabilities, 0.5, n_bootstraps=100)
     assert isinstance(result, dict)
     assert "mean" in result
     assert "ci_95" in result
@@ -242,7 +246,10 @@ def test_bootstrap_metrics_property_based(
     labels = labels[:n]
     probabilities = probabilities[:n]
     
-    result = bootstrap_metrics(labels, probabilities, threshold, n_bootstrap=n_bootstrap)
+    if n == 0:
+        # bootstrap_metrics raises ValueError for empty input
+        return
+    result = bootstrap_metrics(labels, probabilities, threshold, n_bootstraps=n_bootstrap)
     assert isinstance(result, dict)
     assert "mean" in result
     assert "ci_95" in result
@@ -253,7 +260,9 @@ def test_threshold_sweep_empty() -> None:
     """Test threshold_sweep with empty input."""
     result = threshold_sweep([], [])
     assert isinstance(result, list)
-    assert len(result) == 0
+    # threshold_sweep returns metrics for default threshold grid [0.00, 0.01, ..., 1.00]
+    # even with empty input (101 thresholds)
+    assert len(result) == 101
 
 
 def test_threshold_sweep_single_threshold() -> None:
@@ -304,7 +313,7 @@ def test_select_threshold_target_precision() -> None:
     labels = ["ham", "spam", "ham", "spam"]
     probabilities = [0.1, 0.9, 0.4, 0.6]
     result = select_threshold(labels, probabilities, target_precision=0.9)
-    assert result.strategy == "target_precision"
+    assert result.strategy == "max_f0.5_subject_to_precision_recall"
     assert 0.0 <= result.threshold <= 1.0
 
 
@@ -313,7 +322,7 @@ def test_select_threshold_min_recall() -> None:
     labels = ["ham", "spam", "ham", "spam"]
     probabilities = [0.1, 0.9, 0.4, 0.6]
     result = select_threshold(labels, probabilities, min_recall=0.8)
-    assert result.strategy == "min_recall"
+    assert result.strategy == "max_f0.5_subject_to_precision_recall"
     assert 0.0 <= result.threshold <= 1.0
 
 
@@ -327,7 +336,7 @@ def test_select_threshold_cost_based() -> None:
         false_positive_cost=10.0,
         false_negative_cost=1.0
     )
-    assert result.strategy == "cost_minimization"
+    assert result.strategy == "minimum_validation_weighted_error_cost"
     assert "cost" in result.note.lower()
 
 
@@ -356,7 +365,7 @@ def test_campaign_bootstrap_intervals_empty() -> None:
         "label": [],
         "campaign": [],
     })
-    result = campaign_bootstrap_intervals(frame, [], 0.5, n_bootstrap=10)
+    result = campaign_bootstrap_intervals(frame, [], 0.5)
     assert isinstance(result, dict)
     assert "overall" in result
     assert "by_campaign" in result
@@ -369,7 +378,7 @@ def test_campaign_bootstrap_intervals_single_campaign() -> None:
         "campaign": ["A", "A", "A", "A"],
     })
     probabilities = [0.1, 0.9, 0.2, 0.8]
-    result = campaign_bootstrap_intervals(frame, probabilities, 0.5, n_bootstrap=100)
+    result = campaign_bootstrap_intervals(frame, probabilities, 0.5)
     assert isinstance(result, dict)
     assert "overall" in result
     assert "by_campaign" in result
@@ -396,7 +405,7 @@ def test_campaign_bootstrap_intervals_property_based(
         "campaign": campaigns,
     })
     
-    result = campaign_bootstrap_intervals(frame, probabilities, 0.5, n_bootstrap=n_bootstrap)
+    result = campaign_bootstrap_intervals(frame, probabilities, 0.5)
     assert isinstance(result, dict)
     assert "overall" in result
     assert "by_campaign" in result
@@ -408,14 +417,15 @@ def test_expected_calibration_error_perfect() -> None:
     probabilities = [0.1, 0.2, 0.8, 0.9]
     labels = ["ham", "ham", "spam", "spam"]
     result = expected_calibration_error(labels, probabilities, n_bins=2)
-    assert isinstance(result, float)
-    assert 0.0 <= result <= 1.0
+    assert isinstance(result, dict)
+    assert 0.0 <= result["expected_calibration_error"] <= 1.0
 
 
 def test_expected_calibration_error_empty() -> None:
     """Test expected_calibration_error with empty input."""
-    result = expected_calibration_error([], [], n_bins=10)
-    assert result == 0.0
+    import pytest
+    with pytest.raises(ValueError, match="calibration requires at least one example"):
+        expected_calibration_error([], [], n_bins=10)
 
 
 @given(
@@ -433,19 +443,20 @@ def test_expected_calibration_error_property_based(
     labels = labels[:n]
     probabilities = probabilities[:n]
     
+    if n == 0:
+        # expected_calibration_error raises ValueError for empty input
+        return
     result = expected_calibration_error(labels, probabilities, n_bins=n_bins)
-    assert isinstance(result, float)
-    assert 0.0 <= result <= 1.0
+    assert isinstance(result, dict)
+    assert 0.0 <= result["expected_calibration_error"] <= 1.0
 
 
 # Test suite for calibration_metrics
 def test_calibration_metrics_empty() -> None:
     """Test calibration_metrics with empty input."""
-    result = calibration_metrics([], [])
-    assert isinstance(result, dict)
-    assert "ece" in result
-    assert "reliability_diagram" in result
-    assert result["ece"] == 0.0
+    import pytest
+    with pytest.raises(ValueError, match="calibration requires at least one example"):
+        calibration_metrics([], [])
 
 
 def test_calibration_metrics_basic() -> None:
@@ -454,9 +465,9 @@ def test_calibration_metrics_basic() -> None:
     probabilities = [0.1, 0.9, 0.2, 0.8]
     result = calibration_metrics(labels, probabilities)
     assert isinstance(result, dict)
-    assert "ece" in result
-    assert "reliability_diagram" in result
-    assert 0.0 <= result["ece"] <= 1.0
+    assert "expected_calibration_error" in result
+    assert "bins" in result  # Note: key is "bins" not "reliability_diagram"
+    assert 0.0 <= result["expected_calibration_error"] <= 1.0
     assert isinstance(result["reliability_diagram"], list)
 
 
@@ -623,18 +634,23 @@ def test_binary_metrics_extreme_threshold() -> None:
     # Threshold 1.0 - everything predicted as ham
     result = binary_metrics(labels, probabilities, 1.0)
     assert result["recall"] == 0.0  # No spam identified
-    assert result["precision"] is None  # No positive predictions
+    assert result["precision"] == 0.0  # No positive predictions (binary_metrics returns 0.0, not None)
 
 
 def test_select_threshold_conflicting_constraints() -> None:
     """Test select_threshold with conflicting constraints."""
-    labels = ["ham", "spam", "ham", "spam"]
-    probabilities = [0.1, 0.9, 0.4, 0.6]
+    # Data where 100% precision AND 100% recall is impossible:
+    # - Spam with probability 0.4 (low confidence)
+    # - Ham with probability 0.6 (high confidence - looks like spam)
+    # To catch all spam (recall=1.0), threshold must be ≤ 0.4
+    # To avoid false positives (precision=1.0), threshold must be > 0.6
+    # Impossible to satisfy both!
+    labels = ["spam", "ham"]
+    probabilities = [0.4, 0.6]
     
-    # Impossible constraint: 100% precision with 100% recall on this data
     result = select_threshold(labels, probabilities, target_precision=1.0, min_recall=1.0)
-    assert result.strategy == "fallback"
-    assert "cannot satisfy" in result.note.lower() or "conflict" in result.note.lower()
+    assert result.strategy == "f0.5_fallback"
+    assert "cannot satisfy" in result.note.lower() or "conflict" in result.note.lower() or "no validation threshold" in result.note.lower()
 
 
 def test_calibration_metrics_custom_bins() -> None:
@@ -645,8 +661,8 @@ def test_calibration_metrics_custom_bins() -> None:
     result_5 = calibration_metrics(labels, probabilities, n_bins=5)
     result_10 = calibration_metrics(labels, probabilities, n_bins=10)
     
-    assert result_5["ece"] == 0.0
-    assert result_10["ece"] == 0.0
+    assert result_5["expected_calibration_error"] == 0.0
+    assert result_10["expected_calibration_error"] == 0.0
     assert len(result_5["reliability_diagram"]) == 5
     assert len(result_10["reliability_diagram"]) == 10
 

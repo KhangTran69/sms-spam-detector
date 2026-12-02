@@ -98,14 +98,18 @@ def create_valid_public_rows(count: int = 5) -> list[dict[str, str]]:
 
 
 # Tests for import_public_dataset with correct function signature
-def test_import_public_dataset_basic(tmp_path: Path) -> None:
+def test_import_public_dataset_basic(tmp_path: Path, monkeypatch) -> None:
     """Test basic public dataset import."""
+    # Patch ROOT to point to temp directory for testing
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    
     rows = create_valid_public_rows(5)
     
     source = tmp_path / "public.csv"
     pd.DataFrame(rows).to_csv(source, index=False)
-    output_dir = tmp_path / "output"
-    output_dir.mkdir()
+    # Create data/raw directory under temp path for output
+    output_dir = tmp_path / "data" / "raw"
+    output_dir.mkdir(parents=True)
     output_path = output_dir / "imported.csv"
     
     result_path = import_public_dataset(source, output_path=output_path)
@@ -120,11 +124,17 @@ def test_import_public_dataset_basic(tmp_path: Path) -> None:
     assert dataset.class_counts.get("ham", 0) > 0
 
 
-def test_import_public_dataset_empty_file(tmp_path: Path) -> None:
+def test_import_public_dataset_empty_file(tmp_path: Path, monkeypatch) -> None:
     """Test import with empty public dataset file."""
+    # Patch ROOT to point to temp directory for testing
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    
     source = tmp_path / "empty.csv"
     source.touch()
-    output_path = tmp_path / "output.csv"
+    # Output must be inside data/raw
+    output_dir = tmp_path / "data" / "raw"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "output.csv"
     
     with pytest.raises(DatasetError) as exc:
         import_public_dataset(source, output_path=output_path)
@@ -133,25 +143,37 @@ def test_import_public_dataset_empty_file(tmp_path: Path) -> None:
     assert any(phrase in error_msg for phrase in ["empty", "no data", "cannot be read"])
 
 
-def test_import_public_dataset_missing_columns(tmp_path: Path) -> None:
+def test_import_public_dataset_missing_columns(tmp_path: Path, monkeypatch) -> None:
     """Test import with missing required columns."""
+    # Patch ROOT to point to temp directory for testing
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    
     source = tmp_path / "missing_cols.csv"
     df = pd.DataFrame({"wrong_col": ["value1", "value2"]})
     df.to_csv(source, index=False)
-    output_path = tmp_path / "output.csv"
+    # Output must be inside data/raw
+    output_dir = tmp_path / "data" / "raw"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "output.csv"
     
     with pytest.raises(DatasetError):
         import_public_dataset(source, output_path=output_path)
 
 
-def test_import_public_dataset_invalid_labels(tmp_path: Path) -> None:
+def test_import_public_dataset_invalid_labels(tmp_path: Path, monkeypatch) -> None:
     """Test import with invalid label values."""
+    # Patch ROOT to point to temp directory for testing
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    
     rows = create_valid_public_rows(2)
     rows[0]["label"] = "invalid"
     
     source = tmp_path / "invalid_labels.csv"
     pd.DataFrame(rows).to_csv(source, index=False)
-    output_path = tmp_path / "output.csv"
+    # Output must be inside data/raw
+    output_dir = tmp_path / "data" / "raw"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "output.csv"
     
     with pytest.raises(DatasetError) as exc:
         import_public_dataset(source, output_path=output_path)
@@ -159,14 +181,20 @@ def test_import_public_dataset_invalid_labels(tmp_path: Path) -> None:
     assert "label" in str(exc.value).lower()
 
 
-def test_import_public_dataset_duplicate_messages(tmp_path: Path) -> None:
+def test_import_public_dataset_duplicate_messages(tmp_path: Path, monkeypatch) -> None:
     """Test import with duplicate messages."""
+    # Patch ROOT to point to temp directory for testing
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    
     rows = create_valid_public_rows(3)
     rows[1]["message"] = rows[0]["message"]  # Duplicate message
     
     source = tmp_path / "duplicates.csv"
     pd.DataFrame(rows).to_csv(source, index=False)
-    output_path = tmp_path / "output.csv"
+    # Output must be inside data/raw
+    output_dir = tmp_path / "data" / "raw"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "output.csv"
     
     with pytest.raises(DatasetError) as exc:
         import_public_dataset(source, output_path=output_path)
@@ -174,14 +202,18 @@ def test_import_public_dataset_duplicate_messages(tmp_path: Path) -> None:
     assert "duplicate" in str(exc.value).lower()
 
 
-def test_import_public_dataset_output_permissions(tmp_path: Path) -> None:
+def test_import_public_dataset_output_permissions(tmp_path: Path, monkeypatch) -> None:
     """Test output directory and file permissions for public import."""
+    # Patch ROOT to point to temp directory for testing
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    
     rows = create_valid_public_rows(3)
     
     source = tmp_path / "public.csv"
     pd.DataFrame(rows).to_csv(source, index=False)
-    output_dir = tmp_path / "output"
-    output_dir.mkdir()
+    # Output must be inside data/raw
+    output_dir = tmp_path / "data" / "raw"
+    output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / "imported.csv"
     
     result_path = import_public_dataset(source, output_path=output_path)
