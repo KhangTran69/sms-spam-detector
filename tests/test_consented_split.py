@@ -435,3 +435,115 @@ def test_linked_development_study_uses_only_approved_member_and_rechecks_withdra
     monkeypatch.setattr(development_study, "study", withdraw_after_fit)
     with pytest.raises(ValueError, match="no longer eligible"):
         development_study.study_consented_development(development, manifest, digest, **approved)
+
+
+def test_source_metadata_survives_unavailable_git_and_package_metadata(monkeypatch):
+    import importlib.metadata
+    import subprocess
+
+    import src.consented_split as module
+
+    def unavailable(*_args, **_kwargs):
+        raise subprocess.CalledProcessError(1, ["git"])
+
+    monkeypatch.setattr(module.subprocess, "run", unavailable)
+
+    def missing_package(_name):
+        raise importlib.metadata.PackageNotFoundError
+
+    monkeypatch.setattr(module.importlib.metadata, "version", missing_package)
+
+    metadata = module._source_metadata()
+
+    assert metadata["source_revision"] is None
+    assert metadata["source_tree_dirty"] is None
+    assert metadata["libraries"] == {"pandas": "unknown", "scikit-learn": "unknown"}
+
+
+def test_source_metadata_survives_git_executable_failure(monkeypatch):
+    import src.consented_split as module
+
+    monkeypatch.setattr(
+        module.subprocess,
+        "run",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("git unavailable")),
+    )
+
+    metadata = module._source_metadata()
+
+    assert metadata["source_revision"] is None
+    assert metadata["source_tree_dirty"] is None
+
+
+def test_private_output_directory_rejects_repository_and_unsafe_paths(tmp_path, monkeypatch):
+    import src.consented_split as module
+
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    monkeypatch.setattr(module, "ROOT", repository)
+
+    with pytest.raises(ValueError, match="outside the repository"):
+        module._private_output_directory(repository)
+    with pytest.raises(ValueError, match="outside the repository"):
+        module._private_output_directory(repository / "scratch" / "splits")
+
+    private = repository / "data" / "donations" / "split"
+    assert module._private_output_directory(private) == private
+    assert private.is_dir()
+
+    monkeypatch.setattr(
+        module,
+        "ensure_private_directory",
+        lambda _path: (_ for _ in ()).throw(OSError("unsafe permissions")),
+    )
+    with pytest.raises(ValueError, match="OSError"):
+        module._private_output_directory(tmp_path / "outside")
+
+
+def test_private_output_writer_refuses_any_existing_output(tmp_path):
+    from src.consented_split import _write_private_outputs
+
+    existing = tmp_path / "existing.csv"
+    existing.write_text("keep\n", encoding="utf-8")
+    missing = tmp_path / "missing.csv"
+
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        _write_private_outputs([(missing, b"new\n"), (existing, b"old\n")], before_publish=lambda: None)
+
+    assert existing.read_text(encoding="utf-8") == "keep\n"
+    assert not missing.exists()
+
+
+def test_private_output_writer_surfaces_staging_failure_without_artifacts(tmp_path, monkeypatch):
+    import src.consented_split as module
+
+    destination = tmp_path / "split.csv"
+    real_named_temporary_file = module.tempfile.NamedTemporaryFile
+
+    class FailingWriter:
+        def __init__(self):
+            self.name = str(tmp_path / ".split-fixture")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def write(self, _content):
+            raise OSError("simulated staging failure")
+
+        def flush(self):
+            return None
+
+        def fileno(self):
+            return 0
+
+    monkeypatch.setattr(module.tempfile, "NamedTemporaryFile", lambda **_kwargs: FailingWriter())
+    try:
+        with pytest.raises(ValueError, match="OSError"):
+            module._write_private_outputs([(destination, b"fixture\n")], before_publish=lambda: None)
+    finally:
+        monkeypatch.setattr(module.tempfile, "NamedTemporaryFile", real_named_temporary_file)
+
+    assert not destination.exists()

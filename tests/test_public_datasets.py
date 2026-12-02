@@ -4,6 +4,7 @@ import json
 import os
 
 import pandas as pd
+import pytest
 
 from src.dataset_loading import load_dataset
 from src.import_public_dataset import import_kaggle_ph_dataset
@@ -180,3 +181,116 @@ def test_import_cli_defaults_kaggle_output_to_external_storage(tmp_path, monkeyp
     assert result == 0
     assert (tmp_path / "data" / "external" / "ph-spam-marketing-sms.csv").is_file()
     assert "unknown category: 1" in capsys.readouterr().out
+
+
+def test_normalize_rejects_missing_header_and_columns(tmp_path):
+    from src.dataset_schema import DatasetError
+    from src.public_datasets import normalize_kaggle_ph_csv
+
+    missing = tmp_path / "missing.csv"
+    with pytest.raises(DatasetError, match="was not found"):
+        normalize_kaggle_ph_csv(missing)
+
+    headerless = tmp_path / "headerless.csv"
+    headerless.write_bytes(b"")
+    with pytest.raises(DatasetError, match="no header row"):
+        normalize_kaggle_ph_csv(headerless)
+
+    missing_columns = tmp_path / "missing-columns.csv"
+    missing_columns.write_text("date,sender\n2026-01-01,fixture\n", encoding="utf-8")
+    with pytest.raises(DatasetError, match="text and category columns"):
+        normalize_kaggle_ph_csv(missing_columns)
+
+
+def test_normalize_reads_latin1_exports_and_does_not_count_blank_as_unknown(tmp_path):
+    from src.public_datasets import normalize_kaggle_ph_csv
+
+    source = tmp_path / "latin1.csv"
+    source.write_bytes("text,category,lang\nCaf\xe9 fixture,,fil\n".encode("latin-1"))
+
+    records, report = normalize_kaggle_ph_csv(source)
+
+    assert records == []
+    assert report == {
+        "rows_seen": 1,
+        "rows_loaded": 0,
+        "blank_or_redacted_excluded": 0,
+        "unknown_category_rows": 1,
+        "duplicates_removed": 0,
+        "distinct_unknown_category_count": 1,
+    }
+
+
+def test_normalize_falls_back_to_latin1_for_message_text(tmp_path):
+    from src.public_datasets import normalize_kaggle_ph_csv
+
+    source = tmp_path / "latin1.csv"
+    source.write_bytes("text,category,language\nCaf\xe9 fixture,spam,en\n".encode("latin-1"))
+
+    records, report = normalize_kaggle_ph_csv(source)
+
+    assert report["rows_loaded"] == 1
+    assert records[0].text == "Caf\xe9 fixture"
+    assert records[0].lang == "en"
+
+
+def test_normalize_rejects_duplicate_columns_in_latin1_fallback(tmp_path):
+    from src.dataset_schema import DatasetError
+    from src.public_datasets import normalize_kaggle_ph_csv
+
+    source = tmp_path / "duplicate-columns.csv"
+    source.write_bytes("text,TEXT,category\nCaf\xe9,duplicate,spam\n".encode("latin-1"))
+
+    with pytest.raises(DatasetError, match="duplicate columns"):
+        normalize_kaggle_ph_csv(source)
+
+
+def test_normalize_does_not_mask_csv_parser_errors(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from src.dataset_schema import DatasetError
+    from src.public_datasets import normalize_kaggle_ph_csv
+
+    source = tmp_path / "unreadable.csv"
+    source.write_bytes(b"text,category\nfixture,spam\n")
+    original_open = Path.open
+
+    def fail_text_open(self, mode="r", *args, **kwargs):
+        if self == source and "b" not in mode:
+            raise OSError("denied")
+        return original_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_text_open)
+
+    with pytest.raises(DatasetError, match="could not be parsed"):
+        normalize_kaggle_ph_csv(source)
+
+
+def test_normalized_output_refuses_overwrite_and_empty_records(tmp_path, monkeypatch):
+    from src.dataset_schema import DatasetError
+    from src.public_datasets import _write_normalized_kaggle_dataset
+
+    monkeypatch.setattr("src.import_public_dataset.ROOT", tmp_path)
+    external = tmp_path / "data" / "external"
+    external.mkdir(parents=True)
+    destination = external / "normalized.csv"
+    destination.write_text("keep existing\n", encoding="utf-8")
+
+    with pytest.raises(DatasetError, match="overwrite"):
+        _write_normalized_kaggle_dataset([], {}, destination, dataset_id="fixture", license_name="synthetic")
+
+    destination.unlink()
+    with pytest.raises(DatasetError, match="No labeled"):
+        _write_normalized_kaggle_dataset([], {}, destination, dataset_id="fixture", license_name="synthetic")
+    assert not destination.exists()
+
+
+def test_latin1_fallback_rejects_missing_required_columns(tmp_path):
+    from src.dataset_schema import DatasetError
+    from src.public_datasets import normalize_kaggle_ph_csv
+
+    source = tmp_path / "latin1-missing-columns.csv"
+    source.write_bytes("date,sender\n2026-01-01,Caf\xe9 fixture\n".encode("latin-1"))
+
+    with pytest.raises(DatasetError, match="text and category columns"):
+        normalize_kaggle_ph_csv(source)

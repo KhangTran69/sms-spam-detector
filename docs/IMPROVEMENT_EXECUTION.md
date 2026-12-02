@@ -422,3 +422,22 @@ coverage, with Ruff, formatting, and mypy clean. The enforced floor rises from
 85% to 90%, preserving the D6 ratchet. No production behavior, model artifact,
 dataset, API contract, threshold, evidence claim, collection, release, or
 deployment changed.
+
+## 17. 2026-12-02 — Dataset acquisition, CLI, and private-storage coverage
+
+This T5.3 slice extended existing tracked suites rather than adding
+overlapping test modules. Public dataset acquisition tests now cover
+credential-safe redirects, traversal/size limits, invalid workbooks and CSV
+responses, latin-1 normalization, private-write rollback, and download errors.
+Consented split tests cover metadata fallback, repository/private-path
+boundaries, and staged-publication failures. The startup CLI now has tests for
+unsupported Python, dependency discovery, import failures, and unexpected
+socket/uvicorn errors. Private quarantine and storage tests cover isolation
+and publication failure contracts.
+
+The full isolated run recorded 1313 passed, 4 expected skips, and 91.17%
+coverage. `public_datasets` reached 99%, `consented_split` 94%, `api.cli` 98%,
+`privacy.quarantine` 100%, and `privacy.storage` 96%. The enforced floor rises
+from 90% to 91%. Tests use synthetic fixtures only; no production source,
+model artifact, dataset, API contract, threshold, evidence claim, collection,
+release, or deployment changed.
