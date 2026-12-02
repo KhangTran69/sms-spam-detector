@@ -705,7 +705,6 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   regression; this guard does not fix, accept, or promote it. OTP and
   government-notice challenge results remain separate diagnostics. No real
   data, model, threshold, gate, release, deployment, or evidence claim changed.
-
 ### 2026-12-02 — Lockstep constraint automation (T5.4)
 
 - Added `make constraints`, `make check-constraints`, and `make
@@ -773,3 +772,14 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   coverage, so the per-PR floor rises from 91% to 92%. This is an engineering
   ratchet only: no production source, model artifact, dataset, API contract,
   threshold, evidence claim, collection, release, or deployment changed.
+
+
+### 2026-12-02 — API contract stability guard
+
+Enforces the "prediction schema stays stable" guardrail: a stdlib-only
+`scripts/check_api_contract.py` fails when any of the 13 declared HTTP
+error codes is dropped, when any expected public route is missing from the
+OpenAPI span, or when any `/v1/` UI path is unserved; `tests/test_api_contract.py`
+pins the live success envelopes, key sets, error envelope, and stable error
+messages. Wired into `make check-api-contract` and the quality CI matrix.
+No evidence, model, API, or owner decision changed.
