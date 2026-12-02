@@ -919,7 +919,7 @@ def test_prometheus_metrics_are_parseable_format(client):
                 actual_value = value_part.split("}")[-1]
                 float(actual_value)
             else:
-                raise AssertionError(f"Metric value is not a number: {value_part}")
+                raise AssertionError(f"Metric value is not a number: {value_part}") from None
 
 
 def test_admin_reload_requires_token_and_swaps_model(client, monkeypatch):
