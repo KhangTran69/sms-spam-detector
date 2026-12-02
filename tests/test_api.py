@@ -1834,6 +1834,137 @@ def test_invalid_classifier_scores_fail_closed(monkeypatch, caplog, score):
         assert broken_client.get("/health").status_code == 200
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "a" * 261,
+        "has space.example",
+        "/path.example",
+        "back\\slash.example",
+        "query?.example",
+        "fragment#.example",
+        "user@example.test",
+        "percent%2e.example",
+        "*.example.test",
+        "comma,example.test",
+        "example.test:",
+        "-leading.example",
+        "trailing-.example",
+        "double..dot",
+        "under_score.example",
+        "127.0.0.1:0",
+        "[::1",
+        "[2001:0db8:0:0:0:0:0:1]",
+        "example.test:00080",
+    ],
+)
+def test_trusted_authority_rejects_ambiguous_or_malformed_values(value):
+    from api.request_boundary import normalize_authority
+
+    with pytest.raises(ValueError, match="Invalid trusted authority"):
+        normalize_authority(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("EXAMPLE.test", "example.test"),
+        ("example.test:443", "example.test:443"),
+        ("127.0.0.1:8000", "127.0.0.1:8000"),
+        ("[2001:db8::1]", "[2001:db8::1]"),
+        ("example.test:80", "example.test:80"),
+    ],
+)
+def test_trusted_authority_normalizes_canonical_hosts(value, expected):
+    from api.request_boundary import normalize_authority
+
+    assert normalize_authority(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://example.test",
+        "https://example.test/path",
+        "https://",
+        "https:///path",
+        "https://example.test?query",
+        "https://example.test#fragment",
+        "https://exa mple.test",
+        "https://*.example.test",
+    ],
+)
+def test_public_origin_rejects_non_https_ambiguous_or_non_origin_values(value):
+    from api.request_boundary import normalize_origin
+
+    with pytest.raises(ValueError, match="Invalid public browser origin"):
+        normalize_origin(value)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", frozenset()),
+        (" , ", frozenset()),
+        ("ONE.example, two.example:443", frozenset({"one.example", "two.example:443"})),
+    ],
+)
+def test_trusted_authorities_parse_comma_separated_configuration(raw, expected):
+    from api.request_boundary import trusted_authorities
+
+    assert trusted_authorities(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", frozenset()),
+        (" , ", frozenset()),
+        (
+            "https://one.example, https://two.example:443",
+            frozenset({"https://one.example", "https://two.example"}),
+        ),
+    ],
+)
+def test_public_origins_parse_and_canonicalize_configuration(raw, expected):
+    from api.request_boundary import public_origins
+
+    assert public_origins(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("a" * 32, True),
+        ("!" * 32, True),
+        ("a" * 512, True),
+        ("a" * 513, False),
+        ("a" * 31, False),
+        ("a" * 31 + " b", False),
+        ("a" * 31 + ",", False),
+        ("a" * 31 + "\x7f", False),
+    ],
+)
+def test_operator_token_requires_printable_ascii_without_delimiters(value, expected):
+    from api.request_boundary import valid_operator_token
+
+    assert valid_operator_token(value) is expected
+
+
+def test_boundary_status_bypasses_checks_without_configured_authorities():
+    from api.request_boundary import boundary_status
+
+    assert boundary_status([(b"host", b"anything.invalid")], "POST", frozenset(), frozenset()) is None
+
+
+def test_boundary_status_rejects_non_ascii_host_with_fixed_failure():
+    from api.request_boundary import boundary_status
+
+    headers = [(b"host", b"fixture.example\xff")]
+    assert boundary_status(headers, "GET", frozenset({"fixture.example"}), frozenset()) == 400
+
+
 def test_explicit_boundary_rejects_forged_host_and_browser_origin_before_admission(client, monkeypatch, caplog):
     monkeypatch.setattr(api_main, "SMSD_ENV", "production")
     monkeypatch.setattr(api_main, "TRUSTED_AUTHORITIES", frozenset({"testserver"}))

@@ -94,6 +94,18 @@ def test_monitor_baseline_source_must_match_dataset_provenance(tmp_path: Path, m
         )
 
 
+def test_approved_development_baseline_requires_one_real_provenance_kind(tmp_path: Path, monkeypatch):
+    _patch_training_inputs(monkeypatch, _dataset(data_kind="unknown"))
+
+    with pytest.raises(DatasetError, match="single real-data provenance kind"):
+        train(
+            data_path=tmp_path / "unused.csv",
+            model_path=tmp_path / "model.pkl",
+            monitor_baseline_output=tmp_path / "baseline.json",
+            monitor_baseline_source="approved_development",
+        )
+
+
 def test_monitor_baseline_rejects_unknown_source_kind(tmp_path: Path, monkeypatch):
     _patch_training_inputs(monkeypatch, _dataset())
 

@@ -711,6 +711,271 @@ def test_training_and_evaluation_cli_roundtrip_is_message_free(tmp_path, capsys)
     assert not any(message in output for message in SPAM + HAM)
 
 
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"ensemble": True}, "requires both"),
+        ({"transformer_base_model": "local-checkpoint"}, "require --ensemble"),
+        ({"transformer_output": "new-output"}, "require --ensemble"),
+        ({"allow_synthetic_demo": True}, "require --ensemble"),
+        ({"threshold_policy": "fixed"}, "threshold_policy must be one of"),
+    ],
+)
+def test_training_rejects_invalid_mode_combinations_before_fitting(tmp_path, overrides, message):
+    data_path = make_tiny_dataset(tmp_path / "fixture.csv")
+
+    with pytest.raises((ValueError, RuntimeError), match=message):
+        train(
+            data_path=data_path,
+            model_path=tmp_path / "model.pkl",
+            supplement_path=None,
+            holdout_path=None,
+            target_precision=0.5,
+            min_recall=0.0,
+            write_metadata=False,
+            verbose=False,
+            **overrides,
+        )
+
+    assert not (tmp_path / "model.pkl").exists()
+
+
+def test_training_ensemble_plan_rejects_unknown_provenance_before_fitting(tmp_path):
+    from src.transformer_training import TransformerTrainingError
+
+    data_path = make_tiny_dataset(tmp_path / "fixture.csv")
+
+    with pytest.raises(TransformerTrainingError, match="unknown provenance"):
+        train(
+            data_path=data_path,
+            model_path=tmp_path / "model.pkl",
+            supplement_path=None,
+            holdout_path=None,
+            target_precision=0.5,
+            min_recall=0.0,
+            write_metadata=False,
+            verbose=False,
+            ensemble=True,
+            transformer_base_model=tmp_path / "checkpoint",
+            transformer_output=tmp_path / "transformer",
+        )
+
+    assert not (tmp_path / "model.pkl").exists()
+
+
+def test_training_threshold_policy_validation_records_adopted_validation_choice(tmp_path):
+    data_path = make_tiny_dataset(tmp_path / "fixture.csv")
+
+    artifact = train(
+        data_path=data_path,
+        model_path=tmp_path / "model.pkl",
+        supplement_path=None,
+        holdout_path=None,
+        target_precision=0.5,
+        min_recall=0.0,
+        threshold_policy="validation",
+        split_by="random",
+        write_metadata=False,
+        verbose=False,
+    )
+
+    decision = artifact["threshold_selection"]["decision"]
+    assert decision == {
+        "policy": "validation",
+        "threshold": artifact["threshold"],
+        "adopted": True,
+        "candidate_threshold": artifact["threshold"],
+    }
+
+
+def test_training_with_holdout_and_run_tracking_writes_content_free_audit_outputs(tmp_path, capsys):
+    data_path = make_tiny_dataset(tmp_path / "fixture.csv")
+    holdout = tmp_path / "holdout.csv"
+    holdout.write_text(
+        "data_kind,label,message,category,language,group\n"
+        + "\n".join(
+            [
+                f"synthetic,spam,fictional holdout prize {index},prize_scam,en,"
+                f"{'spam-family-0' if index == 0 else f'holdout-spam-{index}'}"
+                for index in range(4)
+            ]
+            + [f"synthetic,ham,fictional holdout lunch {index},personal,en,holdout-ham-{index}" for index in range(4)]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    metadata_path = tmp_path / "custom" / "metadata.json"
+    runs_dir = tmp_path / "runs"
+
+    artifact = train(
+        data_path=data_path,
+        model_path=tmp_path / "model.pkl",
+        supplement_path=None,
+        holdout_path=holdout,
+        target_precision=0.5,
+        min_recall=0.0,
+        split_by="random",
+        metadata_output=metadata_path,
+        track_run=True,
+        runs_dir=runs_dir,
+        write_metadata=True,
+        verbose=True,
+    )
+
+    assert metadata_path.is_file()
+    assert not (tmp_path / "model.metadata.json").exists()
+    assert artifact["metrics"]["holdout_at_threshold"]["support"] == 8
+    assert "holdout_calibration" in artifact["metrics"]
+    assert "holdout_by_category" in artifact["metrics"]
+    assert "holdout_false_positive_categories" in artifact["metrics"]
+    assert any("Holdout template families overlap training" in warning for warning in artifact["warnings"])
+    assert any("random split" in warning for warning in artifact["warnings"])
+    run_files = list(runs_dir.glob("run_*.json"))
+    assert len(run_files) == 1
+    run_record = json.loads(run_files[0].read_text(encoding="utf-8"))
+    assert run_record["model_path"] == str(tmp_path / "model.pkl")
+    output = capsys.readouterr().out
+    assert "Synthetic Philippine holdout benchmark" in output
+    assert "Holdout template-family overlap with training" in output
+    assert "Legitimate messages flagged: 0" in output
+    assert "Requested random split" in output
+    assert "  val: rows=" in output
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_supplements", "strict"),
+    [
+        (["--no-supplements"], None, False),
+        ([], None, False),
+        (["--supplement", "first.csv", "second.csv"], ["first.csv", "second.csv"], True),
+    ],
+)
+def test_training_cli_resolves_supplement_arguments_without_running_training(
+    monkeypatch, argv, expected_supplements, strict
+):
+    from src import train as train_module
+
+    captured = {}
+
+    def fake_train(**kwargs):
+        captured.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(train_module, "train", fake_train)
+
+    assert train_module._main(["--data", "base.csv", "--output", "model.pkl", *argv]) == 0
+    if argv:
+        assert captured["supplement_path"] == expected_supplements
+    else:
+        assert captured["supplement_path"] == train_module.DEFAULT_SUPPLEMENTS
+    assert captured["strict_supplement_paths"] is strict
+    assert captured["holdout_path"] == str(train_module.DEFAULT_HOLDOUT)
+
+
+def test_training_cli_rejects_conflicting_supplement_options(monkeypatch, capsys):
+    from src import train as train_module
+
+    monkeypatch.setattr(train_module, "train", lambda **kwargs: pytest.fail("training must not start"))
+
+    with pytest.raises(SystemExit, match="cannot be combined"):
+        train_module._main(["--no-supplements", "--supplement", "fixture.csv"])
+
+
+@pytest.mark.parametrize("error", ["data", "transformer"])
+def test_training_cli_reports_data_errors_without_traceback(monkeypatch, capsys, error):
+    from src import train as train_module
+    from src.data import DatasetError
+    from src.transformer_training import TransformerTrainingError
+
+    exception = (
+        DatasetError("fictional data problem")
+        if error == "data"
+        else TransformerTrainingError("fictional plan problem")
+    )
+    monkeypatch.setattr(train_module, "train", lambda **kwargs: (_ for _ in ()).throw(exception))
+
+    assert train_module._main(["--data", "missing.csv", "--no-supplements", "--holdout", "none"]) == 2
+    assert capsys.readouterr().out.strip() == f"data error: {exception}"
+
+
+@pytest.mark.parametrize("failure", [OSError("private storage"), ValueError("invalid baseline")])
+def test_monitor_baseline_export_failures_block_candidate(tmp_path, monkeypatch, failure):
+    from src import train as train_module
+
+    root = Path(__file__).resolve().parents[1]
+    supplements = [root / "data" / "raw" / f"ph_supplement_{index}.csv" for index in range(2, 6)]
+    monkeypatch.setattr(
+        train_module,
+        "write_artifact_baseline",
+        lambda *args: (_ for _ in ()).throw(failure),
+    )
+
+    with pytest.raises(train_module.DatasetError, match="must not be promoted"):
+        train_module.train(
+            data_path=root / "data" / "raw" / "ph_supplement.csv",
+            supplement_path=supplements,
+            model_path=tmp_path / "model.pkl",
+            holdout_path=None,
+            write_metadata=False,
+            verbose=False,
+            monitor_baseline_output=tmp_path / "baseline.json",
+            monitor_baseline_source="synthetic_diagnostic",
+        )
+
+
+def test_training_report_prints_false_positive_categories_when_present(tmp_path, capsys):
+    from types import SimpleNamespace
+
+    from src.train import _print_report
+
+    metric = {"precision": 0.5, "recall": 0.5, "f1": 0.5, "accuracy": 0.5, "fp": 1, "fn": 1, "support": 2}
+    artifact = {
+        "split_summary": {
+            name: {"rows": 2, "groups": 2, "class_counts": {"ham": 1, "spam": 1}} for name in ("train", "val", "test")
+        },
+        "model_selection": {"candidates": [], "selected": "fixture"},
+        "calibration_method": "fixture",
+        "threshold_selection": {
+            "decision": {"policy": "validation", "candidate_threshold": 0.5, "adopted": True, "threshold": 0.5}
+        },
+        "metrics": {"validation_sweep": [], "classification_report": {}},
+        "warnings": [],
+        "model_version": "fixture",
+        "threshold": 0.5,
+    }
+    choice = SimpleNamespace(note="fixture", threshold=0.5, precision=0.5, recall=0.5, achieved_target=True)
+    split = SimpleNamespace(method="fixture", seed=7, warnings=[])
+    calibration = {"brier_score": 0.1, "log_loss": 0.2, "expected_calibration_error": 0.05}
+
+    _print_report(
+        artifact=artifact,
+        split=split,
+        dataset=SimpleNamespace(),
+        choice=choice,
+        primary_metrics=metric,
+        primary_at_default=metric,
+        baseline_metrics=metric,
+        test_calibration=calibration,
+        holdout_metrics=metric,
+        holdout_fp_categories={"otp": 1},
+        leakage={"template_family_overlap": 1, "holdout_template_family_count": 2},
+        model_path=tmp_path / "model.pkl",
+    )
+
+    assert "Legitimate messages flagged by category: {'otp': 1}" in capsys.readouterr().out
+
+
+def test_experiment_log_survives_unavailable_git_metadata(trained_artifact, tmp_path, monkeypatch):
+    import subprocess
+
+    artifact, model_path = trained_artifact
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("git unavailable")))
+
+    run_file = log_experiment_run(artifact, runs_dir=tmp_path / "runs", model_path=model_path)
+
+    assert json.loads(run_file.read_text(encoding="utf-8"))["git_commit"] is None
+
+
 def test_analyze_empty_message_does_not_crash():
     """Empty string message feature extraction should not crash and returns a valid result."""
     result = extract_features("")
