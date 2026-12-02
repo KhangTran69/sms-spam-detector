@@ -809,6 +809,7 @@ def test_documentation_drift_guards_are_wired_into_make_and_ci() -> None:
         assert script in workflow, f"CI must run {script}"
 
 
+<<<<<<< HEAD
 def test_month1_state_refresh_points_to_authoritative_decisions() -> None:
     """Historical snapshots must not be read as the current owner/gate state."""
     roadmap = _text("docs/ROADMAP.md")
@@ -827,3 +828,18 @@ def test_month1_state_refresh_points_to_authoritative_decisions() -> None:
     assert "**State pointer (2026-12-02, no new measurements):**" in readiness
     assert "D3 also remains pending the\nqualified-reviewer countersign" in readiness
     assert "no authorized consented corpus exists" in readiness
+
+
+def test_api_contract_guard_is_wired_into_make_and_ci() -> None:
+    """The API contract guard must stay reachable from one make target and run in CI.
+
+    Renaming the target or dropping the CI step would silently disable the
+    wire-contract pin; this test refuses that.
+    """
+    makefile = _text("Makefile")
+    phony = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    assert "check-api-contract" in phony.split(), "check-api-contract must be declared .PHONY"
+    assert "\ncheck-api-contract:" in makefile, "check-api-contract must be a make target"
+    ci = _text(".github/workflows/ci.yml")
+    assert "python scripts/check_api_contract.py" in ci, "CI must run the API contract guard"
+

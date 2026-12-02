@@ -369,7 +369,8 @@ jobs:
 
       - name: Constraint regeneration wiring
         run: python -m pytest tests/test_constraint_automation.py -q --no-cov
-
+      - name: API contract guard
+        run: python scripts/check_api_contract.py
       # The data/raw/spam.csv base corpus and models/*.pkl artifact are
       # git-ignored and therefore absent in CI (only the synthetic Philippine
       # CSVs are tracked). Tests must synthesize tiny datasets or skip when

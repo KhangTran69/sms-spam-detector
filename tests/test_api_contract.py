@@ -178,9 +178,7 @@ SUCCESS_KEYS = {
     ],
 )
 def test_success_envelope_and_keys_are_stable(client, path: str, body: dict) -> None:
-    response = (
-        client.post(path, json=body) if path in {"/predict", "/analyze", "/analyze/batch"} else client.get(path)
-    )
+    response = client.post(path, json=body) if path in {"/predict", "/analyze", "/analyze/batch"} else client.get(path)
     assert response.status_code == 200, response.text
     payload = response.json()
     assert set(payload) == SUCCESS_KEYS[path], f"success key drift on {path}"
@@ -226,8 +224,10 @@ def test_error_envelope_matrix(client, missing_model_client, status: int, code: 
 
 def test_stable_error_messages(client) -> None:
     assert client.get("/fictional-missing-route").json()["error"]["message"] == "Not Found"
-    assert client.post("/analyze", json={"message": 123}).json()["error"]["message"].startswith(
-        "Request validation failed."
+    assert (
+        client.post("/analyze", json={"message": 123})
+        .json()["error"]["message"]
+        .startswith("Request validation failed.")
     )
 
 
