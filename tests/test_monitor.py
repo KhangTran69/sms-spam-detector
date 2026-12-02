@@ -244,3 +244,46 @@ def test_clear_resets_rejected_scores():
 
     monitor.clear()
     assert monitor.get_metrics()["rejected_scores"] == 0
+
+
+def test_record_rejects_mixed_non_finite_scores_in_batch():
+    """Records with NaN, inf, and -inf scores are rejected independently in a batch."""
+    monitor = PredictionMonitor()
+    # Record a mix of valid and invalid scores
+    monitor.record(0.3, "ham")
+    monitor.record(float("nan"), "spam")  # Reject
+    monitor.record(0.7, "spam")
+    monitor.record(float("inf"), "ham")  # Reject
+    monitor.record(0.5, "ham")
+    monitor.record(float("-inf"), "spam")  # Reject
+    monitor.record(0.9, "spam")
+
+    metrics = monitor.get_metrics()
+    assert metrics["samples_in_window"] == 4  # Only valid scores accepted
+    assert metrics["rejected_scores"] == 3  # NaN, inf, -inf each rejected
+    summary = metrics["score_distribution"]
+    assert summary["count"] == 4
+    assert pytest.approx(summary["mean"], 0.01) == 0.6
+    assert pytest.approx(summary["min"], 0.01) == 0.3
+    assert pytest.approx(summary["max"], 0.01) == 0.9
+    # Verify metrics are JSON-serializable without NaN
+    json.dumps(metrics, allow_nan=False)
+
+
+def test_record_handles_very_large_finite_scores():
+    """Large but finite scores are accepted without overflow."""
+    monitor = PredictionMonitor()
+    # Large but safe scores that won't overflow during std calculation
+    large_score_1 = 1e100
+    large_score_2 = 1e150
+    monitor.record(large_score_1, "ham")
+    monitor.record(large_score_2, "spam")
+
+    metrics = monitor.get_metrics()
+    assert metrics["samples_in_window"] == 2
+    assert metrics["rejected_scores"] == 0
+    summary = metrics["score_distribution"]
+    assert summary["count"] == 2
+    assert summary["max"] == pytest.approx(large_score_2)
+    # Verify metrics are JSON-serializable without NaN or Infinity
+    json.dumps(metrics, allow_nan=False)
