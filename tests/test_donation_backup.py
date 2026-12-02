@@ -112,3 +112,14 @@ def test_backup_refuses_invalid_private_metadata(tmp_path, fault):
     with pytest.raises(ValueError, match="retention metadata and scrubbed tombstones"):
         donation_backup.create_private_backup(database, tmp_path / "backup.sqlite3", authorized=True)
     assert not (tmp_path / "backup.sqlite3").exists()
+
+
+def test_backup_refuses_unsupported_schema_and_named_database_conflicts(tmp_path):
+    database, _ = _source(tmp_path)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA user_version=999")
+    with pytest.raises(ValueError, match="current donation schema"):
+        donation_backup.create_private_backup(database, tmp_path / "backup.sqlite3", authorized=True)
+    assert not (tmp_path / "backup.sqlite3").exists()
+    with pytest.raises(ValueError, match="separate unused destination"):
+        donation_backup.create_private_backup(database, database, authorized=True)

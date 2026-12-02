@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "/Users/khangtran/Documents/sms-spam-detector")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def test_root_patch_works(tmp_path, monkeypatch):

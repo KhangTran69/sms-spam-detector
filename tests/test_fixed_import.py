@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-sys.path.insert(0, "/Users/khangtran/Documents/sms-spam-detector")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.data import DatasetError, load_dataset
 from src.import_public_dataset import import_dataset as import_public_dataset
