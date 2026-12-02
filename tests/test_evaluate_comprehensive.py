@@ -25,6 +25,7 @@ from sklearn.base import BaseEstimator
 
 from src.data import Dataset, FileRecord
 from src.evaluate import (
+    DEFAULT_SEED,
     _benchmark_run_info,
     _coverage_counts,
     _cv_robust_threshold_status,
@@ -61,21 +62,24 @@ def _create_mock_bundle() -> ModelBundle:
     return ModelBundle(pipeline=mock_pipeline, artifact_sha256="test_hash", metadata={})
 
 
-def _create_test_dataset() -> Dataset:
+def _create_test_dataset(row_count: int = 3, message_prefix: str = "Test message") -> Dataset:
     """Create a test dataset."""
     frame = pd.DataFrame(
         {
-            "message": ["Test message 1", "Test message 2", "Test message 3"],
-            "label": ["ham", "spam", "ham"],
-            "group": ["g1", "g2", "g3"],
-            "category": ["personal", "promo", "personal"],
-            "language": ["english", "taglish", "english"],
+            "message": [f"{message_prefix} {index}" for index in range(row_count)],
+            "label": (["ham", "spam"] * ((row_count + 1) // 2))[:row_count],
+            "group": [f"g{index}" for index in range(row_count)],
+            "category": (["personal", "promo"] * ((row_count + 1) // 2))[:row_count],
+            "language": (["english", "taglish"] * ((row_count + 1) // 2))[:row_count],
+            "data_kind": ["public"] * row_count,
+            "source_file": ["test.csv"] * row_count,
         }
     )
     records = [
-        FileRecord(path="test1.txt", role="test", sha256="hash1", rows_in=1, rows_loaded=1, duplicates_removed=0),
-        FileRecord(path="test2.txt", role="test", sha256="hash2", rows_in=1, rows_loaded=1, duplicates_removed=0),
-        FileRecord(path="test3.txt", role="test", sha256="hash3", rows_in=1, rows_loaded=1, duplicates_removed=0),
+        FileRecord(
+            path=f"test{index}.txt", role="test", sha256=f"hash{index}", rows_in=1, rows_loaded=1, duplicates_removed=0
+        )
+        for index in range(row_count)
     ]
     return Dataset(frame=frame, records=records)
 
@@ -275,11 +279,13 @@ def test_split_from_artifact_with_overrides() -> None:
         for i in range(10)
     ]
     dataset = Dataset(frame=frame, records=records)
-    overrides = {"train_indices": [0, 1, 2], "validation_indices": [3, 4], "test_indices": [5, 6]}
+    overrides = {"train_indices": [0, 1, 2], "validation_indices": [3, 4], "test_indices": [5, 6], "seed": None}
     result = _split_from_artifact(bundle, dataset, overrides)
     assert list(result.train_idx) == [0, 1, 2]
     assert list(result.val_idx) == [3, 4]
     assert list(result.test_idx) == [5, 6]
+    assert result.seed == DEFAULT_SEED
+    assert result.requested_val_size == result.requested_test_size == 0.2
 
 
 # Test suite for _data_hash_warnings
@@ -390,8 +396,14 @@ def test_plot_creation() -> None:
     # Create minimal results dict
     results = {
         "threshold": 0.5,
-        "metrics": {"test": {"precision": 0.8, "recall": 0.7, "f1": 0.75}},
-        "calibration": {"test": {"brier": 0.1, "ece": 0.05}},
+        "test": {
+            "calibration": {
+                "bins": [{"count": 1, "mean_probability": 0.1, "observed_rate": 0.0}],
+                "expected_calibration_error": 0.05,
+            }
+        },
+        "model": {"probability_calibrated": False, "model_version": "test"},
+        "banner": "test",
     }
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
@@ -405,7 +417,7 @@ def test_plot_creation() -> None:
             val_set=dataset,
             val_probabilities=probabilities,
             holdout=None,
-            holdout_probabilities=None,
+            holdout_probabilities=[],
             plot_path=tmp_path,
         )
         assert tmp_path.exists()
@@ -451,10 +463,13 @@ def test_evaluate_minimal() -> None:
 
             # Mock dataset loading
             with patch("src.evaluate.load_training_dataset") as mock_load_data:
-                mock_load_data.return_value = _create_test_dataset()
+                mock_load_data.return_value = _create_test_dataset(10)
 
                 with patch("src.evaluate.load_holdout") as mock_load_holdout:
-                    mock_load_holdout.return_value = _create_test_dataset()
+                    mock_load_holdout.return_value = _create_test_dataset(message_prefix="Holdout message")
+                    mock_bundle.pipeline.predict_proba.side_effect = lambda messages: np.tile(
+                        np.array([[0.3, 0.7]]), (len(messages), 1)
+                    )
 
                     # Run evaluation
                     result = evaluate(
@@ -469,14 +484,14 @@ def test_evaluate_minimal() -> None:
 
         # Verify results
         assert isinstance(result, dict)
-        assert "internal_test" in result
-        assert "holdout" in result or "holdout" not in result  # May be None
+        assert "test" in result
+        assert "holdout" in result
         assert json_path.exists()
 
         # Verify JSON contains expected structure
         with json_path.open() as f:
             json_result = json.load(f)
-            assert "internal_test" in json_result
+            assert "test" in json_result
 
 
 def test_evaluate_without_holdout() -> None:
@@ -505,7 +520,10 @@ def test_evaluate_without_holdout() -> None:
 
             # Mock dataset loading
             with patch("src.evaluate.load_training_dataset") as mock_load_data:
-                mock_load_data.return_value = _create_test_dataset()
+                mock_load_data.return_value = _create_test_dataset(10)
+                mock_bundle.pipeline.predict_proba.side_effect = lambda messages: np.tile(
+                    np.array([[0.3, 0.7]]), (len(messages), 1)
+                )
 
                 # Run evaluation without holdout
                 result = evaluate(
@@ -519,5 +537,5 @@ def test_evaluate_without_holdout() -> None:
                 )
 
         assert isinstance(result, dict)
-        assert "internal_test" in result
-        assert "holdout" not in result or result.get("holdout") is None
+        assert "test" in result
+        assert "holdout" not in result

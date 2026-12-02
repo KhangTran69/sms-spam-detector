@@ -48,6 +48,8 @@ httpx==0.29.0
     # via philippine-sms-spam-detector (pyproject.toml)
 httpx2==2.17.0
     # via philippine-sms-spam-detector (pyproject.toml)
+hypothesis==6.170.27
+    # via philippine-sms-spam-detector (pyproject.toml)
 idna==3.20
     # via
     #   anyio
@@ -133,6 +135,8 @@ scipy==1.17.1
     # via
     #   philippine-sms-spam-detector (pyproject.toml)
     #   scikit-learn
+sortedcontainers==2.4.0
+    # via hypothesis
 starlette==1.10.0
     # via fastapi
 threadpoolctl==3.8.0

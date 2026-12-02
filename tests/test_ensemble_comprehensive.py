@@ -199,7 +199,7 @@ def test_router_initialization_with_defaults():
     assert router.confidence_band == DEFAULT_CONFIDENCE_BAND
     assert router._scorer is None
     assert router._decision_threshold is None
-    assert isinstance(router._lock, threading.Lock)
+    assert isinstance(router._lock, type(threading.Lock()))
 
 
 def test_router_initialization_with_custom_band_and_loader():

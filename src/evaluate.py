@@ -129,12 +129,15 @@ def _provenance_banner(dataset: Dataset) -> str:
 
 def _require_gated_consent_holdout(holdout: Dataset | None) -> None:
     """Prevent the legacy report path from bypassing consented-test gates."""
-    if holdout is not None and "data_kind" in holdout.frame.columns:
-        if "consented" in set(holdout.frame["data_kind"].astype(str)):
-            raise DatasetError(
-                "Consented final holdouts require the hash-bound readiness gate; "
-                "use python -m src.public_evaluation with the registered evaluation plan."
-            )
+    if (
+        holdout is not None
+        and "data_kind" in holdout.frame.columns
+        and "consented" in set(holdout.frame["data_kind"].astype(str))
+    ):
+        raise DatasetError(
+            "Consented final holdouts require the hash-bound readiness gate; "
+            "use python -m src.public_evaluation with the registered evaluation plan."
+        )
 
 
 def _require_gated_consent_training_data(dataset: Dataset) -> None:
@@ -368,11 +371,15 @@ def _split_from_artifact(bundle: ModelBundle, dataset: Dataset, overrides: dict[
         test_indices = overrides.get("test_indices", [])
         from src.dataset_splits import Split
 
+        seed = overrides.get("seed")
         return Split(
             train_idx=list(train_indices),
             val_idx=list(val_indices),
             test_idx=list(test_indices),
             method="manual_override",
+            seed=int(seed if seed is not None else DEFAULT_SEED),
+            requested_val_size=len(val_indices) / len(dataset.frame) if len(dataset.frame) else 0.0,
+            requested_test_size=len(test_indices) / len(dataset.frame) if len(dataset.frame) else 0.0,
         )
 
     config = bundle.metadata.get("training_config")

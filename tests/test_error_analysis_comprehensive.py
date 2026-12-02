@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pandas as pd
@@ -441,12 +442,12 @@ def test_main_missing_files(tmp_path: Path) -> None:
                 str(output_path),
             ],
         ),
-        pytest.raises(SystemExit),
+        pytest.raises(FileNotFoundError),
     ):
         main()
 
 
-def test_main_invalid_threshold() -> None:
+def test_main_invalid_threshold(tmp_path: Path) -> None:
     """Test main function with invalid threshold argument."""
     with (
         tempfile.NamedTemporaryFile(mode="w", suffix=".csv") as data_file,
@@ -457,7 +458,7 @@ def test_main_invalid_threshold() -> None:
         prob_file.write(json.dumps([0.5]))
         prob_file.flush()
 
-        output_path = tempfile.NamedTemporaryFile(suffix=".json").name
+        output_path = tmp_path / "output.json"
 
         with (
             patch(
@@ -471,7 +472,7 @@ def test_main_invalid_threshold() -> None:
                     "--threshold",
                     "invalid",
                     "--output",
-                    output_path,
+                    str(output_path),
                 ],
             ),
             pytest.raises(SystemExit),
@@ -487,7 +488,3 @@ def test_module_can_be_imported() -> None:
     # If we get here, the module imported successfully
     assert hasattr(src.error_analysis, "analyze_errors")
     assert hasattr(src.error_analysis, "main")
-
-
-# Type annotation imports at the end to avoid circular imports
-from typing import Any

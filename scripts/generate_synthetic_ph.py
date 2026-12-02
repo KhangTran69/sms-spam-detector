@@ -301,8 +301,7 @@ HOLDOUT_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "taglish",
         "ho_parcel_redelivery",
         [
-            "{courier}: Hindi na-deliver ang package mo. Mag-schedule ng redelivery "
-            "at bayaran ang {amount} sa {link}",
+            "{courier}: Hindi na-deliver ang package mo. Mag-schedule ng redelivery at bayaran ang {amount} sa {link}",
             "May naka-pending kang parcel sa {courier} warehouse. "
             "Kailangan bayaran ang storage fee na {amount}: {link}",
         ],

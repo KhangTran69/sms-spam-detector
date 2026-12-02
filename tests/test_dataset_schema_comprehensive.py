@@ -5,6 +5,7 @@ type coercion, error messaging, compatibility testing, edge cases, and normaliza
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 import pandas as pd

@@ -435,8 +435,9 @@ class TestConsentedWorkflowIntegration:
             if records:
                 delete_donation(database, records[0][0])
 
-        # Re-export donations
-        export_donations(database, export)
+        # Re-export donations to a new path; private exports are never overwritten.
+        current_export = tmp_path / "review-after-withdrawal.csv"
+        export_donations(database, current_export)
 
         development_dir = tmp_path / "development-private"
         evaluation_dir = tmp_path / "sealed-private"
@@ -448,26 +449,27 @@ class TestConsentedWorkflowIntegration:
                 development_output_dir=development_dir,
                 evaluation_output_dir=evaluation_dir,
                 current_database=database,
-                review_export=export,
+                review_export=current_export,
             )
 
-    @pytest.mark.skip(reason="complex integration requiring extensive mocking")
     def test_multi_batch_consistency(self, tmp_path):
         """Test consistency when processing multiple batches."""
-        # Create two batches
-        batch1, _, _ = create_consented_fixture(tmp_path / "batch1", row_count=10)
-        batch2, _, _ = create_consented_fixture(tmp_path / "batch2", row_count=10)
+        batch1_dir = tmp_path / "batch1"
+        batch2_dir = tmp_path / "batch2"
+        batch1_dir.mkdir()
+        batch2_dir.mkdir()
+        batch1, _, _ = create_consented_fixture(batch1_dir, row_count=10)
+        batch2, _, _ = create_consented_fixture(batch2_dir, row_count=10)
 
         # Process both through preflight
-        report1 = validate_batch(batch1, print_results=False)
-        report2 = validate_batch(batch2, print_results=False)
+        report1 = validate_csv(batch1)
+        report2 = validate_csv(batch2)
 
-        assert report1["status"] == "preflight_passed"
-        assert report2["status"] == "preflight_passed"
-
-        # Verify consistent schema validation
-        assert report1["schema"]["required_columns_present"] is True
-        assert report2["schema"]["required_columns_present"] is True
+        assert report1.valid is True
+        assert report2.valid is True
+        assert report1.rows == report2.rows == 10
+        assert report1.labels == report2.labels
+        assert report1.groups == report2.groups
 
     @pytest.mark.skip(reason="complex integration requiring extensive mocking")
     def test_edge_cases_in_consented_workflow(self, tmp_path):

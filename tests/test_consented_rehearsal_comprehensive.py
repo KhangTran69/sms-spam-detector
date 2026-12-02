@@ -191,9 +191,11 @@ def test_rehearsal_error_contains_stage() -> None:
 )
 def test_rehearsal_completes_without_leakage() -> None:
     """Test that rehearsal completes without leaking synthetic content."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        with patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir):
-            report = run_synthetic_rehearsal()
+    with (
+        tempfile.TemporaryDirectory() as tmpdir,
+        patch("src.consented_rehearsal.tempfile.mkdtemp", return_value=tmpdir),
+    ):
+        report = run_synthetic_rehearsal()
 
     # Verify report structure
     assert report["status"] == "completed"

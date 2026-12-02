@@ -243,7 +243,7 @@ def test_import_consented_missing_consent(tmp_path: Path) -> None:
     output = tmp_path / "output"
 
     with pytest.raises(DatasetError) as exc:
-        import_consented(source, purpose="training", output_path=output)
+        import_consented(source, purpose="training", output_dir=output)
 
     assert "consent" in str(exc.value).lower()
 
@@ -683,7 +683,7 @@ def test_import_modules_error_recovery(tmp_path: Path) -> None:
     files_before = len(list(tmp_path.iterdir()))
 
     with contextlib.suppress(DatasetError):
-        import_consented(source, purpose="training", output_path=output)
+        import_consented(source, purpose="training", output_dir=output)
 
     # Verify no stray temporary files
     files_after = len(list(tmp_path.iterdir()))
