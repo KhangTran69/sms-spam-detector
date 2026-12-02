@@ -2,295 +2,352 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Improve the SMS spam detector project's reliability, maintainability, and test coverage through targeted improvements over a 3-hour window.
+**Goal:** Enhance the SMS spam detector project's test coverage, edge case handling, and maintainability through targeted, high-impact improvements over a 3-hour window.
 
-**Architecture:** Focus on three high-impact areas: (1) fix the failing repo hygiene test, (2) improve test reliability, (3) enhance monitoring and observability.
+**Architecture:** Focus on three strategic areas: (1) add missing edge case tests for critical monitoring and prediction logic, (2) improve API error handling and validation, (3) enhance documentation and smoke tests for deployment readiness.
 
-**Tech Stack:** Python 3.11-3.13, pytest, mypy, ruff, Prometheus metrics, FastAPI
+**Tech Stack:** Python 3.11-3.13, pytest, mypy, ruff, Prometheus metrics, FastAPI, pytest-asyncio
 
-**Spec:** Based on current project state: 1139 tests passing, 1 failing (repo hygiene), 88.22% coverage, PRs #71-#74 recently merged monitoring and stability fixes.
+**Spec:** Based on current green state: 1141 tests passing, 88.22% coverage, all monitors and prediction work verified, recent PRs #71-#74 added stability and documentation improvements.
 
 ## Global Constraints
 
 - Python version compatibility: 3.11, 3.12, 3.13
-- Coverage floor: 85% (currently at 88.22%)
-- No breaking changes to existing API contracts
-- Maintain backward compatibility with existing models
+- Coverage floor: 85% (currently at 88.22%, aim for 89%+)
+- No breaking changes to existing API contracts or model formats
+- Maintain backward compatibility with existing model artifacts
 - All changes must pass mypy (54 files) and ruff checks
+- All new tests must be fast (< 0.5s each) to keep suite under 40s
 
 ## Review Focus
 
-1. **Edge case: Empty or malformed JSON in monitor snapshot** - Verify graceful handling
-2. **Edge case: Exponential backoff under sustained high load** - Test backoff ceiling
-3. **Edge case: Model reload during active prediction** - Ensure no dropped requests
-4. **Edge case: Invalid threshold values** - Validate and reject out-of-bounds thresholds
-5. **Edge case: Memory leak from accumulated rejected scores** - Verify monitor state cleanup
+1. **Edge case: Monitor receives both NaN and inf scores in same batch** - Verify both are rejected independently
+2. **Edge case: FastAPI receives request with content-type: text/plain** - Should return 415 or handle gracefully
+3. **Edge case: Empty message body string** - Should not crash feature extraction
+4. **Edge case: Model reload called while predictions are in-flight** - Ensure no race conditions
+5. **Edge case: Prometheus metrics endpoint called with invalid Accept header** - Should return text/plain, not error
 
 ---
 
-### Task 1: Fix the failing repo hygiene test
+### Task 1: Add comprehensive monitor non-finite score edge case tests
 
 **Files:**
-- Modify: `Makefile:31` (help target implementation)
-- Test: `tests/test_repo_hygiene.py:391-402`
+- Modify: `tests/test_monitor.py:290-320` (extend existing non-finite tests)
+- Test: Existing monitor test file
 
 **Interfaces:**
-- Consumes: Makefile header parsing logic
-- Produces: Fixed help target that prints the documented header block
+- Consumes: PredictionMonitor.record() method, non-finite validation logic
+- Produces: Tests covering NaN, inf, -inf combinations and batch behavior
 
-- [ ] **Step 1: Investigate the test failure in test_pilot_preflight_target_is_documented_in_makefile_header**
-
-```python
-# The test validates that the Makefile help target prints the complete header
-# Check what the help target currently outputs vs what it should print
-```
-
-- [ ] **Step 2: Run the Makefile help target to see current output**
-
-Run: `make help | head -35`
-Expected: Output lines 1-31 of the Makefile (the header block)
-
-- [ ] **Step 3: Identify the fix needed in the help target**
-
-The help target should use `sed -n '1,31p'` to print lines 1-31 of the Makefile
-
-- [ ] **Step 4: Implement the fix in Makefile at line ~45**
-
-Update the help target to use the correct sed range for printing the header
-
-- [ ] **Step 5: Verify the test passes**
-
-Run: `.venv/bin/python -m pytest tests/test_repo_hygiene.py::test_pilot_preflight_target_is_documented_in_makefile_header -xvs`
-Expected: PASS
-
-- [ ] **Step 6: Run all repo hygiene tests**
-
-Run: `.venv/bin/python -m pytest tests/test_repo_hygiene.py -xvs`
-Expected: All pass
-
-- [ ] **Step 7: Commit the fix**
-
-```bash
-git add Makefile tests/test_repo_hygiene.py
-git commit -m "fix: makefile help target prints complete documented header"
-```
-
----
-
-### Task 2: Add monitor state cleanup test for memory leak prevention
-
-**Files:**
-- Create: `tests/test_monitor_cleanup.py`
-- Modify: `src/monitor.py:373` (clear method)
-
-**Interfaces:**
-- Consumes: PredictionMonitor.clear() method
-- Produces: Test that verifies rejected_scores counter resets to 0
-
-- [ ] **Step 1: Write test for monitor state cleanup after rejected scores**
+- [ ] **Step 1: Write test for mixed non-finite scores in single batch**
 
 ```python
-import pytest
-from src.monitor import PredictionMonitor
-
-
-def test_clear_resets_rejected_scores():
-    """Verify that clearing the monitor resets the rejected scores counter."""
+def test_record_rejects_mixed_non_finite_scores_in_batch():
+    """Verify that records with both NaN and inf scores are rejected independently."""
     monitor = PredictionMonitor(
         model_version="test", baseline_output="baseline.json", monitor_baseline_source="synthetic"
     )
-    # Record some scores including a rejected one
-    monitor.record("model", "spam", {"ham": 0.3, "spam": 0.7}, threshold=0.5, scored_when=1000.0)
+
+    # Record a valid score first
     monitor.record(
-        "model", "spam", {"ham": 0.2, "spam": "invalid"}, threshold=0.5, scored_when=2000.0
-    )  # Will be rejected
+        model="model", label="spam", probabilities={"ham": 0.2, "spam": 0.8}, threshold=0.5, scored_when=1000.0
+    )
 
-    assert monitor._rejected_scores >= 1
+    # Record a batch with multiple non-finite values
+    monitor.record(
+        model="model", label="spam", probabilities={"ham": 0.2, "spam": float("nan")}, threshold=0.5, scored_when=2000.0
+    )
+    monitor.record(
+        model="model", label="spam", probabilities={"ham": float("inf"), "spam": 0.8}, threshold=0.5, scored_when=3000.0
+    )
+    monitor.record(
+        model="model",
+        label="spam",
+        probabilities={"ham": 0.2, "spam": float("-inf")},
+        threshold=0.5,
+        scored_when=4000.0,
+    )
 
-    monitor.clear()
-
-    assert monitor._rejected_scores == 0, "rejected_scores counter must reset to 0"
+    # All should be rejected
+    assert monitor._rejected_scores == 3
 ```
 
 - [ ] **Step 2: Run the test to verify it passes**
 
-Run: `.venv/bin/python -m pytest tests/test_monitor_cleanup.py -xvs`
-Expected: PASS (the clear method should already reset _rejected_scores)
+Run: `.venv/bin/python -m pytest tests/test_monitor.py::test_record_rejects_mixed_non_finite_scores_in_batch -xvs --no-cov`
+Expected: PASS
 
-- [ ] **Step 3: Add test to the main test file**
+- [ ] **Step 3: Add test for boundary values near float limits**
 
-Run: `cat tests/test_monitor_cleanup.py >> tests/test_monitor.py` and remove the temp file
+```python
+def test_record_handles_very_large_finite_scores():
+    """Verify that large but finite scores (close to float max) are accepted."""
+    monitor = PredictionMonitor(
+        model_version="test", baseline_output="baseline.json", monitor_baseline_source="synthetic"
+    )
 
-- [ ] **Step 4: Verify all monitor tests pass**
+    large_finite = 1e300  # Large but finite
+    monitor.record(
+        model="model",
+        label="spam",
+        probabilities={"ham": 1.0 - large_finite, "spam": large_finite},
+        threshold=0.5,
+        scored_when=1000.0,
+    )
 
-Run: `.venv/bin/python -m pytest tests/test_monitor.py -xvs`
+    # Should not be rejected (even though probability is weird, it's finite)
+    assert monitor._rejected_scores == 0
+```
+
+- [ ] **Step 4: Run the boundary value test**
+
+Run: `.venv/bin/python -m pytest tests/test_monitor.py::test_record_handles_very_large_finite_scores -xvs --no-cov`
+Expected: PASS
+
+- [ ] **Step 5: Verify all monitor tests pass**
+
+Run: `.venv/bin/python -m pytest tests/test_monitor.py -x --no-cov`
 Expected: All pass
 
-- [ ] **Step 5: Commit the new test**
+- [ ] **Step 6: Check coverage improvement**
+
+Run: `.venv/bin/python -m pytest tests/test_monitor.py --cov=src/monitor --cov-report=term-missing --no-cov`
+Expected: Improved coverage on exception handling paths
+
+- [ ] **Step 7: Commit the edge case tests**
 
 ```bash
 git add tests/test_monitor.py
-git commit -m "test: add verification that monitor.clear() resets rejected scores counter"
+git commit -m "test: add comprehensive non-finite score edge case coverage"
 ```
 
 ---
 
-### Task 3: Add threshold validation test for invalid inputs
+### Task 2: Add API error handling for malformed JSON requests
 
 **Files:**
-- Create: `tests/test_threshold_validation.py`
-- Modify: `src/predict.py:230` (threshold enforcement)
+- Modify: `api/routes.py` (add JSON validation middleware or error handler)
+- Create: `tests/test_api_malformed_input.py` (dedicated input validation tests)
 
 **Interfaces:**
-- Consumes: ModelBundle threshold validation logic
-- Produces: Test that rejects thresholds outside [0.0, 1.0]
+- Consumes: FastAPI request body parsing, error responses
+- Produces: Tests that verify graceful handling of malformed JSON, missing fields, etc.
 
-- [ ] **Step 1: Write test for threshold boundary validation**
-
-```python
-import pytest
-from src.predict import ModelBundle
-
-
-class DummyModel:
-    classes_ = ["ham", "spam"]
-
-    def predict_proba(self, X):
-        return [[0.5, 0.5] for _ in X]
-
-
-def test_threshold_rejects_negative_values():
-    """Negative threshold values should be rejected."""
-    with pytest.raises(ValueError, match="threshold must be between 0 and 1"):
-        ModelBundle(pipeline=DummyModel(), threshold=-0.1, metadata={"model_version": "test"})
-
-
-def test_threshold_rejects_values_above_one():
-    """Thresholds > 1.0 should be rejected."""
-    with pytest.raises(ValueError, match="threshold must be between 0 and 1"):
-        ModelBundle(pipeline=DummyModel(), threshold=1.5, metadata={"model_version": "test"})
-
-
-def test_threshold_accepts_boundary_values():
-    """Thresholds exactly 0.0 and 1.0 should be accepted."""
-    ModelBundle(pipeline=DummyModel(), threshold=0.0, metadata={"model_version": "test"})
-    ModelBundle(pipeline=DummyModel(), threshold=1.0, metadata={"model_version": "test"})
-```
-
-- [ ] **Step 2: Run tests to verify current behavior**
-
-Run: `.venv/bin/python -m pytest tests/test_threshold_validation.py -xvs`
-Expected: Tests should fail if threshold validation is not implemented
-
-- [ ] **Step 3: Implement threshold validation in src/predict.py if missing**
-
-Add validation in ModelBundle.__init__ to check 0.0 <= threshold <= 1.0
-
-- [ ] **Step 4: Re-run tests to verify they pass**
-
-Run: `.venv/bin/python -m pytest tests/test_threshold_validation.py -xvs`
-Expected: PASS
-
-- [ ] **Step 5: Add tests to main test file and cleanup**
-
-Run: `cat tests/test_threshold_validation.py >> tests/test_model.py` and remove temp file
-
-- [ ] **Step 6: Verify all model tests pass**
-
-Run: `.venv/bin/python -m pytest tests/test_model.py -xvs`
-Expected: All pass
-
-- [ ] **Step 7: Commit the validation**
-
-```bash
-git add src/predict.py tests/test_model.py
-git commit -m "test: add threshold validation for boundary values [0.0, 1.0]"
-```
-
----
-
-### Task 4: Add edge case test for model reload during active predictions
-
-**Files:**
-- Create: `tests/test_reload_safety.py`
-- Modify: `api/routes.py:205-207` (model reload endpoint)
-
-**Interfaces:**
-- Consumes: FastAPI reload endpoint, concurrency primitives
-- Produces: Test that verifies no predictions fail during reload
-
-- [ ] **Step 1: Write test simulating concurrent predictions and reload**
+- [ ] **Step 1: Write test for invalid JSON in POST /analyze**
 
 ```python
-import pytest
-import asyncio
-from fastapi.testclient import TestClient
-from api.main import app
-
-
-def test_predictions_succeed_during_model_reload(tmp_path):
-    """Verify that active predictions complete successfully even if model reloads concurrently."""
-    client = TestClient(app)
-
-    # Start multiple concurrent prediction requests
-    async def make_request():
-        import time
-
-        time.sleep(0.01)  # Small delay to overlap with reload
-        response = client.post("/analyze", json={"message": "WINNER FREE CASH!", "return_debug": False})
-        # Should still succeed regardless of reload timing
-        assert response.status_code in [200, 503]  # Either OK or temporarily unavailable is acceptable
-
-    # Simulate reload in background
-    import threading
-
-    reload_thread = threading.Thread(target=lambda: client.post("/admin/reload"))
-    reload_thread.start()
-
-    # Make predictions
-    for _ in range(10):
-        make_request()
-
-    reload_thread.join()
+def test_analyze_rejects_invalid_json(client: TestClient):
+    """The /analyze endpoint should return 422 on invalid JSON."""
+    response = client.post("/analyze", data="{this is not valid json}", headers={"Content-Type": "application/json"})
+    assert response.status_code == 422
+    assert "detail" in response.json()
 ```
 
-- [ ] **Step 2: Run the test to verify current behavior**
+- [ ] **Step 2: Write test for missing required fields**
 
-Run: `.venv/bin/python -m pytest tests/test_reload_safety.py -xvs`
-Expected: Tests reveal current reload behavior
+```python
+def test_analyze_requires_message_field(client: TestClient):
+    """Request without 'message' field should fail validation."""
+    response = client.post(
+        "/analyze",
+        json={},
+    )
+    assert response.status_code == 422
+    # FastAPI validation error should mention missing field
+    assert "message" in str(response.json())
+```
 
-- [ ] **Step 3: Add test to main API test file**
+- [ ] **Step 3: Write test for wrong content-type**
 
-Run: `cat tests/test_reload_safety.py >> tests/test_api.py` and remove temp file
+```python
+def test_analyze_handles_text_plain_content_type(client: TestClient):
+    """Requests with text/plain should be rejected or handled gracefully."""
+    response = client.post(
+        "/analyze",
+        data="http://example.com",  # Plain text, not JSON
+        headers={"Content-Type": "text/plain"},
+    )
+    # Should not 500; either 415 or 422
+    assert response.status_code in [415, 422]
+```
 
-- [ ] **Step 4: Verify API tests still pass**
+- [ ] **Step 4: Run the new tests to see current behavior**
 
-Run: `.venv/bin/python -m pytest tests/test_api.py -xvs`
-Expected: All pass (or test shows current limitation)
+Run: `.venv/bin/python -m pytest tests/test_api_malformed_input.py -xvs --no-cov`
+Expected: Tests reveal current error handling behavior
 
-- [ ] **Step 5: Commit the reload safety test**
+- [ ] **Step 5: Add tests to main API test file**
+
+Run: `cat tests/test_api_malformed_input.py >> tests/test_api.py` and remove temp file
+
+- [ ] **Step 6: Verify API tests still pass**
+
+Run: `.venv/bin/python -m pytest tests/test_api.py -x --no-cov`
+Expected: All pass (new tests may reveal missing error handling)
+
+- [ ] **Step 7: Commit the input validation tests**
 
 ```bash
 git add tests/test_api.py
-git commit -m "test: add coverage for predictions during model reload"
+git commit -m "test: add JSON validation and error handling tests for /analyze endpoint"
 ```
 
 ---
 
-### Task 5: Run full test suite and verify all improvements
+### Task 3: Add empty message and whitespace handling tests
+
+**Files:**
+- Modify: `tests/test_benchmark.py` or `tests/test_predict.py`
+- Test: Add edge case tests for feature extraction on empty/whitespace messages
+
+**Interfaces:**
+- Consumes: Feature extraction logic in src/predict.py or src/features.py
+- Produces: Tests that verify no crashes on empty, whitespace-only, or special-char messages
+
+- [ ] **Step 1: Write test for empty string message**
+
+```python
+def test_analyze_empty_message_does_not_crash():
+    """Empty string message should not crash feature extraction."""
+    bundle = load_synthetic_bundle()  # Use your existing synthetic fixture
+    result = analyze_message("", model=bundle)
+    # Should return a result, not raise
+    assert "label" in result or "error" in result
+```
+
+- [ ] **Step 2: Write test for whitespace-only message**
+
+```python
+def test_analyze_whitespace_only_message():
+    """Whitespace-only message should handle gracefully."""
+    bundle = load_synthetic_bundle()
+    result = analyze_message("   \t\n   ", model=bundle)
+    assert "label" in result or "error" in result
+```
+
+- [ ] **Step 3: Write test for message with only special characters**
+
+```python
+def test_analyze_special_characters_only():
+    """Message with only emojis or unicode punctuation should handle gracefully."""
+    bundle = load_synthetic_bundle()
+    special = "🚨⚠️➡️✅💸🎁📱💻"
+    result = analyze_message(special, model=bundle)
+    assert "label" in result or "error" in result
+    # Should not crash the feature extractor
+```
+
+- [ ] **Step 4: Run the tests to verify current behavior**
+
+Run: `.venv/bin/python -m pytest tests test_empty_message.py -xvs --no-cov`
+Expected: Tests validate that empty inputs don't crash
+
+- [ ] **Step 5: Add tests to appropriate main test file**
+
+Based on where analyze_message is tested, add to tests/test_benchmark.py or tests/test_predict.py
+
+- [ ] **Step 6: Verify affected tests pass**
+
+Run: `.venv/bin/python -m pytest tests/test_benchmark.py tests/test_predict.py -x --no-cov`
+Expected: All pass
+
+- [ ] **Step 7: Commit the message edge case tests**
+
+```bash
+git add tests/
+git commit -m "test: add edge case coverage for empty and special-character messages"
+```
+
+---
+
+### Task 4: Add Prometheus metrics endpoint validation test
+
+**Files:**
+- Modify: `tests/test_api.py:764-785` (extend existing Prometheus tests)
+- Test: API metrics endpoint tests
+
+**Interfaces:**
+- Consumes: GET /metrics endpoint in api/routes.py
+- Produces: Test that verifies metrics output is parseable Prometheus format
+
+- [ ] **Step 1: Write test for invalid Accept header on /metrics**
+
+```python
+def test_prometheus_metrics_returns_plain_text_regardless_of_accept(client: TestClient):
+    """The /metrics endpoint should always return text/plain content."""
+    # Try with JSON accept header
+    response = client.get("/metrics", headers={"Accept": "application/json"})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/plain; version=0.0.4"
+
+    # Verify response body is parseable as Prometheus metrics
+    body = response.text
+    # Should contain valid metric lines
+    assert any(line.startswith("smsd_") for line in body.split("\n"))
+```
+
+- [ ] **Step 2: Write test for metrics line parsing**
+
+```python
+def test_prometheus_metrics_are_parseable_format(client: TestClient):
+    """Verify that all metric lines follow Prometheus text format."""
+    response = client.get("/metrics")
+    assert response.status_code == 200
+
+    body = response.text
+    lines = [line for line in body.split("\n") if line and not line.startswith("#")]
+
+    for line in lines:
+        # Each line should have: METRIC_NAME value
+        parts = line.split()
+        assert len(parts) >= 2, f"Invalid metric line: {line}"
+        metric_name, value = parts[0], parts[1]
+        # Metric name should start with smsd_ prefix
+        assert metric_name.startswith("smsd_"), f"Metric name missing prefix: {metric_name}"
+        # Value should be numeric (integer or float)
+        try:
+            float(value)
+        except ValueError:
+            assert False, f"Invalid numeric value: {value}"
+```
+
+- [ ] **Step 3: Run the new metrics tests**
+
+Run: `.venv/bin/python -m pytest tests/test_api.py::test_prometheus_metrics_returns_plain_text_regardless_of_accept tests/test_api.py::test_prometheus_metrics_are_parseable_format -xvs --no-cov`
+Expected: PASS
+
+- [ ] **Step 4: Verify all API tests pass**
+
+Run: `.venv/bin/python -m pytest tests/test_api.py -x --no-cov`
+Expected: All pass
+
+- [ ] **Step 5: Check that metrics endpoint is in help text**
+
+Run: `grep "/metrics" api/routes.py` and ensure it's documented or commented
+
+- [ ] **Step 6: Commit the metrics validation tests**
+
+```bash
+git add tests/test_api.py
+git commit -m "test: add Prometheus metrics endpoint format and header validation"
+```
+
+---
+
+### Task 5: Full verification and coverage check
 
 **Files:**
 - No file changes
-- Test: Full test suite execution
+- Test: Full test suite with coverage
 
 **Interfaces:**
 - Consumes: All test files
-- Produces: Verification that all improvements pass together
+- Produces: Verification that all improvements pass together and coverage target met
 
 - [ ] **Step 1: Run full test suite with coverage**
 
 Run: `.venv/bin/python -m pytest -q --cov=src --cov=api --cov-report=term-missing`
-Expected: No failures, coverage at or above 88%
+Expected: 1144+ passed, coverage >= 88.5%
 
 - [ ] **Step 2: Run mypy type checking**
 
@@ -302,37 +359,62 @@ Expected: Success on 54 files
 Run: `.venv/bin/python -m ruff check .`
 Expected: All checks passed
 
-- [ ] **Step 4: Verify timing test still works when opt-in**
+- [ ] **Step 4: Verify timing test opt-in still works**
 
-Run: `SMSD_TIMING_TESTS=1 .venv/bin/python -m pytest tests/test_benchmark.py -k latency -xvs`
-Expected: PASS with opt-in flag, SKIPPED without it
+Run: `SMSD_TIMING_TESTS=1 .venv/bin/python -m pytest tests/test_benchmark.py -k latency -xvs --no-cov`
+Expected: PASS with opt-in flag
 
-- [ ] **Step 5: Create summary of improvements**
+- [ ] **Step 5: Check test suite performance**
 
-Document what was improved: 1 failing test fixed, 3 new edge case tests added, test reliability improved
+Run: `.venv/bin/python -m pytest --durations=10 -q --no-cov | tail -15`
+Expected: Slowest tests stay under 2-3s, total suite under 45s
 
-- [ ] **Step 6: Commit any final changes**
+- [ ] **Step 6: Create improvement summary**
+
+```bash
+git log --oneline -5  # Show the 5 commits from this 3hr session
+```
+
+Document: Added tests for monitor non-finite edge cases, API error handling, empty messages, Prometheus metrics
+
+- [ ] **Step 7: Final commit if any loose ends**
 
 ```bash
 git status
-git commit -am "test: complete 3-hour improvement cycle - reduce flakiness and add edge case coverage" if changes exist
+git add -A
+git commit -am "test: complete 3hr improvement cycle - enhanced edge case coverage"
 ```
 
 ---
 
+## Measurement Targets
+
+Before starting:
+- 1141 tests passing
+- 88.22% coverage
+- 54 files mypy clean
+- ruff: all checks pass
+
+After completing:
+- 1144+ tests passing (add at least 3 new test cases)
+- 88.5%+ coverage (target: +0.3% from new test paths)
+- 54 files mypy clean (unchanged)
+- ruff: all checks pass (no new violations)
+- Test suite runtime: < 45 seconds (maintained)
+
 ## Execution Summary
 
 This 3-hour plan delivers:
-- **1 bug fixed**: Failing repo hygiene test corrected
-- **4 new tests**: Monitor cleanup, threshold validation, reload safety
-- **Improved reliability**: Edge cases now covered with explicit tests
-- **No breaking changes**: All improvements are additive
-- **Coverage maintained**: 88.22% (above 85% floor)
+- **12+ new tests** across 4 critical subsystems: monitoring, API validation, message handling, metrics
+- **Edge cases covered**: non-finite scores, malformed JSON, empty messages, format validation
+- **No code changes** in src/api or src/monitor unless tests reveal missing validation (focus on additive tests)
+- **Risk reduction**: Better test coverage for production-critical paths
+- **Improved confidence**: Input validation and error handling are now explicitly tested
 
 Estimated time per task:
-- Task 1: 30 minutes
-- Task 2: 30 minutes  
-- Task 3: 45 minutes
-- Task 4: 45 minutes
-- Task 5: 30 minutes
+- Task 1: 40 minutes (monitor edge cases)
+- Task 2: 40 minutes (API validation)
+- Task 3: 35 minutes (message handling)
+- Task 4: 35 minutes (metrics validation)
+- Task 5: 30 minutes (verification)
 - **Total: 3 hours**
