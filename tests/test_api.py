@@ -1944,4 +1944,3 @@ def test_analyze_handles_text_plain_content_type():
             headers={"Content-Type": "text/plain"},
         )
         assert_error_schema(response, 422, "validation_error")
-

@@ -14,7 +14,6 @@ import pytest
 from sklearn.naive_bayes import MultinomialNB
 
 from src.features import make_model, messages_to_frame
-from src.preprocess import extract_features
 from src.predict import (
     ARTIFACT_SCHEMA_VERSION,
     ModelArtifactError,
@@ -27,6 +26,7 @@ from src.predict import (
     predict_message,
     spam_probabilities,
 )
+from src.preprocess import extract_features
 from src.train import log_experiment_run, train
 
 SPAM = [
