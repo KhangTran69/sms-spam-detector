@@ -10,6 +10,7 @@ Covers both consented and public dataset imports with focus on:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import stat
 import tempfile
@@ -681,10 +682,8 @@ def test_import_modules_error_recovery(tmp_path: Path) -> None:
     # Count files before
     files_before = len(list(tmp_path.iterdir()))
 
-    try:
+    with contextlib.suppress(DatasetError):
         import_consented(source, purpose="training", output_path=output)
-    except DatasetError:
-        pass
 
     # Verify no stray temporary files
     files_after = len(list(tmp_path.iterdir()))

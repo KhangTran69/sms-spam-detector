@@ -314,7 +314,7 @@ class TestDatasetSchemaComprehensive:
         assert set(VALID_LABELS) == {"ham", "spam"}
 
         # Verify all label aliases map to valid labels
-        for alias, normalized in LABEL_ALIASES.items():
+        for _alias, normalized in LABEL_ALIASES.items():
             assert normalized in VALID_LABELS
 
         # Verify canonical columns include all required fields

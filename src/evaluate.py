@@ -139,12 +139,11 @@ def _require_gated_consent_holdout(holdout: Dataset | None) -> None:
 
 def _require_gated_consent_training_data(dataset: Dataset) -> None:
     """Keep consented rows out of the legacy evaluator's internal test split."""
-    if "data_kind" in dataset.frame.columns:
-        if "consented" in set(dataset.frame["data_kind"].astype(str)):
-            raise DatasetError(
-                "Consented training-split inputs require the hash-bound consent evaluation gate; "
-                "use python -m src.public_evaluation with the registered evaluation plan."
-            )
+    if "data_kind" in dataset.frame.columns and "consented" in set(dataset.frame["data_kind"].astype(str)):
+        raise DatasetError(
+            "Consented training-split inputs require the hash-bound consent evaluation gate; "
+            "use python -m src.public_evaluation with the registered evaluation plan."
+        )
 
 
 def _coverage_counts(frame: Any, column: str) -> dict[str, int]:

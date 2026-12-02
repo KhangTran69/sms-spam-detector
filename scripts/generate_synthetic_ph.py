@@ -301,8 +301,10 @@ HOLDOUT_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "taglish",
         "ho_parcel_redelivery",
         [
-            "{courier}: Hindi na-deliver ang package mo. Mag-schedule ng redelivery at bayaran ang {amount} sa {link}",
-            "May naka-pending kang parcel sa {courier} warehouse. Kailangan bayaran ang storage fee na {amount}: {link}",
+            "{courier}: Hindi na-deliver ang package mo. Mag-schedule ng redelivery "
+            "at bayaran ang {amount} sa {link}",
+            "May naka-pending kang parcel sa {courier} warehouse. "
+            "Kailangan bayaran ang storage fee na {amount}: {link}",
         ],
     ),
     (
@@ -322,7 +324,8 @@ HOLDOUT_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "taglish",
         "ho_loan_harass",
         [
-            "FINAL DEMAND: overdue ang loan mo. Kung hindi magbabayad ng {amount} ngayong {time}, ipapakalat namin sa contacts mo.",
+            "FINAL DEMAND: overdue ang loan mo. Kung hindi magbabayad ng {amount} "
+            "ngayong {time}, ipapakalat namin sa contacts mo.",
             "Pre-approved ka sa {big} cash loan! Mag-send lang ng {amount} insurance fee sa {phone}.",
         ],
     ),

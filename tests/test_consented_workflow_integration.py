@@ -425,7 +425,7 @@ class TestConsentedWorkflowIntegration:
 
         # Withdraw one donation
         df = pd.read_csv(source)
-        first_digest = df.loc[0, "donation_record_digest"]
+        df.loc[0, "donation_record_digest"]
 
         # Simulate withdrawal by deleting from database
         with closing(sqlite3.connect(database)) as conn:
