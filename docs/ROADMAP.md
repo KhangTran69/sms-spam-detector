@@ -783,3 +783,20 @@ OpenAPI span, or when any `/v1/` UI path is unserved; `tests/test_api_contract.p
 pins the live success envelopes, key sets, error envelope, and stable error
 messages. Wired into `make check-api-contract` and the quality CI matrix.
 No evidence, model, API, or owner decision changed.
+### 2026-12-02 — Private recovery and synthetic-rehearsal contracts
+
+- Added failure-contract coverage for the synthetic backup, isolated restore,
+  withdrawal-aware reconciliation, and synthetic rehearsal paths. New tests
+  cover schema/journal/retention preconditions, malformed recovery registers,
+  row/work budgets, expired or contradictory evidence, restore discrepancy
+  handling, staging cleanup, unblinded/mismatched reviewer sheets, and
+  failed-stage reporting.
+- Removed two hard-coded checkout paths from the test suite so isolated
+  worktrees cannot import modules from a different checkout. This is a
+  test-only isolation fix, not a production path change.
+- Full isolated suite passed 1630 tests with 66 skips and 93.83% coverage.
+  The enforced 92% floor is unchanged because this slice adds targeted
+  recovery/rehearsal contracts rather than a measured floor-ratchet decision.
+  These are synthetic engineering checks only: no real backup drill, consent
+  evidence, countersign, collection, field evaluation, model promotion,
+  release, or deployment is established.

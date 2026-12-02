@@ -123,3 +123,76 @@ def test_restore_cli_failure_is_aggregate_only(tmp_path, capsys):
     raw = capsys.readouterr().err
     assert json.loads(raw) == {"status": "restore_refused"}
     assert all(receipt not in raw for receipt in receipts)
+
+
+def test_restore_cli_success_and_discrepancy_are_aggregate_only(tmp_path, capsys):
+    import hashlib
+
+    backup, register, output, options, receipts = _fixture(tmp_path)
+    args = [
+        "--backup",
+        str(backup),
+        "--current-register",
+        str(register),
+        "--output",
+        str(output),
+        "--approved-backup-sha256",
+        options["approved_backup_sha256"],
+        "--approved-register-sha256",
+        options["approved_register_sha256"],
+    ]
+    assert main(args) == 2
+    assert json.loads(capsys.readouterr().err) == {"status": "restore_refused"}
+    assert main([*args, "--confirm-isolated-restore"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "restore_published_quarantined"
+    assert report["backup_fingerprint_matched"] is True
+    assert all(receipt not in json.dumps(report) for receipt in receipts)
+
+    record = json.loads(register.read_bytes())
+    record["active_records"][donation_record_digest(receipts[1])] = True
+    register.write_text(json.dumps(record))
+    options["approved_register_sha256"] = hashlib.sha256(register.read_bytes()).hexdigest()
+    discrepancy_output = tmp_path / "discrepancy.sqlite3"
+    discrepancy_args = [
+        "--backup",
+        str(backup),
+        "--current-register",
+        str(register),
+        "--output",
+        str(discrepancy_output),
+        "--approved-backup-sha256",
+        options["approved_backup_sha256"],
+        "--approved-register-sha256",
+        options["approved_register_sha256"],
+        "--confirm-isolated-restore",
+    ]
+    assert main(discrepancy_args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "restore_discrepancy"
+    assert report["published"] is False
+    assert not discrepancy_output.exists()
+
+
+def test_restore_rejects_bad_approval_and_changed_register_before_publication(tmp_path, monkeypatch):
+    from src import donation_restore
+
+    backup, register, output, options, _receipts = _fixture(tmp_path)
+    with pytest.raises(ValueError, match="isolated"):
+        restore_private_backup(backup, register, output, **{**options, "isolated": False})
+    with pytest.raises(ValueError, match="fingerprints"):
+        restore_private_backup(backup, register, output, **{**options, "approved_backup_sha256": "bad"})
+
+    original = donation_restore.reconcile_restored_store
+
+    def reconcile_then_mutate(*args, **kwargs):
+        report = original(*args, **kwargs)
+        with register.open("ab") as handle:
+            handle.write(b"\n")
+        return report
+
+    monkeypatch.setattr(donation_restore, "reconcile_restored_store", reconcile_then_mutate)
+    with pytest.raises(ValueError, match="changed before restore publication"):
+        restore_private_backup(backup, register, output, **options)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".restore-*"))

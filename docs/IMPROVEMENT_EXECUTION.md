@@ -478,3 +478,26 @@ code, and the stable error messages. The guard is wired into
 `make check-api-contract` and the quality CI matrix, with a hygiene pin test
 keeping it wired. No message content is read or echoed; no model, evidence,
 release, or deployment decision changed.
+
+## 20. 2026-12-02 — Private recovery and synthetic-rehearsal contracts
+
+This synthetic-only slice extends the existing donation backup, restore,
+recovery, and consented-rehearsal suites. Backup tests now cover unsupported
+schema versions and destination reuse. Recovery tests cover duplicate or
+malformed register keys, invalid row scopes, register/database identity,
+non-DELETE journals, unsupported schemas, malformed retention, row-budget
+refusal, and rollback preservation. Restore tests cover direct confirmation
+and fingerprint preconditions, register mutation after reconciliation, CLI
+success/discrepancy statuses, aggregate-only output, and staging cleanup.
+Rehearsal tests exercise duplicate, mismatched, unblinded, and consent-invalid
+review sheets plus message-free failed-stage/CLI reporting.
+
+The test suite also now derives two repository paths from `__file__` instead
+of a developer-specific absolute checkout. That removes cross-worktree module
+leakage during full-suite verification without changing production behavior.
+
+The full isolated run recorded 1630 passed, 66 skipped, and 93.83% coverage.
+The enforced floor remains 92%. No real SMS, production source, model
+artifact, dataset, API contract, threshold, dependency, release, deployment,
+real backup drill, consent evidence, countersign, collection, or field
+evaluation changed.

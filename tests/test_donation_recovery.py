@@ -337,3 +337,66 @@ def test_recovery_rechecks_expiry_before_commit(tmp_path, monkeypatch):
     assert result["approved_missing_or_ineligible"] == 1
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM donations").fetchone() == (0,)
+
+
+def test_recovery_register_shape_and_duplicate_key_rejections(tmp_path):
+    from src.donation_recovery import _read_register
+
+    now = datetime.now(UTC)
+    malformed = [
+        b'{"schema_version": 1, "complete": true, "complete": false}',
+        (b'{"schema_version": 1, "complete": true, "as_of_utc": "' + now.isoformat().encode() + b'"}'),
+        (
+            b'{"schema_version": 1, "complete": true, "as_of_utc": "'
+            + now.isoformat().encode()
+            + b'", "active_record_digests": [1]}'
+        ),
+    ]
+    expected = ["Duplicate recovery register key", "schema invalid", "invalid linkage"]
+    for content, message in zip(malformed, expected, strict=True):
+        with pytest.raises(ValueError, match=message):
+            _read_register(content, now=now, expected_sha256=None)
+
+    bad_scope = json.dumps(
+        {
+            "schema_version": 2,
+            "complete": True,
+            "as_of_utc": now.isoformat(),
+            "active_records": {"not-a-digest": True},
+        }
+    ).encode()
+    digest = hashlib.sha256(bad_scope).hexdigest()
+    with pytest.raises(ValueError, match="invalid scope"):
+        _read_register(bad_scope, now=now, expected_sha256=digest)
+
+
+def test_recovery_store_preconditions_and_row_budget_leave_rows_unchanged(tmp_path, monkeypatch):
+    from src import donation_recovery
+
+    database = tmp_path / "restored.sqlite3"
+    _donate(database, "a" * 32)
+    register = _register(tmp_path / "current.json", [])
+    with pytest.raises(ValueError, match="separate"):
+        reconcile_restored_store(database, database, isolated=True)
+
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("PRAGMA journal_mode=WAL")
+    with pytest.raises(ValueError, match="DELETE"):
+        reconcile_restored_store(database, register, isolated=True)
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("PRAGMA journal_mode=DELETE")
+        connection.execute("PRAGMA user_version=999")
+    with pytest.raises(ValueError, match="schema"):
+        reconcile_restored_store(database, register, isolated=True)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA user_version=3")
+        connection.execute("UPDATE donations SET expires_at='invalid'")
+    with pytest.raises(ValueError, match="Invalid isoformat string"):
+        reconcile_restored_store(database, register, isolated=True)
+
+    monkeypatch.setattr(donation_recovery, "MAX_RECOVERY_RECORDS", 0)
+    with pytest.raises(ValueError, match="row budget"):
+        reconcile_restored_store(database, register, isolated=True)
+    monkeypatch.undo()
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM donations").fetchone() == (1,)
