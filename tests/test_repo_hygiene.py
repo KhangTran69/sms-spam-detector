@@ -15,6 +15,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -749,3 +750,11 @@ def test_dockerfile_disables_uvicorn_access_log() -> None:
     assert any("--no-access-log" in line for line in cmd_lines), (
         "container deployments must not emit Uvicorn access logs with client IPs"
     )
+
+
+def test_model_card_records_reviewed_model_consistent_with_code() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_model_card
+
+    text = (ROOT / "docs" / "MODEL_CARD.md").read_text(encoding="utf-8")
+    assert check_model_card.current_card_findings(text) == []
