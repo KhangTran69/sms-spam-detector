@@ -124,3 +124,8 @@ outcome for the archived candidate, not a fix or a gate change.
 Status remains **Open**: the archived candidate still misses half of a
 synthetic phishing family — promotion of this candidate is blocked on an
 owner decision or a future candidate that meets the B1 closing evidence.
+
+A separate CI guard now trains the current pipeline on the tracked synthetic
+supplements only and requires the same 0/24 bank-phishing baseline on the
+unchanged fixture. That regression test protects future synthetic training
+changes; it does not alter or certify the archived candidate.
