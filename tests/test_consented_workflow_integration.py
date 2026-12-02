@@ -451,7 +451,7 @@ class TestConsentedWorkflowIntegration:
                 review_export=export,
             )
 
-@pytest.mark.skip(reason="complex integration requiring extensive mocking")
+    @pytest.mark.skip(reason="complex integration requiring extensive mocking")
     def test_multi_batch_consistency(self, tmp_path):
         """Test consistency when processing multiple batches."""
         # Create two batches
@@ -469,7 +469,7 @@ class TestConsentedWorkflowIntegration:
         assert report1["schema"]["required_columns_present"] is True
         assert report2["schema"]["required_columns_present"] is True
 
-@pytest.mark.skip(reason="complex integration requiring extensive mocking")
+    @pytest.mark.skip(reason="complex integration requiring extensive mocking")
     def test_edge_cases_in_consented_workflow(self, tmp_path):
         """Test edge cases in consented workflow."""
         # Test with minimal valid dataset

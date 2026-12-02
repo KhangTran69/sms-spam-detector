@@ -159,7 +159,7 @@ class TestDatasetSchemaComprehensive:
         assert df["message"].tolist() == ["test1", "test2"]
         assert df["label"].tolist() == ["ham", "spam"]
 
-@pytest.mark.skip(reason="pandas integration complexity - test expectations vs actual behavior")
+    @pytest.mark.skip(reason="pandas integration complexity - test expectations vs actual behavior")
     def test_csv_reading_error_handling(self, tmp_path):
         """Test CSV reading error scenarios."""
         # Empty file
