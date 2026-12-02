@@ -370,7 +370,6 @@ archived v2.1.0 candidate, whose recorded 13/24 regression remains open. The
 separate OTP and government-notice diagnostics remain outside this assertion
 and are not represented as passing. No real data, model artifact, threshold,
 gate, release, deployment, or evidence claim changed.
-
 ## 14. 2026-12-02 — Lockstep dependency-tier automation
 
 T5.4 now has one executable entry point for the supported constraint tiers.
@@ -441,7 +440,6 @@ coverage. `public_datasets` reached 99%, `consented_split` 94%, `api.cli` 98%,
 from 90% to 91%. Tests use synthetic fixtures only; no production source,
 model artifact, dataset, API contract, threshold, evidence claim, collection,
 release, or deployment changed.
-
 ## 18. 2026-12-02 — HTTP boundary, feedback, and training-contract coverage
 
 This T5.3 slice extends the existing API, feedback, feature, model, and
@@ -463,3 +461,20 @@ The full isolated run recorded 1395 passed, 4 expected skips, and 92.11%
 coverage. The enforced floor rises from 91% to 92%. Tests use synthetic
 fixtures only; no production source, model artifact, dataset, API contract,
 threshold, evidence claim, collection, release, or deployment changed.
+
+
+## 19. 2026-12-02 — API contract stability guard
+
+A stdlib-only `scripts/check_api_contract.py` now fails when (a) any of the
+13 declared HTTP error codes (400, 401, 403, 404, 405, 408, 409, 413, 415,
+422, 429, 500, 503) is dropped from `_HTTP_ERROR_CODES`, (b) any expected
+public route (`/health`, `/ready`, `/model-info`, `/predict`,
+`/analyze`, `/analyze/batch`, `/feedback`, `/donate`) is missing from
+the OpenAPI span, or (c) any `/v1/` path the bundled UI references is not
+served. A live `tests/test_api_contract.py` pins the success envelopes, the
+per-route key sets against `api/schemas.py`, the
+`{error:{code,message,details}}` envelope for every producible declared
+code, and the stable error messages. The guard is wired into
+`make check-api-contract` and the quality CI matrix, with a hygiene pin test
+keeping it wired. No message content is read or echoed; no model, evidence,
+release, or deployment decision changed.

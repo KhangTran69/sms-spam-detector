@@ -48,8 +48,7 @@ PREFLIGHT_CONTACT ?= pilot-preflight@example.test
 .PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift constraints check-constraints upgrade-constraints train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback check-api-contract
 
 help:
-	@sed -n '1,36p' Makefile
-
+@sed -n '1,36p' Makefile
 install:
 	$(PIP) install -r requirements.txt
 

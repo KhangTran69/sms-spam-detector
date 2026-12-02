@@ -65,7 +65,18 @@ API_MAIN = (ROOT / "api" / "main.py").read_text(encoding="utf-8")
 
 def test_expected_error_codes_cover_the_http_statuses() -> None:
     assert contract.EXPECTED_ERROR_CODES == {
-        400, 401, 403, 404, 405, 408, 413, 415, 422, 429, 500, 503,
+        400,
+        401,
+        403,
+        404,
+        405,
+        408,
+        413,
+        415,
+        422,
+        429,
+        500,
+        503,
     }
 
 
@@ -75,9 +86,7 @@ def test_live_main_declares_every_expected_error_code() -> None:
 
 def test_missing_error_code_is_reported() -> None:
     synthetic = "_HTTP_ERROR_CODES = {400: 'bad_request', 422: 'validation_error'}"
-    assert contract.missing_error_codes(synthetic) == [
-        c for c in contract.EXPECTED_ERROR_CODES if c not in {400, 422}
-    ]
+    assert contract.missing_error_codes(synthetic) == [c for c in contract.EXPECTED_ERROR_CODES if c not in {400, 422}]
 
 
 def test_cli_exits_1_on_missing_codes(tmp_path) -> None:
@@ -338,26 +347,45 @@ SUCCESS_KEYS = {
     "/health": {"status", "model_loaded", "model_version"},
     "/ready": {"status", "model_loaded", "model_version"},
     "/predict": {
-        "prediction", "probability", "probability_calibrated", "flags",
-        "decision_threshold", "model_version", "model_path",
+        "prediction",
+        "probability",
+        "probability_calibrated",
+        "flags",
+        "decision_threshold",
+        "model_version",
+        "model_path",
     },
     "/analyze": {
-        "message", "prediction", "spam_probability", "probability_calibrated",
-        "probability", "decision_threshold", "suspicious_threshold", "margin",
-        "confidence", "risk_band", "flags", "matches", "brands",
-        "model_version", "model_path",
+        "message",
+        "prediction",
+        "spam_probability",
+        "probability_calibrated",
+        "probability",
+        "decision_threshold",
+        "suspicious_threshold",
+        "margin",
+        "confidence",
+        "risk_band",
+        "flags",
+        "matches",
+        "brands",
+        "model_version",
+        "model_path",
     },
     "/analyze/batch": {"count", "results", "model_version", "decision_threshold", "metadata_scope"},
 }
 
 
-@pytest.mark.parametrize("path,body", [
-    ("/health", {}),
-    ("/ready", {}),
-    ("/predict", {"message": "Synthetic fixture message"}),
-    ("/analyze", {"message": "Synthetic fixture message"}),
-    ("/analyze/batch", {"messages": ["Synthetic fixture message"]}),
-])
+@pytest.mark.parametrize(
+    "path,body",
+    [
+        ("/health", {}),
+        ("/ready", {}),
+        ("/predict", {"message": "Synthetic fixture message"}),
+        ("/analyze", {"message": "Synthetic fixture message"}),
+        ("/analyze/batch", {"messages": ["Synthetic fixture message"]}),
+    ],
+)
 def test_success_envelope_and_keys_are_stable(client, path: str, body: dict) -> None:
     response = client.post(path, json=body) if path in {"/predict", "/analyze", "/analyze/batch"} else client.get(path)
     assert response.status_code == 200, response.text
@@ -405,8 +433,10 @@ def test_error_envelope_matrix(client, missing_model_client, status: int, code: 
 
 def test_stable_error_messages(client) -> None:
     assert client.get("/fictional-missing-route").json()["error"]["message"] == "The requested resource was not found."
-    assert client.post("/analyze", json={"message": 123}).json()["error"]["message"].startswith(
-        "Request validation failed."
+    assert (
+        client.post("/analyze", json={"message": 123})
+        .json()["error"]["message"]
+        .startswith("Request validation failed.")
     )
 
 
