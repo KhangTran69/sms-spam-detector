@@ -286,22 +286,24 @@ def test_split_from_artifact_with_overrides() -> None:
 def test_data_hash_warnings_no_warnings() -> None:
     """Test _data_hash_warnings with no warnings."""
     bundle = _create_mock_bundle()
-    bundle.metadata = {"data_hash": "test_hash"}
+    bundle.metadata = {"data_sources": []}
     dataset = Mock()
-    dataset.cache_key = "test_hash"
+    dataset.records = []
     result = _data_hash_warnings(bundle, dataset)
     assert result == []
 
 
 def test_data_hash_warnings_with_warnings() -> None:
     """Test _data_hash_warnings with hash mismatch."""
+    from src.data import FileRecord
     bundle = _create_mock_bundle()
-    bundle.metadata = {"data_hash": "hash1"}
+    bundle.metadata = {"data_sources": [{"role": "train", "sha256": "hash1"}]}
     dataset = Mock()
-    dataset.cache_key = "hash2"
+    dataset.records = [FileRecord(path="test.txt", role="train", sha256="hash2", rows_in=1, rows_loaded=1, duplicates_removed=0)]
     result = _data_hash_warnings(bundle, dataset)
     assert len(result) > 0
     assert "hash" in result[0].lower()
+    assert "differs" in result[0]
 
 
 # Test suite for _length_strata
@@ -311,8 +313,8 @@ def test_length_strata_with_hypothesis(messages: list[str]) -> None:
     """Test _length_strata with property-based input."""
     frame = pd.DataFrame({"message": messages})
     result = _length_strata(frame)
-    assert "message_length_stratum" in result.columns
-    assert all(stratum in ["1-70", "71-160", "161+"] for stratum in result["message_length_stratum"])
+    assert "message_length_range" in result.columns
+    assert all(stratum in ["1-70", "71-160", "161+"] for stratum in result["message_length_range"])
 
 
 # Test suite for _repeated_group_stability
@@ -332,7 +334,7 @@ def test_repeated_group_stability() -> None:
         val_size=0.2,
         target_precision=0.95,
         min_recall=0.8,
-        text_features="tfidf",
+        text_features="word",
         false_positive_cost=None,
         false_negative_cost=None,
     )
@@ -367,10 +369,13 @@ def test_errors() -> None:
     dataset = _create_test_dataset()
     probabilities = [0.1, 0.9, 0.2]
     result = _errors(dataset, probabilities, 0.5)
-    assert isinstance(result, dict)
-    assert "counts" in result
-    assert "by_category" in result
-    assert "by_language" in result
+    assert isinstance(result, list)
+    # With threshold=0.5, probabilities=[0.1, 0.9, 0.2], labels=['ham', 'spam', 'ham']
+    # First message: label=ham, prob=0.1 -> prediction=ham, correct (no error)
+    # Second message: label=spam, prob=0.9 -> prediction=spam, correct (no error)  
+    # Third message: label=ham, prob=0.2 -> prediction=ham, correct (no error)
+    # So result should be empty list
+    assert result == []
 
 
 # Test suite for _plot
@@ -378,12 +383,28 @@ def test_plot_creation() -> None:
     """Test _plot function creates plot."""
     dataset = _create_test_dataset()
     probabilities = [0.1, 0.9, 0.2]
+    
+    # Create minimal results dict
+    results = {
+        "threshold": 0.5,
+        "metrics": {"test": {"precision": 0.8, "recall": 0.7, "f1": 0.75}},
+        "calibration": {"test": {"brier": 0.1, "ece": 0.05}}
+    }
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp_path = Path(tmp.name)
 
     try:
-        _plot(dataset, probabilities, tmp_path)
+        _plot(
+            results=results,
+            test_set=dataset,
+            test_probabilities=probabilities,
+            val_set=dataset,
+            val_probabilities=probabilities,
+            holdout=None,
+            holdout_probabilities=None,
+            plot_path=tmp_path
+        )
         assert tmp_path.exists()
         assert tmp_path.stat().st_size > 0
     finally:
