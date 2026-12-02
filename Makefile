@@ -28,6 +28,9 @@
 #   make check-docs      verify every docs page is reachable from docs/README.md
 #   make check-model-card verify MODEL_CARD.md matches the code and served model
 #   make check-docs-drift run all three documentation drift guards
+#   make constraints   regenerate all Python constraint tiers together
+#   make check-constraints verify checked-in tiers match pyproject.toml
+#   make upgrade-constraints refresh all tiers to newest allowed versions
 
 PYTHON ?= .venv/bin/python
 PIP ?= $(PYTHON) -m pip
@@ -41,10 +44,10 @@ DATASET ?= ph-spam-marketing-sms
 PREFLIGHT_OUTPUT ?= data/donations/pilot-preflight.json
 PREFLIGHT_CONTACT ?= pilot-preflight@example.test
 
-.PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback
+.PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift constraints check-constraints upgrade-constraints train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback
 
 help:
-	@sed -n '1,32p' Makefile
+	@sed -n '1,36p' Makefile
 
 install:
 	$(PIP) install -r requirements.txt
@@ -97,6 +100,15 @@ check-model-card:
 	$(PYTHON) scripts/check_model_card.py
 
 check-docs-drift: check-headlines check-docs check-model-card
+
+constraints:
+	$(PYTHON) scripts/update_constraints.py
+
+check-constraints:
+	$(PYTHON) scripts/update_constraints.py --check
+
+upgrade-constraints:
+	$(PYTHON) scripts/update_constraints.py --upgrade
 
 split-consented:
 	@test -n "$(DATA)" || { echo "Set DATA to a private consented intake CSV" >&2; exit 2; }

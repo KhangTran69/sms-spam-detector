@@ -681,3 +681,15 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   regression; this guard does not fix, accept, or promote it. OTP and
   government-notice challenge results remain separate diagnostics. No real
   data, model, threshold, gate, release, deployment, or evidence claim changed.
+
+### 2026-12-02 — Lockstep constraint automation (T5.4)
+
+- Added `make constraints`, `make check-constraints`, and `make
+  upgrade-constraints`. They regenerate Python 3.11/3.12/3.13 from unchanged
+  `pyproject.toml` with the same dev/Redis extras and Linux target, check for
+  stale tiers without writing, or opt into allowed upgrades. The tests stub
+  process execution and verify all tiers, output paths, environment isolation,
+  and CLI failure modes.
+- Documented that dependency PRs must update all three tiers together. This is
+  maintenance automation only: no pins, runtime requirements, application
+  behavior, model, dataset, evidence claim, release, or deployment changed.

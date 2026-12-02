@@ -72,7 +72,7 @@ make test
 ```
 
 Python tests collect coverage for `src/` and `api/`; browser and Node smoke
-checks remain separate. The enforced 78% floor is a ratchet: raise it whenever
+checks remain separate. The enforced 85% floor is a ratchet: raise it whenever
 coverage improves, and do not lower it without a specific justification in the
 pull request.
 
@@ -80,6 +80,24 @@ To auto-format code with `ruff`:
 ```bash
 ruff format .
 ```
+
+### Regenerating dependency constraints
+
+`pyproject.toml` remains the source of dependency ranges. The three Linux
+constraint tiers are release pins for supported Python versions; regenerate
+them together rather than editing one tier by hand. The command requires
+[`uv`](https://docs.astral.sh/uv/) on `PATH` and does not install packages:
+
+```bash
+make constraints          # re-resolve all tiers, preserving pins where possible
+make check-constraints    # verify all tiers without writing files
+make upgrade-constraints  # refresh to the newest allowed versions
+```
+
+Dependabot PRs that change `pyproject.toml` must run the upgrade command and
+commit all three `constraints/py*.txt` files in the same PR. Keep the pinned
+`httpx` compatibility backend and `httpx2` TestClient backend together; the
+audit workflow validates them as one environment.
 
 ---
 
