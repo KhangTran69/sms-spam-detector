@@ -146,6 +146,14 @@ fields remain empty, which the evaluator's preflight rejects; completing them
 is an owner-plus-reviewer D1 addendum, not a reason to relax the checks.
 See the proposed [program calendar](PROGRAM_18M.md) gates G1 and G1b.
 
+**State pointer (2026-12-02, no new measurements):** this remains the current
+readiness boundary. D1 and D6 are decided in the owner register, with D1 still
+pending qualified-reviewer countersign; use that register rather than older
+"undecided" or "provisional" wording elsewhere. D3 also remains pending the
+qualified-reviewer countersign, no authorized consented corpus exists, and the
+program calendar remains a draft. This pointer changes no gate and supplies no
+missing numerical field.
+
 ### Executable overall statistical acceptance (plan schema 2)
 
 The template requires an owner-justified minimum fraction of defined campaign

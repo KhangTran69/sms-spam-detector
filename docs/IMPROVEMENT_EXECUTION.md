@@ -2,15 +2,19 @@
 
 Updated: 2026-10-24
 
-> **Dated record, partially superseded (noted 2026-11-30).** Sections 1-2
-> describe the 2026-10-24 baseline run and its provisional criteria. Two
-> things have since changed and are recorded elsewhere: the release criteria
-> were decided on 2026-11-28 as D1 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md),
-> and two public Philippine corpora now carry published message-free
-> diagnostics (see [ROADMAP.md](ROADMAP.md) section 0). The engineering
-> snapshot in section 7 (326 tests, 2026-10-24) is historical; the current
-> baseline is recorded in the ROADMAP progress log. Nothing below is a
-> performance claim, and no figure here may be cited as field accuracy.
+> **Dated record, partially superseded (noted 2026-11-30; refreshed
+> 2026-12-02).** Sections 1-2 describe the 2026-10-24 baseline run and its
+> provisional criteria. The release criteria were decided on 2026-11-28 as D1,
+> pending qualified-reviewer countersign, in
+> [OWNER_DECISIONS.md](OWNER_DECISIONS.md). D6's coverage target is also decided
+> there; the enforced value is read from `pyproject.toml`, not from this
+> historical record. Two public Philippine corpora now carry published
+> message-free diagnostics (see [ROADMAP.md](ROADMAP.md) section 0). The
+> engineering snapshot in section 7 (326 tests, 2026-10-24) and the provisional
+> wording of section 2 are historical. Current pointers are in the ROADMAP
+> dated-state refresh and progress log; the later sections below record their
+> own scoped engineering checks. Nothing here is a performance claim, and no
+> figure here may be cited as field accuracy.
 
 This record separates measured engineering checks from proposals and work that
 still needs consented data or participant input. It does not approve a
@@ -385,3 +389,20 @@ runs those deterministic tests. Contributors must regenerate all three tier
 files in a dependency PR; a missing `uv` binary or resolver failure exits
 nonzero without a traceback. No dependency pins, application behavior, model,
 dataset, API contract, evidence claim, release, or deployment state changed.
+
+## 15. 2026-12-02 — Month 1 dated-state refresh
+
+The historical 2026-11-27 roadmap snapshot and the 2026-10-24 execution baseline
+remain preserved, but neither is allowed to supply current owner or gate state
+by default. Dated pointers now direct readers to the owner decision register,
+data inventory, enforced coverage configuration, readiness boundary, and later
+execution records. D1 and D6 are recorded as decided; D1 and D3 still require
+qualified-reviewer countersign. The roadmap's older "all remain undecided"
+wording is explicitly identified as a pre-decision note.
+
+The refresh also marks the original D6 target and the dependency-automation
+implementation as complete without converting either into a one-time task:
+coverage remains a ratchet, and all dependency tiers must stay aligned. A
+repository-hygiene regression checks these pointers. No new measurement,
+threshold, data source, model, collection authorization, release, deployment,
+or evidence claim was added.

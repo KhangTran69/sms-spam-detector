@@ -68,6 +68,25 @@ CI tested 3.11/3.12; provisional release criteria unapproved.
 No row above is a performance claim. Every evidence row still supports exactly
 what the snapshot said it supported, or less.
 
+### State refresh (2026-12-02, no new measurements)
+
+This dated note records the later state without rewriting either historical
+snapshot above. It resolves the remaining contradictions identified by the
+proposed [Month 1 program work](PROGRAM_18M.md); it does not add benchmark, test
+count, coverage, or accuracy figures.
+
+| Topic | Current reading |
+|---|---|
+| Tagalog-SMS | The 2026-11-30 correction already supersedes the snapshot's "never fetched" row. Use [DATASET_INVENTORY.md](DATASET_INVENTORY.md) and the linked message-free diagnostic for the current corpus status. |
+| Dated engineering figures | The 2026-11-27 pytest/coverage/checkout statements are historical. Later engineering results live in the dated progress entries below and [IMPROVEMENT_EXECUTION.md](IMPROVEMENT_EXECUTION.md); no figure in the older snapshots is current merely because it appears first. |
+| D1 release criteria | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) records D1 as **decided 2026-11-28**, pending qualified-reviewer countersign. Section 2 of the older execution record remains historical proposals, not the authoritative gate. |
+| D6 coverage floor | The owner register records the **85% target as decided**, and `pyproject.toml` is authoritative for the enforced value. The 2026-11-29 progress entry records when the target was reached. |
+| Collection and release | No consented Philippine corpus has been collected. The draft program authorizes no collection, evaluation, release, or deployment; D1/D3 countersign and the evidence gates remain controlling. |
+
+Read this refresh as a pointer to authoritative records, not a new measurement
+or approval. The owner decision register, `pyproject.toml`, data inventory,
+benchmark reports, and progress log each retain their stated scope.
+
 ---
 
 ## T0 — Hygiene and baseline reset (week 1; agent-executable)
@@ -232,10 +251,13 @@ affected UI tests.
    request-body logging hard-off. Required before any T1 field pilot.
 3. **Coverage ratchet:** 78% → 85% floor, prioritizing `public_evaluation`,
    `donations`, `consented_split` paths; add the floor bump to each PR that
-   touches them.
+   touches them. The D6 target is reached; continue ratcheting only from
+   measured results without weakening existing coverage.
 4. **Dependency automation:** enable Dependabot/Renovate against the
    constraint files with a monthly window; keep the three constraint tiers
    (py3.11/3.12/3.13 + transform-*) regenerating in the same PR.
+   Dependabot configuration and lockstep regeneration are done; optional
+   transformer requirements remain separately pinned.
 5. **Docs drift guard:** extend `scripts/check_headline_claims.py` and repo
    hygiene tests to fail on (a) accuracy claims outside allowed docs, (b)
    `docs/README.md` entries pointing at missing files, (c) served-model
@@ -394,8 +416,10 @@ their already-scheduled dates (2027-01-15 → 2027-03-31, see the progress log).
 - **T1.1 partially pre-empted upstream.** `PH_FIELD_EVALUATION_READINESS.md`
   already defines the D1–D3 decision content. Added
   `docs/OWNER_DECISIONS.md` as the D1–D6 *register* pointing at authoritative
-  docs rather than duplicating them. **D1–D6 all remain undecided — this is
-  now the single blocker for T1.**
+  docs rather than duplicating them. This is a dated pre-decision note;
+  the 2026-11-28 decision entries below and [OWNER_DECISIONS.md](OWNER_DECISIONS.md)
+  supersede its "all remain undecided" wording. D1/D3 countersign and the
+  evidence gates remain the T1 blockers.
 - **T5.2 largely satisfied upstream** for single-process telemetry
   (`api/ops_metrics.py`, token-gated); gateway/shared aggregation remains open.
 - **T5.4 done.** `.github/dependabot.yml` (github-actions/pip/npm, monthly).
@@ -693,3 +717,17 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
 - Documented that dependency PRs must update all three tiers together. This is
   maintenance automation only: no pins, runtime requirements, application
   behavior, model, dataset, evidence claim, release, or deployment changed.
+
+### 2026-12-02 — Month 1 dated-state refresh
+
+- Added a no-new-measurements state note to section 0 and a matching pointer in
+  `PH_FIELD_EVALUATION_READINESS.md`. The 2026-11-27 and 2026-11-30 snapshots
+  remain intact; the note directs readers to the data inventory, owner decision
+  register, enforced coverage configuration, and later execution records. D1
+  is recorded as decided with qualified-reviewer countersign pending, and the
+  D6 target is no longer described as undecided. The execution record now
+  carries the same dated pointer without changing its historical baseline.
+- Marked dependency automation and the original coverage-ratchet target as
+  completed while retaining their ongoing maintenance obligations. No data,
+  model, gate, evidence claim, collection, owner decision, release, or
+  deployment changed.
