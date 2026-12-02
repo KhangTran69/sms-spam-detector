@@ -336,7 +336,7 @@ HOLDOUT_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "ho_promo_winner",
         [
             "{shop} 10.10 grand draw: your number won {big}! Present this code to agent {phone} to claim.",
-            "Congratulations {name}! You were chosen to receive a brand new phone from {shop}. Pay {amount} shipping at {link}",
+            "Congratulations {name}! You were chosen to receive a brand new phone from {shop}. Pay {amount} shipping at {link}",  # noqa: E501
         ],
     ),
     (
@@ -356,7 +356,7 @@ HOLDOUT_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "en",
         "ho_traffic_fine",
         [
-            "LTO: You have an unpaid traffic violation of {amount}. Settle today at {link} to avoid license suspension.",
+            "LTO: You have an unpaid traffic violation of {amount}. Settle today at {link} to avoid license suspension.",  # noqa: E501
             "BIR notice: tax penalty of {amount} detected on your TIN. Pay now: {link}",
         ],
     ),
@@ -386,7 +386,7 @@ HOLDOUT_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "en",
         "ho_romance",
         [
-            "Hi dear, I am a US soldier on duty. I sent you a gift box but customs needs {amount}. Pay via {wallet} {phone}",
+            "Hi dear, I am a US soldier on duty. I sent you a gift box but customs needs {amount}. Pay via {wallet} {phone}",  # noqa: E501
             "Hello {name}, we matched last week. I'm stuck at the airport and need {amount} for my visa, can you help?",
         ],
     ),
