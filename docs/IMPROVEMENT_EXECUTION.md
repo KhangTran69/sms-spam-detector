@@ -406,3 +406,19 @@ coverage remains a ratchet, and all dependency tiers must stay aligned. A
 repository-hygiene regression checks these pointers. No new measurement,
 threshold, data source, model, collection authorization, release, deployment,
 or evidence claim was added.
+
+## 16. 2026-12-02 — Ingestion failure-contract coverage and D6 ratchet
+
+This T5.3 slice targeted shared ingestion boundaries rather than adding a
+second overlapping test suite. Existing tracked test modules now exercise
+public-dataset format detection and safe failures, consented-import purpose
+validation, private-directory failures, temporary-file cleanup, reconciliation
+refusals, concurrent destination publication, dataset snapshot parsing,
+column-layout resolution, and message-free error-report CLI output. Three
+targeted modules reached 100% line coverage; the fourth reached 98%.
+
+The full isolated run recorded 1276 passed, 4 expected skips, and 90.32%
+coverage, with Ruff, formatting, and mypy clean. The enforced floor rises from
+85% to 90%, preserving the D6 ratchet. No production behavior, model artifact,
+dataset, API contract, threshold, evidence claim, collection, release, or
+deployment changed.

@@ -80,7 +80,7 @@ count, coverage, or accuracy figures.
 | Tagalog-SMS | The 2026-11-30 correction already supersedes the snapshot's "never fetched" row. Use [DATASET_INVENTORY.md](DATASET_INVENTORY.md) and the linked message-free diagnostic for the current corpus status. |
 | Dated engineering figures | The 2026-11-27 pytest/coverage/checkout statements are historical. Later engineering results live in the dated progress entries below and [IMPROVEMENT_EXECUTION.md](IMPROVEMENT_EXECUTION.md); no figure in the older snapshots is current merely because it appears first. |
 | D1 release criteria | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) records D1 as **decided 2026-11-28**, pending qualified-reviewer countersign. Section 2 of the older execution record remains historical proposals, not the authoritative gate. |
-| D6 coverage floor | The owner register records the **85% target as decided**, and `pyproject.toml` is authoritative for the enforced value. The 2026-11-29 progress entry records when the target was reached. |
+| D6 coverage floor | The owner register records the **85% target as decided**, and `pyproject.toml` is authoritative for the enforced value. The 2026-11-29 progress entry records when that target was reached; a later measured 2026-12-02 ratchet raises the enforced floor to 90%. |
 | Collection and release | No consented Philippine corpus has been collected. The draft program authorizes no collection, evaluation, release, or deployment; D1/D3 countersign and the evidence gates remain controlling. |
 
 Read this refresh as a pointer to authoritative records, not a new measurement
@@ -731,3 +731,16 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   completed while retaining their ongoing maintenance obligations. No data,
   model, gate, evidence claim, collection, owner decision, release, or
   deployment changed.
+
+### 2026-12-02 — Ingestion failure-contract coverage and D6 ratchet
+
+- Added observable failure-contract coverage for public/consented import,
+  shared dataset-schema parsing, message-free error analysis, CLI entry points,
+  private temporary-file cleanup, and concurrent/destination-write failures.
+  `src/error_analysis.py` is now 98% covered; the other three measured modules
+  are 100% (`import_public_dataset`, `import_consented`, `dataset_schema`).
+- Full isolated suite passed 1276 tests with 4 expected skips and 90.32%
+  coverage on the supported Python 3.13 local environment; Ruff, formatting,
+  and mypy also passed. The enforced per-PR coverage floor rises from 85% to
+  90% in `pyproject.toml` and its hygiene regression. This is an engineering
+  ratchet only, not a model or field-accuracy claim.
