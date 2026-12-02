@@ -304,3 +304,22 @@ made the `li` children presentational. The alert semantics now live on a
 wrapper while the findings remain a real list. The module, browser, docs-drift,
 and installed-wheel checks also passed. No model, evidence, collection,
 release, or deployment decision changed.
+
+## 11. 2026-12-02 — Coverage-ratchet failure contracts
+
+This T5.3 follow-up stayed inside synthetic fixtures and existing test suites.
+It strengthened the macOS LaunchAgent lifecycle, benchmark command/failure
+boundaries, and local transformer training validation. Coverage for the three
+selected modules is now 96% (`api/macos_service.py`), 98% (`src/benchmark.py`),
+and 100% (`src/transformer_training.py`). The tests assert observable
+contracts: launchctl and readiness failure exits, malformed agent fallback,
+refusal to overwrite benchmark-owned artifacts, subprocess ordering and exit
+propagation, grouped split integrity, optional-dependency boundaries,
+checkpoint labels/model family, and temporary-output cleanup.
+
+Draft coverage was not accepted on its own. Overlapping untracked suites and a
+simulated recovery suite were removed because they duplicated existing tests,
+failed against actual contracts, or exercised test doubles rather than the
+application. The useful cases were moved into the tracked module suites. No
+production source, model, dataset, API contract, dependency, evidence claim,
+collection decision, or deployment state changed.
