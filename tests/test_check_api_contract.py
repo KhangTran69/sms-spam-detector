@@ -47,3 +47,33 @@ def test_cli_exits_1_on_missing_codes(tmp_path) -> None:
 
 def test_cli_exits_0_on_clean_repo() -> None:
     assert contract.check_errors_from(contract.declared_error_codes(API_MAIN)) == 0
+
+
+def test_openapi_span_covers_expected_routes() -> None:
+    schema = contract.build_openapi_schema(ROOT)
+    assert contract.missing_span_routes(schema) == []
+
+
+def test_missing_span_route_is_reported() -> None:
+    schema = {"paths": {"/health": {"get": {}}, "/analyze": {"post": {}}}}
+    assert contract.missing_span_routes(schema) == [
+        p for p in sorted(contract.expected_span_routes()) if p not in {"/health", "/analyze"}
+    ]
+
+
+def test_ui_paths_strip_v1_alias() -> None:
+    assert contract.ui_api_paths('fetch("/v1/analyze")') == {"/analyze"}
+
+
+def test_all_ui_api_paths_are_served() -> None:
+    js = "\n".join(
+        (ROOT / "api" / "web" / name).read_text(encoding="utf-8")
+        for name in ("app.js", "sw.js", "api-client.js", "donate.js")
+    )
+    schema = contract.build_openapi_schema(ROOT)
+    assert contract.unserved_ui_paths(schema, js) == []
+
+
+def test_unserved_ui_path_is_reported() -> None:
+    schema = {"paths": {"/analyze": {"post": {}}}}
+    assert contract.unserved_ui_paths(schema, 'fetch("/v1/predict")') == ["/predict"]

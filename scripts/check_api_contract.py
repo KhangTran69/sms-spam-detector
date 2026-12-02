@@ -35,6 +35,17 @@ EXPECTED_ERROR_CODES: set[int] = {
     503,
 }
 
+# Public routes that are deliberately not part of the OpenAPI schema because
+# they are content-free (metrics exposition) or operator-gated (admin reload,
+# privacy notice, donation form). The UI may still reference them.
+HIDDEN_API_ROUTES: set[str] = {
+    "/metrics",
+    "/metrics/distribution",
+    "/metrics/operations",
+    "/admin/reload-model",
+    "/privacy-notice",
+}
+
 
 def declared_error_codes(api_source: str) -> set[int]:
     """Extract integer keys from the _HTTP_ERROR_CODES literal in api_source."""
@@ -62,11 +73,68 @@ def check_errors_from(declared: set[int]) -> int:
     return 0
 
 
+def build_openapi_schema(root: Path) -> dict:
+    """Return the app's OpenAPI schema built from the routers (no model needed)."""
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    import api.main as api_main
+
+    return api_main.app.openapi()
+
+
+def expected_span_routes() -> set[str]:
+    return {
+        "/health",
+        "/ready",
+        "/model-info",
+        "/predict",
+        "/analyze",
+        "/analyze/batch",
+        "/feedback",
+        "/donate",
+    }
+
+
+def openapi_span(schema: dict) -> set[tuple[str, str]]:
+    return {(method.upper(), path) for path, methods in schema.get("paths", {}).items() for method in methods}
+
+
+def missing_span_routes(schema: dict) -> list[str]:
+    served = {path for _, path in openapi_span(schema)}
+    return sorted(expected_span_routes() - served)
+
+
+def ui_api_paths(js_text: str) -> set[str]:
+    return {match.removeprefix("/v1") for match in re.findall(r'["\'](/v1/[a-z][a-z0-9/_-]*)["\']', js_text)}
+
+
+def unserved_ui_paths(schema: dict, js_text: str) -> list[str]:
+    served = {path for _, path in openapi_span(schema)}
+    return sorted(ui_api_paths(js_text) - served - HIDDEN_API_ROUTES)
+
+
+def _report(rule: str, paths: list[str]) -> int:
+    for path in paths:
+        print(f"error: {rule} {path}", file=sys.stderr)
+    return 1 if paths else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(argv) if argv is not None else sys.argv[1:]
-    source = args[0] if args else str(ROOT / DEFAULT_SOURCE)
-    text = Path(source).read_text(encoding="utf-8")
-    return check_errors_from(declared_error_codes(text))
+    root = ROOT
+    if args and not Path(args[0]).is_file():
+        root = Path(args[0]).resolve()
+    text = (root / DEFAULT_SOURCE).read_text(encoding="utf-8")
+    exit_code = check_errors_from(declared_error_codes(text))
+
+    schema = build_openapi_schema(root)
+    exit_code |= _report("api route is missing from the OpenAPI span:", missing_span_routes(schema))
+    ui_js = "\n".join(
+        (root / "api" / "web" / name).read_text(encoding="utf-8")
+        for name in ("app.js", "sw.js", "api-client.js", "donate.js")
+    )
+    exit_code |= _report("api route is not served by the OpenAPI span:", unserved_ui_paths(schema, ui_js))
+    return exit_code
 
 
 if __name__ == "__main__":
