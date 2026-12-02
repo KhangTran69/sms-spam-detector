@@ -752,6 +752,15 @@ def test_dockerfile_disables_uvicorn_access_log() -> None:
     )
 
 
+def test_dockerfile_does_not_trust_forwarded_headers() -> None:
+    dockerfile = _text("Dockerfile")
+    cmd_lines = [line for line in dockerfile.splitlines() if line.strip().startswith("CMD ")]
+    assert cmd_lines, "Dockerfile must declare a CMD"
+    assert any("--no-proxy-headers" in line for line in cmd_lines), (
+        "container deployments must not trust client-supplied forwarding headers"
+    )
+
+
 def test_model_card_records_reviewed_model_consistent_with_code() -> None:
     sys.path.insert(0, str(ROOT / "scripts"))
     import check_model_card
