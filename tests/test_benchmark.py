@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import time
 from argparse import Namespace
 
@@ -144,3 +145,201 @@ def test_linear_only_p95_latency_stays_within_baseline_noise():
     baseline_p95 = sorted(baseline_ms)[94]
     default_p95 = sorted(default_ms)[94]
     assert default_p95 <= baseline_p95 + 5.0
+
+
+def test_commands_include_multiple_supplements_and_holdout(tmp_path) -> None:
+    args = Namespace(
+        data=tmp_path / "approved.csv",
+        supplement=[[tmp_path / "extra one.csv"], [tmp_path / "extra two.csv"]],
+        holdout=tmp_path / "frozen.csv",
+        model_version="candidate-v2",
+        seed=7,
+        split_by="time",
+        text_features="word",
+        threshold_policy="validation",
+        val_size=0.2,
+        test_size=0.1,
+        target_precision=0.97,
+        min_recall=0.75,
+    )
+
+    train, evaluate = _commands(args, tmp_path / "candidate.pkl", tmp_path / "benchmark.json")
+
+    assert train[train.index("--supplement") + 1 :][:2] == [
+        tmp_path / "extra one.csv",
+        tmp_path / "extra two.csv",
+    ]
+    assert train[train.index("--holdout") + 1] == str(tmp_path / "frozen.csv")
+    assert "--no-supplements" not in train
+    assert evaluate[evaluate.index("--supplement") + 1 :][:2] == [
+        tmp_path / "extra one.csv",
+        tmp_path / "extra two.csv",
+    ]
+    assert evaluate[evaluate.index("--holdout") + 1] == str(tmp_path / "frozen.csv")
+
+
+@pytest.mark.parametrize(
+    ("artifact", "contents"),
+    [
+        ("candidate.pkl", "model"),
+        ("candidate.metadata.json", "metadata"),
+        ("candidate.manifest.json", "manifest"),
+    ],
+)
+def test_benchmark_refuses_every_owned_output_path(tmp_path, capsys, artifact: str, contents: str) -> None:
+    data = tmp_path / "approved.csv"
+    data.write_text("message,label\nSynthetic fixture,ham\n", encoding="utf-8")
+    output = tmp_path / "benchmark"
+    output.mkdir()
+    existing = output / artifact
+    existing.write_text(contents, encoding="utf-8")
+
+    result = main(["--data", str(data), "--output-dir", str(output)])
+
+    assert result == 2
+    assert existing.read_text(encoding="utf-8") == contents
+    assert "choose a new or empty directory" in capsys.readouterr().err
+    assert not (output / "benchmark.json").exists()
+
+
+def test_missing_supplement_or_holdout_is_reported_before_output_creation(tmp_path, capsys) -> None:
+    data = tmp_path / "approved.csv"
+    data.write_text("message,label\nSynthetic fixture,ham\n", encoding="utf-8")
+    missing_supplement = tmp_path / "missing-supplement.csv"
+    missing_holdout = tmp_path / "missing-holdout.csv"
+    output = tmp_path / "benchmark"
+
+    result = main(
+        [
+            "--data",
+            str(data),
+            "--supplement",
+            str(missing_supplement),
+            "--holdout",
+            str(missing_holdout),
+            "--output-dir",
+            str(output),
+        ]
+    )
+
+    assert result == 2
+    error = capsys.readouterr().err
+    assert str(missing_supplement) in error
+    assert str(missing_holdout) in error
+    assert not output.exists()
+
+
+def test_benchmark_runs_training_then_evaluation_in_resolved_output(tmp_path, monkeypatch, capsys) -> None:
+    data = tmp_path / "approved.csv"
+    data.write_text("message,label\nSynthetic fixture,ham\n", encoding="utf-8")
+    supplement = tmp_path / "supplement.csv"
+    supplement.write_text("message,label\nSynthetic fixture,spam\n", encoding="utf-8")
+    output = tmp_path / "new" / "benchmark"
+    commands = []
+
+    def run(command, check):
+        commands.append((command, check))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    result = main(
+        [
+            "--data",
+            str(data),
+            "--supplement",
+            str(supplement),
+            "--output-dir",
+            str(output),
+            "--seed",
+            "23",
+        ]
+    )
+
+    assert result == 0
+    assert [list(map(str, command[1:])) for command, _ in commands] == [
+        [
+            "-m",
+            "src.train",
+            "--data",
+            str(data),
+            "--supplement",
+            str(supplement),
+            "--holdout",
+            "none",
+            "--output",
+            str(output / "candidate.pkl"),
+            "--model-version",
+            "benchmark-candidate",
+            "--seed",
+            "23",
+            "--split-by",
+            "group",
+            "--text-features",
+            "combined",
+            "--threshold-policy",
+            "cv-robust",
+            "--val-size",
+            "0.15",
+            "--test-size",
+            "0.15",
+            "--target-precision",
+            "0.95",
+            "--min-recall",
+            "0.8",
+        ],
+        [
+            "-m",
+            "src.evaluate",
+            "--data",
+            str(data),
+            "--supplement",
+            str(supplement),
+            "--holdout",
+            "none",
+            "--model",
+            str(output / "candidate.pkl"),
+            "--plot",
+            "none",
+            "--json-out",
+            str(output / "benchmark.json"),
+        ],
+    ]
+    assert all(check is False for _, check in commands)
+    captured = capsys.readouterr()
+    assert f"Benchmark report: {output / 'benchmark.json'}" in captured.out
+    assert f"Evaluated artifact: {output / 'candidate.pkl'}" in captured.out
+
+
+def test_training_failure_stops_before_evaluation_and_returns_exit_code(tmp_path, monkeypatch, capsys) -> None:
+    data = tmp_path / "approved.csv"
+    data.write_text("message,label\nSynthetic fixture,ham\n", encoding="utf-8")
+    output = tmp_path / "benchmark"
+    commands = []
+
+    def fail_training(command, check):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 17)
+
+    monkeypatch.setattr(subprocess, "run", fail_training)
+
+    result = main(["--data", str(data), "--output-dir", str(output)])
+
+    assert result == 17
+    assert len(commands) == 1
+    assert "src.train" in commands[0]
+    assert capsys.readouterr().out == ""
+
+
+def test_evaluation_failure_returns_its_exit_code_after_training(tmp_path, monkeypatch) -> None:
+    data = tmp_path / "approved.csv"
+    data.write_text("message,label\nSynthetic fixture,ham\n", encoding="utf-8")
+    output = tmp_path / "benchmark"
+    return_codes = iter((0, 9))
+
+    def run(command, check):
+        return subprocess.CompletedProcess(command, next(return_codes))
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert main(["--data", str(data), "--output-dir", str(output)]) == 9
