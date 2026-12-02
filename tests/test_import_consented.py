@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+import warnings
 from datetime import date
 
 import pandas as pd
@@ -286,3 +287,223 @@ def test_loader_refuses_partially_stripped_private_derivative(tmp_path, column, 
     ).to_csv(path, index=False)
     with pytest.raises(DatasetError, match="exclusively consented provenance"):
         load_dataset(path, min_class_count=0, require_both_classes=False)
+
+
+def test_importer_rejects_unknown_purpose_before_reading_input(tmp_path):
+    with pytest.raises(DatasetError, match="purpose must be training or evaluation"):
+        import_consented(tmp_path / "missing.csv", purpose="other")
+
+
+def test_importer_wraps_intake_read_errors_without_source_path(tmp_path):
+    missing = tmp_path / "private-missing-batch.csv"
+
+    with pytest.raises(DatasetError, match="Could not read intake CSV") as error:
+        import_consented(missing, output_dir=tmp_path / "protected")
+
+    assert str(missing) not in str(error.value)
+
+
+def test_importer_uses_legacy_role_alias(tmp_path):
+    source, output = _fixture(tmp_path, _valid_rows())
+
+    result = import_consented(source, role="holdout", output_dir=output, today=date(2026, 10, 21))
+
+    assert result["purpose"] == "evaluation"
+
+
+def test_importer_refuses_existing_content_addressed_destination(tmp_path):
+    source, output = _fixture(tmp_path, _valid_rows())
+    first = import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+    with pytest.raises(DatasetError, match="Refusing to overwrite an existing consented batch"):
+        import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+    assert first["output"] in {path.name for path in output.iterdir()}
+
+
+def test_importer_refuses_shared_output_directory_permissions(tmp_path):
+    if os.name != "posix":
+        pytest.skip("POSIX permission semantics")
+    source, output = _fixture(tmp_path, _valid_rows())
+    output.mkdir(mode=0o755)
+    output.chmod(0o755)
+
+    with pytest.raises(DatasetError, match="must have restrictive permissions"):
+        import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+
+def test_importer_reports_cleanup_failure_after_reconciliation_error(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+    monkeypatch.setattr(importer, "_remove_temporary", lambda path: False)
+    monkeypatch.setattr(
+        importer,
+        "current_intake_rows",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("fictional failure")),
+    )
+
+    with pytest.raises(DatasetError, match="Temporary consented data cleanup failed"):
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+
+def test_importer_reports_write_failure_without_message_content(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+
+    def fail_write(*args, **kwargs):
+        raise OSError("fictional disk failure")
+
+    monkeypatch.setattr(importer, "publish_private_file", fail_write)
+
+    with pytest.raises(DatasetError, match="could not be written") as error:
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+    assert "Fictional" not in str(error.value)
+    assert not list(output.glob("*.csv"))
+
+
+def test_importer_reports_write_cleanup_failure_without_message_content(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+
+    def fail_write(*args, **kwargs):
+        raise OSError("fictional disk failure")
+
+    monkeypatch.setattr(importer, "publish_private_file", fail_write)
+    monkeypatch.setattr(importer, "_remove_temporary", lambda path: False)
+
+    with pytest.raises(DatasetError, match="Temporary consented data cleanup failed"):
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+
+def test_importer_distinguishes_concurrent_destination_publication(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+
+    def publish_then_fail(temporary, destination):
+        destination.write_text("fictional competing writer", encoding="utf-8")
+        raise OSError("fictional race")
+
+    monkeypatch.setattr(importer, "publish_private_file", publish_then_fail)
+
+    with pytest.raises(DatasetError, match="Refusing to overwrite an existing consented batch"):
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+
+def test_importer_reports_post_write_cleanup_failure(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+    monkeypatch.setattr(importer, "_remove_temporary", lambda path: False)
+
+    with pytest.raises(DatasetError, match="Temporary consented data cleanup failed"):
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+
+def test_remove_temporary_handles_none_and_unlink_errors(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    assert importer._remove_temporary(None) is True
+    path = tmp_path / "temporary"
+    path.write_text("fictional", encoding="utf-8")
+    monkeypatch.setattr(importer.Path, "unlink", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("denied")))
+
+    assert importer._remove_temporary(path) is False
+
+
+def test_importer_cli_returns_two_for_missing_private_input(tmp_path, capsys):
+    assert importer_main(["--input", str(tmp_path / "missing.csv"), "--output-dir", str(tmp_path / "out")]) == 2
+    captured = capsys.readouterr()
+    assert "data error:" in captured.out
+    assert "private-missing" not in captured.out
+
+
+def test_module_entrypoint_runs_importer(tmp_path, monkeypatch):
+    import runpy
+    import sys
+
+    source, output = _fixture(tmp_path, _valid_rows())
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "import_consented",
+            "--input",
+            str(source),
+            "--purpose",
+            "training",
+            "--output-dir",
+            str(output),
+        ],
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        with pytest.raises(SystemExit) as error:
+            runpy.run_module("src.import_consented", run_name="__main__")
+
+    assert error.value.code == 0
+    assert list(output.glob("*.csv"))
+
+
+def test_template_columns_match_the_committed_intake_template():
+    from src.import_consented import template_columns
+
+    columns = template_columns()
+
+    assert "consent_record_id" in columns
+    assert "reviewer_a_label" in columns
+    assert "message" in columns
+
+
+def test_importer_rejects_invalid_labels_after_preflight_with_patched_normalizer(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+
+    class ValidReport:
+        valid = True
+        rows = 2
+        labels = {"ham": 1, "spam": 1}
+        languages = {"en": 2}
+        categories = {"school_work": 2}
+        groups = 2
+        findings = ()
+
+    monkeypatch.setattr(importer, "_read_intake_csv", lambda path: (b"fictional", pd.DataFrame()))
+    monkeypatch.setattr(importer, "validate_batch", lambda *args, **kwargs: ValidReport())
+    monkeypatch.setattr(importer, "normalize_intake_columns", lambda frame: pd.DataFrame({"label": ["invalid"]}))
+
+    with pytest.raises(DatasetError, match="Consent intake contains invalid labels"):
+        importer.import_consented(source, output_dir=output)
+
+
+def test_importer_reports_private_directory_creation_failures(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+    monkeypatch.setattr(importer, "ensure_private_directory", lambda path: (_ for _ in ()).throw(OSError("denied")))
+
+    with pytest.raises(DatasetError, match="Protected output directory cannot be created"):
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+
+def test_importer_removes_temp_when_reconciliation_rejects(tmp_path, monkeypatch):
+    import src.import_consented as importer
+
+    source, output = _fixture(tmp_path, _valid_rows())
+    monkeypatch.setattr(
+        importer,
+        "current_intake_rows",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("fictional mismatch")),
+    )
+
+    with pytest.raises(DatasetError, match="Current donation reconciliation refused"):
+        importer.import_consented(source, output_dir=output, today=date(2026, 10, 21))
+
+    assert not list(output.glob("*.tmp"))
+    assert not list(output.glob("*.csv"))

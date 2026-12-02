@@ -631,3 +631,92 @@ def test_legacy_wrappers_still_return_tuples(tmp_path):
     assert len(messages) == len(labels) == 6
     messages, labels = legacy_load_training_data(base, None)
     assert len(messages) == 6
+
+
+def test_schema_snapshot_hash_reads_in_blocks(tmp_path):
+    from src.dataset_schema import _sha256
+
+    path = tmp_path / "payload.bin"
+    path.write_bytes(b"fictional" * (1024 * 1024))
+
+    assert _sha256(path) == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_schema_snapshot_distinguishes_directory_and_latin1_csv(tmp_path):
+    from src.dataset_schema import _read_csv_snapshot
+
+    with pytest.raises(DatasetError, match="path is a directory"):
+        _read_csv_snapshot(tmp_path)
+
+    latin = tmp_path / "latin.csv"
+    latin.write_bytes("label,message\nham,café\n".encode("latin-1"))
+    content, frame = _read_csv_snapshot(latin)
+
+    assert content.startswith(b"label,message")
+    assert frame.loc[0, "message"] == "café"
+
+
+def test_schema_snapshot_wraps_empty_parser_and_os_errors(tmp_path, monkeypatch):
+    import src.dataset_schema as schema
+
+    empty = tmp_path / "empty.csv"
+    empty.write_bytes(b"")
+    with pytest.raises(DatasetError, match="file is empty"):
+        schema._read_csv_snapshot(empty)
+
+    parser = tmp_path / "parser.csv"
+    parser.write_text("label,message\nham,unclosed\n", encoding="utf-8")
+    monkeypatch.setattr(
+        schema.pd,
+        "read_csv",
+        lambda *args, **kwargs: (_ for _ in ()).throw(pd.errors.EmptyDataError("empty")),
+    )
+    with pytest.raises(DatasetError, match="no readable CSV header"):
+        schema._read_csv_snapshot(parser)
+
+    monkeypatch.setattr(
+        schema.pd,
+        "read_csv",
+        lambda *args, **kwargs: (_ for _ in ()).throw(pd.errors.ParserError("bad")),
+    )
+    with pytest.raises(DatasetError, match="not valid CSV"):
+        schema._read_csv_snapshot(parser)
+
+    monkeypatch.setattr(schema.Path, "read_bytes", lambda path: (_ for _ in ()).throw(OSError("denied")))
+    with pytest.raises(DatasetError, match="cannot be accessed"):
+        schema._read_csv_snapshot(parser)
+
+
+def test_schema_column_lookup_rejects_normalized_duplicates():
+    from src.dataset_schema import _column_lookup
+
+    with pytest.raises(DatasetError, match="duplicate columns after normalization"):
+        _column_lookup(pd.DataFrame(columns=["Label", " label "]))
+
+
+@pytest.mark.parametrize(
+    ("columns", "expected"),
+    [
+        (("label", "message"), ("message", "label")),
+        (("label", "text"), ("text", "label")),
+        (("v1", "v2"), ("v2", "v1")),
+        (("class", "message"), ("message", "class")),
+        (("target", "message"), ("message", "target")),
+    ],
+)
+def test_schema_resolves_supported_message_label_layouts(columns, expected):
+    from src.dataset_schema import _resolve_message_and_label_columns
+
+    lookup = {column: column for column in columns}
+    assert _resolve_message_and_label_columns(lookup) == expected
+
+
+def test_schema_read_csv_wrapper_returns_snapshot_frame(tmp_path):
+    from src.dataset_schema import _read_csv
+
+    path = tmp_path / "rows.csv"
+    path.write_text("label,message\nham,Fictional safe\n", encoding="utf-8")
+
+    frame = _read_csv(path)
+
+    assert frame.to_dict("records") == [{"label": "ham", "message": "Fictional safe"}]
