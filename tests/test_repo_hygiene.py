@@ -809,7 +809,6 @@ def test_documentation_drift_guards_are_wired_into_make_and_ci() -> None:
         assert script in workflow, f"CI must run {script}"
 
 
-<<<<<<< HEAD
 def test_month1_state_refresh_points_to_authoritative_decisions() -> None:
     """Historical snapshots must not be read as the current owner/gate state."""
     roadmap = _text("docs/ROADMAP.md")
