@@ -1879,3 +1879,69 @@ def test_invalid_configured_operator_token_never_authorizes(client, monkeypatch,
     monkeypatch.setattr(api_main, "SMSD_ENV", "production")
     monkeypatch.setattr(api_main, "METRICS_TOKEN", token)
     assert client.get("/metrics/operations", headers={"X-SMSD-Metrics-Token": token}).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Malformed JSON and input validation tests for /analyze endpoint
+# ---------------------------------------------------------------------------
+def test_analyze_rejects_invalid_json():
+    """Test that invalid JSON returns 422 status."""
+    with patched_client(lambda: make_bundle(), make_bundle()) as client:
+        # Send malformed JSON (missing closing brace)
+        response = client.post(
+            "/analyze",
+            content='{"message": "test message"',
+            headers={"Content-Type": "application/json"},
+        )
+        assert_error_schema(response, 422, "validation_error")
+
+        # Send invalid JSON syntax
+        response = client.post(
+            "/analyze",
+            content='message": "test"}',
+            headers={"Content-Type": "application/json"},
+        )
+        assert_error_schema(response, 422, "validation_error")
+
+        # Send JSON with trailing comma
+        response = client.post(
+            "/analyze",
+            content='{"message": "test",}',
+            headers={"Content-Type": "application/json"},
+        )
+        assert_error_schema(response, 422, "validation_error")
+
+
+def test_analyze_requires_message_field():
+    """Test that missing 'message' field fails validation."""
+    with patched_client(lambda: make_bundle(), make_bundle()) as client:
+        # Empty JSON object
+        response = client.post("/analyze", json={})
+        assert_error_schema(response, 422, "validation_error")
+        error = response.json()["error"]
+        assert error["details"] is not None
+        # Check that the error indicates missing message field
+        locs = [detail.get("loc") for detail in error["details"]]
+        assert any("message" in loc for loc in locs)
+
+        # JSON with wrong field name
+        response = client.post("/analyze", json={"text": "test message"})
+        assert_error_schema(response, 422, "validation_error")
+        error = response.json()["error"]
+        assert error["details"] is not None
+        locs = [detail.get("loc") for detail in error["details"]]
+        assert any("message" in loc for loc in locs)
+
+
+def test_analyze_handles_text_plain_content_type():
+    """Test that text/plain requests are handled gracefully (422)."""
+    with patched_client(lambda: make_bundle(), make_bundle()) as client:
+        # Send text/plain content type instead of application/json
+        # FastAPI attempts to parse and returns 422 for validation error
+        response = client.post(
+            "/analyze",
+            content="test message",
+            headers={"Content-Type": "text/plain"},
+        )
+        assert_error_schema(response, 422, "validation_error")
+
