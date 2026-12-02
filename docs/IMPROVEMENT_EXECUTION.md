@@ -273,3 +273,15 @@ classes alongside the existing formatting variants. Output stays a synthetic
 formatting diagnostic only; no field robustness or accuracy is claimed, and
 no consented collection, model release, public deployment, or owner decision
 changed in this session.
+
+
+## 9. 2026-12-02 — Documentation drift guards
+
+T5.5 is closed with three repository controls: a prose-aware public-claim
+guard, a transitive docs-index reachability check with broken-link detection,
+and a MODEL_CARD reviewed model/feature/schema check plus a WARN-only
+served-model comparison. The guards read repository documentation only; they
+do not collect messages, touch model artifacts, or assert performance. CI runs
+the guards in the quality matrix, and the local `make check-docs-drift` target
+reproduces them. Verification: 1140 tests passed (coverage 88.22%); ruff,
+format, and mypy clean; doctor exits 0 with only optional warnings.
