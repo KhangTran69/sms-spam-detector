@@ -89,3 +89,82 @@ def test_queue_rejects_matching_labels_and_invalid_categories(tmp_path):
         path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
         with pytest.raises(FeedbackDataError):
             load_reports(path)
+
+
+def test_queue_rejects_a_directory_without_reading_it(tmp_path):
+    with pytest.raises(FeedbackDataError, match="is a directory"):
+        load_reports(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("contents", "match"),
+    [
+        ("\n  \n", None),
+        ("{not-json}\n", "Invalid JSON on feedback line 1"),
+        ("[]\n", "line 1 must be a JSON object"),
+    ],
+)
+def test_queue_handles_blank_malformed_and_non_object_lines(tmp_path, contents, match):
+    path = tmp_path / "reports.jsonl"
+    path.write_text(contents, encoding="utf-8")
+
+    if match is None:
+        assert load_reports(path) == []
+    else:
+        with pytest.raises(FeedbackDataError, match=match):
+            load_reports(path)
+
+
+def test_queue_rejects_an_invalid_label_without_echoing_the_record(tmp_path):
+    path = tmp_path / "reports.jsonl"
+    path.write_text(json.dumps(_report(predicted_label="maybe")) + "\n", encoding="utf-8")
+
+    with pytest.raises(FeedbackDataError, match="line 1 has an invalid label") as error:
+        load_reports(path)
+
+    assert "maybe" not in str(error.value)
+
+
+def test_summary_maps_missing_server_model_version_to_unknown():
+    summary = summarize_reports(
+        [
+            {
+                "predicted_label": "spam",
+                "expected_label": "ham",
+                "category": "other",
+                "server_model_version": None,
+            }
+        ]
+    )
+    assert summary["server_model_versions"] == {"unknown": 1}
+
+
+def test_cli_prints_aggregate_summary_to_stdout(tmp_path, capsys):
+    from src.feedback import _main
+
+    path = tmp_path / "reports.jsonl"
+    path.write_text(json.dumps(_report()) + "\n", encoding="utf-8")
+
+    assert _main(["--path", str(path)]) == 0
+
+    rendered = capsys.readouterr().out
+    assert json.loads(rendered)["report_count"] == 1
+    assert "receipt-id" not in rendered
+
+
+def test_cli_module_entry_point_prints_summary(tmp_path, capsys, monkeypatch):
+    import runpy
+    import sys
+    import warnings
+
+    path = tmp_path / "reports.jsonl"
+    path.write_text(json.dumps(_report()) + "\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["src.feedback", "--path", str(path)])
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*found in sys.modules.*", category=RuntimeWarning)
+        with pytest.raises(SystemExit) as error:
+            runpy.run_module("src.feedback", run_name="__main__", alter_sys=True)
+
+    assert error.value.code == 0
+    assert json.loads(capsys.readouterr().out)["report_count"] == 1

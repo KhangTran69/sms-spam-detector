@@ -441,3 +441,25 @@ coverage. `public_datasets` reached 99%, `consented_split` 94%, `api.cli` 98%,
 from 90% to 91%. Tests use synthetic fixtures only; no production source,
 model artifact, dataset, API contract, threshold, evidence claim, collection,
 release, or deployment changed.
+
+## 18. 2026-12-02 — HTTP boundary, feedback, and training-contract coverage
+
+This T5.3 slice extends the existing API, feedback, feature, model, and
+monitor-baseline suites. HTTP tests now cover canonical authority/origin
+normalization, malformed and ambiguous forms, IPv4/IPv6 handling, port
+rejection, operator-token bounds, and fixed failure statuses. Feedback tests
+cover directories, blank/malformed/non-object records, invalid labels, unknown
+server versions, and stdout/module CLI paths. Feature tests cover invalid
+modes, absent named steps, unwrapped calibrated pipelines, combined
+vectorizers, and unknown text transformers.
+
+Training tests cover invalid transformer/ensemble combinations, unknown
+provenance, threshold-policy selection, holdout warnings/reporting, custom
+metadata, run tracking, baseline export failure, supplement parsing, CLI data
+errors, and unavailable git metadata. `api.request_boundary`, `src.feedback`,
+and `src.features` reached 100%; `src.train` reached 99%.
+
+The full isolated run recorded 1395 passed, 4 expected skips, and 92.11%
+coverage. The enforced floor rises from 91% to 92%. Tests use synthetic
+fixtures only; no production source, model artifact, dataset, API contract,
+threshold, evidence claim, collection, release, or deployment changed.

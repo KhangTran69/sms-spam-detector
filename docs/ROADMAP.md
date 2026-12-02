@@ -54,7 +54,7 @@ CI tested 3.11/3.12; provisional release criteria unapproved.
 | Tagalog-SMS | Fetched and normalized: 3,455 raw -> 2,739 rows (715 duplicates excluded). Message-free diagnostic published 2026-11-28 | The snapshot's "never fetched" row is obsolete |
 | Real PH corpora with a published diagnostic | Two: PH inbox (2026-11-06) and Tagalog-SMS (2026-11-28). T2 exit criterion met | New since snapshot |
 | Engineering baseline | 825 passed, 4 skipped, **87.03%** coverage on Python 3.11, 3.12 and 3.13 (CI run 46170305718) | Supersedes "pytest 352+, floor 78%" |
-| Per-PR coverage floor | **91%** (D6 target reached 2026-11-29, ahead of its 2027-03-31 checkpoint) | Raised 78 -> 80 -> 82 -> 85 -> 90 -> 91 through measured 2026-12-02 ratchets |
+| Per-PR coverage floor | **92%** (D6 target reached 2026-11-29, ahead of its 2027-03-31 checkpoint) | Raised 78 -> 80 -> 82 -> 85 -> 90 -> 91 -> 92 through measured 2026-12-02 ratchets |
 | Release criteria | **Decided** 2026-11-28 as D1 (pending qualified-reviewer countersign) | No longer "provisional and unapproved" |
 | Local checkout | At `origin/main` `d35df66`, 0 ahead / 0 behind as of 2026-11-30 | Was 24 behind; the earlier 9-commit local divergence was content-compared and superseded upstream |
 | `docs/superpowers/` | Tracked upstream under `docs/superpowers/` | No longer untracked scratch |
@@ -80,7 +80,7 @@ count, coverage, or accuracy figures.
 | Tagalog-SMS | The 2026-11-30 correction already supersedes the snapshot's "never fetched" row. Use [DATASET_INVENTORY.md](DATASET_INVENTORY.md) and the linked message-free diagnostic for the current corpus status. |
 | Dated engineering figures | The 2026-11-27 pytest/coverage/checkout statements are historical. Later engineering results live in the dated progress entries below and [IMPROVEMENT_EXECUTION.md](IMPROVEMENT_EXECUTION.md); no figure in the older snapshots is current merely because it appears first. |
 | D1 release criteria | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) records D1 as **decided 2026-11-28**, pending qualified-reviewer countersign. Section 2 of the older execution record remains historical proposals, not the authoritative gate. |
-| D6 coverage floor | The owner register records the **85% target as decided**, and `pyproject.toml` is authoritative for the enforced value. The 2026-11-29 progress entry records when that target was reached; later measured 2026-12-02 ratchets raise the enforced floor to 90% and then 91%. |
+| D6 coverage floor | The owner register records the **85% target as decided**, and `pyproject.toml` is authoritative for the enforced value. The 2026-11-29 progress entry records when that target was reached; later measured 2026-12-02 ratchets raise the enforced floor to 90%, then 91%, then 92%. |
 | Collection and release | No consented Philippine corpus has been collected. The draft program authorizes no collection, evaluation, release, or deployment; D1/D3 countersign and the evidence gates remain controlling. |
 
 Read this refresh as a pointer to authoritative records, not a new measurement
@@ -759,3 +759,17 @@ Align actual sealed-evaluation preflight with the existing pilot coverage interp
   coverage, so the per-PR floor rises from 90% to 91%. This engineering
   maintenance does not change production behavior, datasets, model artifacts,
   API contracts, or any evidence, collection, release, or deployment claim.
+
+### 2026-12-02 — HTTP boundary, feedback, and training-contract coverage
+
+- Added focused contract tests to the existing API, feedback, feature, model,
+  and monitor-baseline suites. `api.request_boundary`, `src.feedback`, and
+  `src.features` reached 100%; `src.train` reached 99%. The tests cover
+  ambiguous HTTP authorities/origins, operator-token boundaries, malformed
+  feedback queues and privacy failures, pipeline-signature edge cases,
+  training mode/provenance preconditions, holdout reporting, baseline export
+  failures, and CLI supplement handling.
+- Full isolated suite passed 1395 tests with 4 expected skips and 92.11%
+  coverage, so the per-PR floor rises from 91% to 92%. This is an engineering
+  ratchet only: no production source, model artifact, dataset, API contract,
+  threshold, evidence claim, collection, release, or deployment changed.

@@ -88,6 +88,65 @@ def test_unseen_tokens_are_ignored_at_inference():
     assert prediction[0] in {"ham", "spam"}
 
 
+def test_unknown_text_feature_mode_is_rejected_with_supported_choices():
+    with pytest.raises(ValueError, match="text feature mode must be one of"):
+        make_feature_transformer("word-and-char")
+
+
+def test_pipeline_signature_requires_named_steps():
+    with pytest.raises(ValueError, match="pipeline has no named steps"):
+        pipeline_feature_signature(object())
+
+
+def test_pipeline_signature_requires_a_features_step():
+    from sklearn.pipeline import Pipeline
+
+    with pytest.raises(ValueError, match="missing the 'features' step"):
+        pipeline_feature_signature(Pipeline([("classifier", MultinomialNB())]))
+
+
+def test_pipeline_signature_marks_unknown_text_transformer_without_exposing_it():
+    from sklearn.compose import ColumnTransformer
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import FunctionTransformer
+
+    transformer = ColumnTransformer(
+        [
+            ("text", FunctionTransformer(), "cleaned_text"),
+            ("numeric", "passthrough", FEATURE_COLUMNS),
+        ]
+    )
+    pipeline = Pipeline([("features", transformer), ("classifier", MultinomialNB())])
+
+    signature = pipeline_feature_signature(pipeline)
+
+    assert signature["text_mode"] == "unknown"
+    assert signature["vectorizer_params"] is None
+
+
+def test_pipeline_signature_reads_the_unfitted_combined_vectorizer_union():
+    signature = pipeline_feature_signature(make_model(MultinomialNB(), text_features="combined"))
+    assert signature["text_mode"] == "combined"
+    assert signature["vectorizer_params"] is None
+
+
+def test_pipeline_signature_unwraps_group_calibrated_feature_pipeline():
+    from src.model_selection import calibrated_model
+
+    pipeline = calibrated_model(
+        MultinomialNB(),
+        text_features="word",
+        seed=7,
+        labels=["ham", "spam"] * 3,
+        groups=list("abcdef"),
+    )
+
+    signature = pipeline_feature_signature(pipeline)
+
+    assert signature["text_column"] == "cleaned_text"
+    assert signature["text_mode"] == "word"
+
+
 @pytest.mark.parametrize("mode", ["word", "char", "combined"])
 def test_text_feature_modes_handle_adversarial_unicode_messages(mode):
     examples = [

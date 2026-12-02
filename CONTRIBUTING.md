@@ -72,7 +72,7 @@ make test
 ```
 
 Python tests collect coverage for `src/` and `api/`; browser and Node smoke
-checks remain separate. The enforced 91% floor is a ratchet: raise it whenever
+checks remain separate. The enforced 92% floor is a ratchet: raise it whenever
 coverage improves, and do not lower it without a specific justification in the
 pull request.
 
