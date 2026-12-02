@@ -698,6 +698,18 @@ def test_security_workflow_and_dependabot_exist() -> None:
     assert "pip" in dependabot and "npm" in dependabot
 
 
+def test_constraint_tiers_are_regenerated_together() -> None:
+    script = _text("scripts/update_constraints.py")
+    assert 'PYTHON_TIERS = ("3.11", "3.12", "3.13")' in script
+    assert '"--extra", "dev", "--extra", "redis"' in script
+    assert '"--python-platform",' in script
+    makefile = _text("Makefile")
+    for target in ("constraints:", "check-constraints:", "upgrade-constraints:"):
+        assert target in makefile
+    assert "$(PYTHON) scripts/update_constraints.py --check" in makefile
+    assert "$(PYTHON) scripts/update_constraints.py --upgrade" in makefile
+
+
 def test_model_artifact_pin_is_wired_into_ci() -> None:
     # The model bundle's metadata sidecar travels with the artifact, so it
     # is a self-consistency check rather than an independent trust anchor. This

@@ -366,3 +366,22 @@ archived v2.1.0 candidate, whose recorded 13/24 regression remains open. The
 separate OTP and government-notice diagnostics remain outside this assertion
 and are not represented as passing. No real data, model artifact, threshold,
 gate, release, deployment, or evidence claim changed.
+
+## 14. 2026-12-02 — Lockstep dependency-tier automation
+
+T5.4 now has one executable entry point for the supported constraint tiers.
+`scripts/update_constraints.py`, exposed as `make constraints`, runs the same
+`uv pip compile` inputs and Linux platform target for Python 3.11, 3.12, and
+3.13 in one invocation. `make check-constraints` resolves into a temporary
+directory and reports stale tiers without writing them; `make
+upgrade-constraints` opts into newer allowed versions. The implementation
+keeps dependencies in `pyproject.toml`, leaves the optional transformer pins
+outside the base resolver, and does not install packages or add a runtime
+dependency.
+
+The command and Make targets are covered by synthetic unit tests that stub the
+subprocess boundary, plus a repository-hygiene check for lockstep wiring. CI
+runs those deterministic tests. Contributors must regenerate all three tier
+files in a dependency PR; a missing `uv` binary or resolver failure exits
+nonzero without a traceback. No dependency pins, application behavior, model,
+dataset, API contract, evidence claim, release, or deployment state changed.
