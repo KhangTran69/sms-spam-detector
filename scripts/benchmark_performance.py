@@ -174,7 +174,8 @@ def print_summary(res: dict[str, Any]) -> None:
     print("-" * 60)
     mem = res["memory_profile_mb"]
     print(
-        f"Memory: Initial RSS: {mem['initial_rss']:.1f} MB | Final RSS: {mem['final_rss']:.1f} MB | Peak Allocated: {mem['tracemalloc_peak']:.2f} MB"
+        f"Memory: Initial RSS: {mem['initial_rss']:.1f} MB | "
+        f"Final RSS: {mem['final_rss']:.1f} MB | Peak Allocated: {mem['tracemalloc_peak']:.2f} MB"
     )
     print("=" * 60 + "\n")
 

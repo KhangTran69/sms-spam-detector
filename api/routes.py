@@ -337,7 +337,10 @@ def submit_feedback(request: FeedbackRequest) -> FeedbackResponse:
         if _state().TRANSFORMER_MODEL_PATH is not None and _state().FEEDBACK_ENABLED:
             raise StarletteHTTPException(
                 status_code=404,
-                detail="Anonymous feedback is disabled while the optional ensemble is configured because the route cannot be attributed.",
+                detail=(
+                    "Anonymous feedback is disabled while the optional ensemble is configured "
+                    "because the route cannot be attributed."
+                ),
             )
         raise StarletteHTTPException(status_code=404, detail="Anonymous feedback is disabled by the operator.")
     model = _state().get_model()

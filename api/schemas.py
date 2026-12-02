@@ -80,13 +80,20 @@ class PredictResponse(BaseModel):
         description="Score for the returned prediction label; use probability_calibrated to interpret it."
     )
     probability_calibrated: bool = Field(
-        description="Whether the score is calibrated against the artifact's training labels AND real-data calibration verification has met the registered bar (held-out ECE <= 0.05 with >= 30 samples per populated bin; see docs/ROADMAP.md) — artifacts trained before 2026-11-28 may report true on the first clause alone."
+        description=(
+            "Whether the score is calibrated against the artifact's training labels AND "
+            "real-data calibration verification has met the registered bar "
+            "(held-out ECE <= 0.05 with >= 30 samples per populated bin; see docs/ROADMAP.md) — "
+            "artifacts trained before 2026-11-28 may report true on the first clause alone."
+        )
     )
     flags: list[str]
     decision_threshold: float
     model_version: str
     model_path: Literal["linear", "ensemble"] = Field(
-        description="Inference path used for this result; ensemble means the optional transformer handled an uncertain score."
+        description=(
+            "Inference path used for this result; ensemble means the optional transformer handled an uncertain score."
+        )
     )
 
 
@@ -104,7 +111,12 @@ class AnalyzeResponse(BaseModel):
         description="Model score for the spam label; it does not estimate probability of fraud."
     )
     probability_calibrated: bool = Field(
-        description="Whether the score is calibrated against the artifact's training labels AND real-data calibration verification has met the registered bar (held-out ECE <= 0.05 with >= 30 samples per populated bin; see docs/ROADMAP.md) — artifacts trained before 2026-11-28 may report true on the first clause alone."
+        description=(
+            "Whether the score is calibrated against the artifact's training labels AND "
+            "real-data calibration verification has met the registered bar "
+            "(held-out ECE <= 0.05 with >= 30 samples per populated bin; see docs/ROADMAP.md) — "
+            "artifacts trained before 2026-11-28 may report true on the first clause alone."
+        )
     )
     probability: float = Field(description="Score for the returned prediction label; retained for compatibility.")
     decision_threshold: float
@@ -119,7 +131,9 @@ class AnalyzeResponse(BaseModel):
     brands: list[str]
     model_version: str
     model_path: Literal["linear", "ensemble"] = Field(
-        description="Inference path used for this result; ensemble means the optional transformer handled an uncertain score."
+        description=(
+            "Inference path used for this result; ensemble means the optional transformer handled an uncertain score."
+        )
     )
 
 
@@ -129,7 +143,9 @@ class BatchResponse(BaseModel):
     model_version: str = Field(description="Model identity for the first result; inspect each result for its identity.")
     decision_threshold: float = Field(description="Decision threshold for the first result only.")
     metadata_scope: Literal["first_result"] = Field(
-        description="Top-level model_version and decision_threshold describe results[0]; per-result fields are authoritative."
+        description=(
+            "Top-level model_version and decision_threshold describe results[0]; per-result fields are authoritative."
+        )
     )
 
 

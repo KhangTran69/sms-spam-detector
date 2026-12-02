@@ -172,7 +172,8 @@ TRAIN_FAMILIES: list[tuple[str, str, str, str, list[str]]] = [
         "en",
         "tr_bank_debit",
         [
-            "{bank}: A purchase of {amount} was made on your card ending 1234. Not you? Call the hotline on the back of your card.",
+            "{bank}: A purchase of {amount} was made on your card ending 1234. "
+            "Not you? Call the hotline on the back of your card.",
             "{bank}: You received {amount} via InstaPay. Available balance updated.",
         ],
     ),
