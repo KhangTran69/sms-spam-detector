@@ -121,3 +121,19 @@ Rows 4-8:      [ ] countersigned  [ ] changes
    "Decided 2026-11-28 - countersigned <date> by <name>" and add a dated
    progress-log line naming this file.
 4. Until steps 1-3 are recorded, G1b is open regardless of this page's signature.
+
+### Candidate-plan export and completion checks
+
+`make g1b-status` remains a read-only review of the pending record. Completion
+requires distinct named owner and reviewer records with valid dates, every
+mandatory rule decided and applied, and the evaluator's draft-rule checks to
+pass (including intended use and acceptance rationales). A decline of a
+mandatory rule remains a recorded decision but cannot complete the gate under
+the unchanged evaluator. The tool does not authenticate signatures or establish
+reviewer qualifications; those remain independent human checks.
+
+Use `python -m scripts.check_g1b_decisions --decisions PRIVATE_RECORD --template
+PRIVATE_DRAFT --apply NEW_PRIVATE_PLAN` with a new file outside the repository
+in an existing private directory. It refuses existing outputs and symbolic
+links; it never replaces the source template. This only prepares a candidate
+draft, not a registered plan or permission to open an evaluation.

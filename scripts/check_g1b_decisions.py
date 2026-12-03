@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # pragma: no cover - guard against odd cwd
     sys.path.insert(0, str(ROOT))
 
-from src.evaluation_plan import valid_annotation_gates, valid_subgroup_gates  # noqa: E402
+from src.evaluation_plan import draft_rule_blockers, valid_annotation_gates, valid_subgroup_gates  # noqa: E402
 
 FIELDS = [
     "minimum_valid_cluster_fraction",
@@ -37,9 +39,42 @@ DECISION_STATES = {None, "accept", "amend", "decline"}
 _FINDING_PREFIX = "g1b:"
 
 
+MAX_RECORD_BYTES = 256 * 1024
+
+
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate decision field")
+        result[key] = value
+    return result
+
+
 def load_decisions(path: Path) -> dict[str, Any]:
-    """Load the decision record as a plain dict."""
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Read bounded, unambiguous decision metadata, never a dataset."""
+    if not path.is_file():
+        raise ValueError("Expected regular file")
+    with path.open("rb") as handle:
+        raw = handle.read(MAX_RECORD_BYTES + 1)
+    if len(raw) > MAX_RECORD_BYTES:
+        raise ValueError("Decision metadata exceeds limit")
+    result = json.loads(raw, object_pairs_hook=_unique_keys)
+    if not isinstance(result, dict):
+        raise ValueError("Expected decision object")
+    return result
+
+
+def _signature_valid(identity: Any) -> bool:
+    if not isinstance(identity, dict):
+        return False
+    name, signed_at = identity.get("name"), identity.get("date")
+    if not isinstance(name, str) or not name.strip() or not isinstance(signed_at, str):
+        return False
+    try:
+        return date.fromisoformat(signed_at).isoformat() == signed_at
+    except ValueError:
+        return False
 
 
 def _is_fraction(value: Any) -> bool:
@@ -124,7 +159,14 @@ def validate_decisions(
     """Validate the decision record. Findings carry stable prefixes."""
     findings: list[str] = []
 
-    record_fields = [decision.get("field") for decision in decisions.get("decisions", [])]
+    rows = decisions.get("decisions")
+    if type(decisions.get("schema_version")) is not int or decisions["schema_version"] != 1:
+        findings.append("invalid_decision_schema")
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict) or not isinstance(row.get("field"), str) for row in rows
+    ):
+        return [*findings, "malformed_decision_rows"]
+    record_fields = [decision.get("field") for decision in rows]
     seen: set[str] = set()
     for field in record_fields:
         if field in seen:
@@ -141,15 +183,17 @@ def validate_decisions(
     decided_any = any(decision.get("decision") is not None for decision in decisions.get("decisions", []))
     owner = decisions.get("owner", {})
     reviewer = decisions.get("reviewer", {})
-    if decided_any and (not isinstance(owner, dict) or not owner.get("name") or not owner.get("date")):
+    if decided_any and not _signature_valid(owner):
         findings.append("owner_unsigned: decisions exist without an owner signature")
     for identity, label in ((owner, "owner"), (reviewer, "reviewer")):
         if not isinstance(identity, dict):
+            findings.append(f"invalid_{label}_block")
             continue
-        name = identity.get("name")
-        date_value = identity.get("date")
-        if (name is None) != (date_value is None) and name != "":
-            findings.append(f"partial_{label}_block: name or date set without the other")
+        if (identity.get("name") or identity.get("date")) and not _signature_valid(identity):
+            findings.append(f"partial_{label}_block: invalid name or date")
+    if _signature_valid(owner) and _signature_valid(reviewer):
+        if owner["name"].strip().casefold() == reviewer["name"].strip().casefold():
+            findings.append("reviewer_not_independent")
 
     for decision in decisions.get("decisions", []):
         field = decision.get("field")
@@ -164,8 +208,10 @@ def validate_decisions(
         value = decision.get("value")
         reason = decision.get("reason")
 
-        if decision_state not in DECISION_STATES:
-            findings.append(f"invalid_decision_state: {field} state={decision_state!r}")
+        if decision_state is not None and (
+            not isinstance(decision_state, str) or decision_state not in DECISION_STATES
+        ):
+            findings.append(f"invalid_decision_state: {field}")
             continue
 
         if proposed is not None:
@@ -177,6 +223,8 @@ def validate_decisions(
             continue
 
         if decision_state == "accept":
+            if proposed is None:
+                findings.append(f"accept_without_proposal: {field}")
             if value is not None:
                 findings.append(f"accept_with_value: {field}")
         elif decision_state == "amend":
@@ -199,13 +247,15 @@ def validate_decisions(
             field = decision.get("field")
             if decision.get("decision") is None:
                 findings.append(f"pending_field: {field}")
-        if not isinstance(owner, dict) or not owner.get("name") or not owner.get("date"):
+        if not _signature_valid(owner):
             findings.append("owner_unsigned: completion requires an owner signature")
-        if not isinstance(reviewer, dict) or not reviewer.get("name") or not reviewer.get("date"):
+        if not _signature_valid(reviewer):
             findings.append("reviewer_unsigned: completion requires a reviewer signature")
         for decision in decisions.get("decisions", []):
             field = decision.get("field")
             state = decision.get("decision")
+            if state == "decline":
+                findings.append(f"decline_requires_evaluator_check: {field}")
             if state not in ("accept", "amend"):
                 continue
             effective = effective_value(decision)
@@ -271,42 +321,58 @@ def main(argv: list[str] | None = None) -> int:
     findings: list[str] = []
     try:
         decisions = load_decisions(Path(args.decisions))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"{_FINDING_PREFIX} decisions_unreadable: {exc}", file=sys.stderr)
+    except (OSError, ValueError, RecursionError):
+        print(f"{_FINDING_PREFIX} decisions_unreadable", file=sys.stderr)
         return 1
     try:
         template = load_decisions(Path(args.template))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"{_FINDING_PREFIX} template_unreadable: {exc}", file=sys.stderr)
+    except (OSError, ValueError, RecursionError):
+        print(f"{_FINDING_PREFIX} template_unreadable", file=sys.stderr)
         return 1
 
-    findings.extend(validate_decisions(decisions, template, require_complete=args.require_complete))
+    findings.extend(validate_decisions(decisions, template, require_complete=args.require_complete and not args.apply))
 
-    if args.apply:
-        if any(decision.get("decision") is None for decision in decisions.get("decisions", [])):
-            findings.append("apply_refused: pending decisions remain")
-        output_path = Path(args.apply).resolve()
-        template_path_resolved = Path(args.template).resolve()
-        if output_path == template_path_resolved or output_path.is_relative_to((ROOT / "docs" / "templates").resolve()):
-            findings.append("apply_refused_unsafe_path: refuses to write the source template")
-        if not findings:
+    if args.apply and not findings:
+        # A candidate output is not a signed registration. Require the completed
+        # record and the same numerical draft rules as the sealed evaluator.
+        try:
             applied = apply_decisions(template, decisions)
-            output_path.write_text(json.dumps(applied, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            print(str(output_path))
-            return 0
-        for finding in findings:
-            print(f"{_FINDING_PREFIX} {finding}", file=sys.stderr)
-        return 2 if any("unsafe" in f for f in findings) else 1
+        except (KeyError, TypeError, AttributeError):
+            findings.append("apply_refused_invalid_template")
+        else:
+            findings.extend(validate_decisions(decisions, applied, require_complete=True))
+            findings.extend(draft_rule_blockers(applied))
+            output_path = Path(args.apply)
+            try:
+                resolved = output_path.resolve()
+                if resolved == Path(args.template).resolve() or resolved.is_relative_to(ROOT):
+                    findings.append("apply_refused_unsafe_path")
+                if resolved == Path(args.decisions).resolve():
+                    findings.append("apply_refused_unsafe_path")
+                if not findings:
+                    # Exclusive creation protects other plans, decisions and
+                    # existing symlinks. The operator supplies a private directory.
+                    encoded = (json.dumps(applied, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+                    descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    try:
+                        with os.fdopen(descriptor, "wb") as handle:
+                            handle.write(encoded)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                    except OSError:
+                        output_path.unlink(missing_ok=True)
+                        raise
+                    print("candidate_draft_written")
+                    return 0
+            except (OSError, ValueError, RuntimeError):
+                findings.append("apply_refused_output_unavailable")
+    elif args.require_complete and not findings:
+        findings.extend(draft_rule_blockers(template))
 
     for finding in findings:
         print(f"{_FINDING_PREFIX} {finding}", file=sys.stderr)
-    warnings = [
-        f"decline_requires_evaluator_check: {decision.get('field')}"
-        for decision in decisions.get("decisions", [])
-        if decision.get("decision") == "decline"
-    ]
-    for warning in warnings:
-        print(f"{_FINDING_PREFIX} {warning}", file=sys.stderr)
+    if args.apply:
+        return 2 if any("unsafe" in finding for finding in findings) else 1
     if not findings:
         print(format_status(decisions, template))
     return 1 if findings else 0

@@ -32,6 +32,12 @@ export function createApiClient({
      describeError can produce the right copy. */
   function assertKnownShape(path, data) {
     const known = data && typeof data === "object" && typeof data.model_version === "string";
+    if (path === API.ready) {
+      if (!known || !data.model_version.trim() || data.status !== "ready" || data.model_loaded !== true) {
+        throwStaleShell();
+      }
+      return;
+    }
     if (path === API.modelInfo) {
       if (!known) throwStaleShell();
       return;
@@ -119,6 +125,7 @@ export function createApiClient({
     try {
       response = await fetch(path, { ...options, cache: "no-store", signal: controller.signal });
     } catch (throwable) {
+      activeRequests = Math.max(0, activeRequests - 1);
       clearTimeout(timeoutId);
       if (externalSignal) externalSignal.removeEventListener("abort", abortFromCaller);
       if (callerAborted || (throwable && throwable.name === "AbortError" && !timedOut)) {
@@ -140,8 +147,8 @@ export function createApiClient({
       }
       throw failure;
     }
-    if (setApiAvailability(true, sequence)) hideOfflineBanner();
     try {
+      if (setApiAvailability(true, sequence)) hideOfflineBanner();
       const data = await parseResponse(response);
       assertKnownShape(path, data);
       if (path === API.ready) setModelReadiness(true, sequence);
@@ -158,7 +165,9 @@ export function createApiClient({
         if (setApiAvailability("timeout", sequence)) setModelReadiness("unknown", sequence);
         throw timeoutFailure;
       }
-      if (failure && failure.code === "model_unavailable") {
+      if (failure && failure.staleShell && path === API.ready) {
+        setModelReadiness("unknown", sequence);
+      } else if (failure && failure.code === "model_unavailable") {
         setModelReadiness(false, sequence);
       } else if (failure && failure.status === 503) {
         setModelReadiness("unknown", sequence);
