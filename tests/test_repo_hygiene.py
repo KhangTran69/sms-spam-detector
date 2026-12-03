@@ -876,3 +876,20 @@ def test_g1b_decision_guard_is_wired_into_make_and_ci() -> None:
     ci = _text(".github/workflows/ci.yml")
     assert "python scripts/check_g1b_decisions.py" in ci
     assert "--require-complete" not in ci, "check-g1b must stay an owner command, not a CI gate"
+
+
+def test_synthetic_backup_drill_is_wired_into_make_and_ci() -> None:
+    """The timed synthetic backup/recovery drill must stay reachable and enforced.
+
+    Renaming the target, dropping the CI step, or deleting the generated report
+    would silently weaken the G2 backup drill evidence; this test refuses that.
+    """
+    makefile = _text("Makefile")
+    phony = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    assert "rehearse-backup" in phony.split()
+    assert "scripts.rehearse_donation_recovery" in makefile
+    ci = _text(".github/workflows/ci.yml")
+    assert "python -m scripts.rehearse_donation_recovery" in ci
+    report = json.loads(_text("docs/benchmarks/backup-recovery-drill-20261203.json"))
+    assert report["backup_cycles"] == 2
+    assert report["real_restore_verified"] is False

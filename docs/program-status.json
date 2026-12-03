@@ -90,6 +90,10 @@
         {
           "path": "docs/templates/pilot-recruitment-draft.md",
           "date": "2026-12-03"
+        },
+        {
+          "path": "docs/benchmarks/backup-recovery-drill-20261203.json",
+          "date": "2026-12-03"
         }
       ],
       "blocker": "Recruitment kit not approved; labeling reviewer not onboarded; steward, labelers, adjudicator and custodian unnamed.",

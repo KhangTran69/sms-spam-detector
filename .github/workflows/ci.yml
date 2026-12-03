@@ -373,6 +373,9 @@ jobs:
       - name: G1b decision readiness
         run: python scripts/check_g1b_decisions.py
 
+      - name: Synthetic backup/recovery drill
+        run: python -m scripts.rehearse_donation_recovery
+
       - name: Constraint regeneration wiring
         run: python -m pytest tests/test_constraint_automation.py -q --no-cov
       - name: API contract guard
