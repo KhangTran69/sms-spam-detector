@@ -801,6 +801,7 @@ No evidence, model, API, or owner decision changed.
   evidence, countersign, collection, field evaluation, model promotion,
   release, or deployment is established.
 
+
 ### 2026-12-02 — Input-integrity contract coverage
 
 - Extended synthetic tests for artifact sidecar/read/hash failures, corpus
@@ -821,3 +822,23 @@ No evidence, model, API, or owner decision changed.
   The enforced 92% floor is unchanged. No real evaluation, participant data,
   sealed-test opening, model promotion, release, deployment, or
   field-performance claim is established.
+
+### 2026-12-03 — Program gate readiness tooling
+
+- Added a checked G0-G7 evidence index ([program-status.json](program-status.json))
+  and `scripts/check_program_status.py`. A `met` gate must cite dated, existing
+  `docs/` evidence; the checker also refuses a manifest/doc status mismatch.
+  Wired into `make check-program-status` and the Python quality CI legs.
+- Added the unsigned G1b decision record
+  ([templates/g1b-decisions.json](templates/g1b-decisions.json)) and
+  `scripts/check_g1b_decisions.py`. `make g1b-status` reports the nine pending
+  fields and exits 0; `make check-g1b` refuses until the owner and reviewer
+  decide and apply them. No value was accepted by this work.
+- Extended the disposable recovery rehearsal to two backup cycles and a
+  message-free report:
+  [benchmarks/backup-recovery-drill-20261203.md](benchmarks/backup-recovery-drill-20261203.md).
+  The stale pre-withdrawal snapshot was reconciled before export; the
+  post-withdrawal snapshot had one active row; both fixture backups were
+  removed and restore refused the removed snapshot.
+- No gate status, owner decision, model, dataset, API contract, release, or
+  deployment changed. (docs: record the program gate readiness slice)

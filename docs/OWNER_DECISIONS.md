@@ -36,6 +36,13 @@ dependency weight, and compute that belong to the owner's budget.
 - The donation-intake, consented-split, and one-shot sealed-test workflows are
   implemented and rehearsed with synthetic data only.
 
+**Current state (2026-12-03 correction).** The engineering baseline has advanced
+since the paragraph above: the suite currently records the measured count in
+the same-day improvement record, the enforced per-PR coverage floor is 92%,
+and the gate-readiness checks are described in PROGRAM_18M.md. No consented
+corpus exists; every evidence limit above still applies.
+
+
 ## Open ruling with an expiry: the bwandowando corpus (opened 2026-12-01)
 
 The `bwandowando/philippine-spam-sms-messages` corpus was STOPPED on

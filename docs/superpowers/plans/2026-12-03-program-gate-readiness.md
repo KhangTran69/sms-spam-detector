@@ -174,9 +174,7 @@ def _manifest(repo: Path, **overrides: object) -> dict:
 
 
 def _program(statuses: dict[str, str]) -> str:
-    rows = "\n".join(
-        f"| {gate} - Fixture | **{statuses[gate]}** | fixture |" for gate in GATES
-    )
+    rows = "\n".join(f"| {gate} - Fixture | **{statuses[gate]}** | fixture |" for gate in GATES)
     return f"### Gate status\n\n| Gate | Status | Evidence or blocker |\n|---|---|---|\n{rows}\n"
 
 
@@ -446,9 +444,7 @@ def test_program_status_guard_is_wired_into_make_and_ci() -> None:
     ci = _text(".github/workflows/ci.yml")
     assert "python scripts/check_program_status.py" in ci
     manifest = json.loads(_text("docs/program-status.json"))
-    assert [gate["id"] for gate in manifest["gates"]] == [
-        "G0", "G1", "G1b", "G2", "G3", "G4", "G5", "G6", "G7"
-    ]
+    assert [gate["id"] for gate in manifest["gates"]] == ["G0", "G1", "G1b", "G2", "G3", "G4", "G5", "G6", "G7"]
 ~~~
 
 - [ ] **Step 8: Run the focused suites and commit**
@@ -527,10 +523,16 @@ FIELDS = [
 def test_pending_real_record_is_valid_but_not_complete() -> None:
     root = Path(__file__).resolve().parents[1]
     assert main(["--decisions", str(root / "docs/templates/g1b-decisions.json")]) == 0
-    assert main([
-        "--decisions", str(root / "docs/templates/g1b-decisions.json"),
-        "--require-complete",
-    ]) == 1
+    assert (
+        main(
+            [
+                "--decisions",
+                str(root / "docs/templates/g1b-decisions.json"),
+                "--require-complete",
+            ]
+        )
+        == 1
+    )
 
 
 def test_complete_record_requires_applied_template(tmp_path: Path) -> None:
@@ -597,11 +599,19 @@ def test_apply_never_modifies_the_source_template(tmp_path: Path) -> None:
     decisions["owner"] = {"name": "Owner", "date": "2026-12-03"}
     decisions["reviewer"] = {"name": "Reviewer", "date": "2026-12-03"}
     output = tmp_path / "candidate.json"
-    assert main([
-        "--decisions", str(_write(tmp_path / "decisions.json", decisions)),
-        "--template", str(template_path),
-        "--apply", str(output),
-    ]) == 0
+    assert (
+        main(
+            [
+                "--decisions",
+                str(_write(tmp_path / "decisions.json", decisions)),
+                "--template",
+                str(template_path),
+                "--apply",
+                str(output),
+            ]
+        )
+        == 0
+    )
     assert template_path.read_bytes() == before
     assert json.loads(output.read_text(encoding="utf-8"))["minimum_valid_cluster_fraction"] == 0.8
 
