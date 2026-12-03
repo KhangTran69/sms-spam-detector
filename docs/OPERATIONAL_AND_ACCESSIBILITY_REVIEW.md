@@ -46,8 +46,10 @@ aggregate drift do not establish a change in real-world accuracy.
 keyboard tabs, focus visibility, touch target sizes and overflow; it now also
 checks unique DOM IDs, visible field labels, valid ARIA ID references and
 skip targets on the detector and donation form, inline script CSP, and
-keyboard focus plus error-description association on donation PII rejection. These are useful regressions, **not** complete WCAG conformance
-or a manual screen-reader test.
+keyboard focus plus error-description association on donation PII rejection.
+The privacy-preview checks cover focus return, per-message edits and the
+short verdict announcement. The manual assistive-technology review below
+supplies separate evidence about how the interface is announced and navigated.
 
 **Manual review still required:** On a supported Mac run VoiceOver with Safari,
 and where available test NVDA with Chrome/Firefox and TalkBack or VoiceOver on

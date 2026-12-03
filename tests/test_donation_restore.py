@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -193,6 +194,57 @@ def test_restore_rejects_bad_approval_and_changed_register_before_publication(tm
 
     monkeypatch.setattr(donation_restore, "reconcile_restored_store", reconcile_then_mutate)
     with pytest.raises(ValueError, match="changed before restore publication"):
+        restore_private_backup(backup, register, output, **options)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".restore-*"))
+
+
+def test_register_changed_during_final_sync_refuses_publication(tmp_path, monkeypatch):
+    backup, register, output, options, _ = _fixture(tmp_path)
+    sync = os.fsync
+    calls = 0
+
+    def change_register_during_sync(descriptor):
+        nonlocal calls
+        sync(descriptor)
+        calls += 1
+        if calls == 2:
+            register.write_bytes(register.read_bytes() + b" ")
+
+    monkeypatch.setattr(os, "fsync", change_register_during_sync)
+    with pytest.raises(ValueError, match="register changed before restore publication"):
+        restore_private_backup(backup, register, output, **options)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".restore-*"))
+
+
+@pytest.mark.parametrize("receipt_index", [0, 1], ids=["withdrawal-tombstone", "retained-donation"])
+def test_expiry_crossing_after_reconciliation_refuses_publication(tmp_path, monkeypatch, receipt_index):
+    from src import donation_restore
+
+    backup, register, output, options, receipts = _fixture(tmp_path)
+    expiry = datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=2)
+    with closing(sqlite3.connect(backup)) as connection, connection:
+        connection.execute(
+            "UPDATE donations SET expires_at=? WHERE record_id=?", (expiry.isoformat(), receipts[receipt_index])
+        )
+    options["approved_backup_sha256"] = hashlib.sha256(backup.read_bytes()).hexdigest()
+    reconcile = donation_restore.reconcile_restored_store
+
+    class PublicationClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return expiry.replace(tzinfo=None) if tz is None else expiry.astimezone(tz)
+
+    def advance_clock_after_reconciliation(*args, **kwargs):
+        report = reconcile(*args, **kwargs)
+        assert report["approved_retained"] == 1
+        assert report["unapproved_tombstoned"] == 1
+        monkeypatch.setattr(donation_restore, "datetime", PublicationClock)
+        return report
+
+    monkeypatch.setattr(donation_restore, "reconcile_restored_store", advance_clock_after_reconciliation)
+    with pytest.raises(ValueError, match="record expired before publication"):
         restore_private_backup(backup, register, output, **options)
     assert not output.exists()
     assert not list(tmp_path.glob(".restore-*"))

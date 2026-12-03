@@ -3,24 +3,24 @@
  */
 "use strict";
 
-const CACHE_NAME = "smsd-shell-v37";
+const CACHE_NAME = "smsd-shell-v38";
 const SHELL_ASSETS = [
   "/",
-  "/static/tokens.css?v=ui24-shell-control-20261129",
-  "/static/styles.css?v=ui24-shell-control-20261129",
-  "/static/app.js?v=ui24-shell-control-20261129",
-  "/static/shell-updates.js?v=ui24-shell-control-20261129",
+  "/static/tokens.css?v=ui25-review-focus-20261202",
+  "/static/styles.css?v=ui25-review-focus-20261202",
+  "/static/app.js?v=ui25-review-focus-20261202",
+  "/static/shell-updates.js?v=ui25-review-focus-20261202",
   "/static/fonts/BricolageGrotesque-var-latin.woff2",
   "/static/fonts/SourceSerif4-var-latin.woff2",
   "/static/fonts/SourceSerif4-Italic-var-latin.woff2",
   "/static/theme-init.js?v=theme-v1",
-  "/static/api-client.js?v=ui24-shell-control-20261129",
-  "/static/i18n.js?v=ui24-shell-control-20261129",
-  "/static/privacy-preview.js?v=ui24-shell-control-20261129",
-  "/static/history-store.js?v=ui24-shell-control-20261129",
-  "/static/connection-status.js?v=ui24-shell-control-20261129",
-  "/static/result-format.js?v=ui24-shell-control-20261129",
-  "/static/demo-examples.js?v=ui24-shell-control-20261129",
+  "/static/api-client.js?v=ui25-review-focus-20261202",
+  "/static/i18n.js?v=ui25-review-focus-20261202",
+  "/static/privacy-preview.js?v=ui25-review-focus-20261202",
+  "/static/history-store.js?v=ui25-review-focus-20261202",
+  "/static/connection-status.js?v=ui25-review-focus-20261202",
+  "/static/result-format.js?v=ui25-review-focus-20261202",
+  "/static/demo-examples.js?v=ui25-review-focus-20261202",
   "/static/donate.js?v=donate-v14",
   "/static/donate.css?v=donate-v6",
   "/manifest.webmanifest",

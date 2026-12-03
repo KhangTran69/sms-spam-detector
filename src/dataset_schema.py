@@ -23,6 +23,10 @@ DEFAULT_SUPPLEMENTS: tuple[Path, ...] = (
     RAW_DIR / "ph_supplement_5.csv",
 )
 DEFAULT_HOLDOUT = RAW_DIR / "ph_holdout.csv"
+# Published synthetic holdout fingerprint from v2-1-0-gates-20261128.json.
+FROZEN_HOLDOUT_SHA256 = "ec5ff937c0e2b55e160fa45cb5639b8afd9b1d86c481c230dd3213608a16ac51"
+HARD_NEGATIVES_FIXTURE = RAW_DIR / "ph_hard_negatives.csv"
+HARD_NEGATIVES_SHA256 = "6568bca9c2e076f8834ecee4cde1316b9302c19e68b3ff4f85b7032feefede9a"
 
 VALID_LABELS = ("ham", "spam")
 LABEL_ALIASES = {

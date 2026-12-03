@@ -80,7 +80,7 @@ jobs:
           # The isolated non-root container needs read access to this synthetic fixture.
           chmod 644 models/ci-smoke-baseline.json
       - name: Exercise paired synthetic formatting robustness diagnostic
-        run: python -m src.robustness_audit --model models/ci-smoke.pkl
+        run: python -m src.robustness_audit --model models/ci-smoke.pkl --include-hard-negatives
       - name: Benchmark inference latency against a budget
         run: |
           python scripts/benchmark_performance.py --model models/ci-smoke.pkl --output-dir benchmarks-ci --iterations 50
@@ -116,6 +116,10 @@ jobs:
               assert b"model_unavailable" in response.read()
           else:
               raise AssertionError("readiness must fail when the model artifact is absent")
+          with urllib.request.urlopen(f"{base}/metrics", timeout=2) as response:
+              metrics = response.read().decode()
+              assert 'smsd_request_outcomes_total{outcome="model_unavailable"} 1' in metrics
+              assert 'smsd_model_info{version="unknown"}' in metrics
           PY
       - name: Verify production readiness and prediction contracts with fixture model
         run: |
@@ -170,6 +174,19 @@ jobs:
           assert post("/predict", {"message": "CI fixture message"})["prediction"] in {"ham", "spam"}
           assert post("/analyze", {"message": "CI fixture message"})["prediction"] in {"ham", "spam"}
           assert len(post("/analyze/batch", {"messages": ["fixture one", "fixture two"]})["results"]) == 2
+          with urllib.request.urlopen(request, timeout=2) as response:
+              monitor = json.load(response)
+              assert monitor["samples_in_window"] == 4
+              assert len(monitor["score_buckets"]) == 10
+              assert sum(bucket["count"] for bucket in monitor["score_buckets"]) == 4
+          scrape = urllib.request.Request(f"{base}/metrics", headers=dict(request.header_items()))
+          with urllib.request.urlopen(scrape, timeout=2) as response:
+              metrics = response.read().decode()
+              peak = next(line.split()[1] for line in metrics.splitlines() if line.startswith("smsd_peak_active_writes "))
+              assert int(peak) >= 1
+              assert 'smsd_request_outcomes_total{outcome="model_unavailable"} 0' in metrics
+              assert "smsd_score_window_bucket" in metrics
+              assert "CI fixture message" not in metrics
           with urllib.request.urlopen(f"{base}/", timeout=2) as response:
               assert response.status == 200 and b"SMS" in response.read()
           for path, expected in {

@@ -8,8 +8,8 @@
   <title>PH SMS Scam Detector</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/tokens.css?v=ui24-shell-control-20261129" />
-  <link rel="stylesheet" href="/static/styles.css?v=ui24-shell-control-20261129" />
+  <link rel="stylesheet" href="/static/tokens.css?v=ui25-review-focus-20261202" />
+  <link rel="stylesheet" href="/static/styles.css?v=ui25-review-focus-20261202" />
   <script src="/static/theme-init.js?v=theme-v1"></script>
 </head>
 <body>
@@ -61,7 +61,7 @@
           placeholder="e.g. Bank notice: Your account review is due. Visit bank-help.example to read more."></textarea>
         <p id="message-help" class="hint" data-i18n="check.help">Up to 10,000 characters. Analysed in memory; never stored on the server. Donation is separate and needs consent.</p>
         <div class="privacy-actions">
-          <button type="button" id="btn-privacy-review" class="btn secondary" data-i18n="privacy.review">Review sensitive details</button>
+          <button type="button" id="btn-privacy-review" class="btn secondary" aria-controls="single-privacy-review" aria-expanded="false" data-i18n="privacy.review">Review sensitive details</button>
           <span class="hint" data-i18n="privacy.optional">Optional: review and mask details before analysis.</span>
         </div>
         <div id="single-privacy-review" class="privacy-review hidden"></div>
@@ -82,10 +82,11 @@
         <span id="example-status" class="example-status" role="status" aria-live="polite" data-i18n="examples.note">Synthetic training fixtures only—not proof of accuracy. Click again for more.</span>
       </div>
 
-      <div id="result" class="result hidden" role="status" aria-live="polite" aria-label="Analysis result" data-i18n-aria-label="result.aria">
+      <p id="analysis-status" class="sr-only" role="status" aria-atomic="true"></p>
+      <div id="result" class="result hidden" role="region" aria-label="Analysis result" data-i18n-aria-label="result.aria">
         <div id="verdict-card" class="card verdict">
           <div class="verdict-text">
-            <div id="verdict-title" class="verdict-title" data-i18n="band.likely_scam">High spam score</div>
+            <h2 id="verdict-title" class="verdict-title" tabindex="-1" data-i18n="band.likely_scam">High spam score</h2>
             <div id="verdict-sub" class="verdict-sub"></div>
             <div class="verdict-actions">
               <button type="button" id="btn-copy-summary" class="btn ghost small" data-i18n="copy.summary">Copy summary</button>
@@ -166,7 +167,7 @@
           </div>
         </div>
         <div class="privacy-actions batch-privacy-actions">
-          <button type="button" id="btn-batch-review" class="btn secondary" data-i18n="privacy.reviewBatch">Review messages individually</button>
+          <button type="button" id="btn-batch-review" class="btn secondary" aria-controls="batch-privacy-review" aria-expanded="false" data-i18n="privacy.reviewBatch">Review messages individually</button>
           <span class="hint" data-i18n="privacy.batchHelp">Choose which entries to mask before submitting; unreviewed entries stay unchanged.</span>
         </div>
         <div id="batch-privacy-review" class="batch-privacy-review hidden"></div>
@@ -225,9 +226,10 @@
           </div>
         </div>
         <div class="compare-review-actions">
-          <div><button type="button" id="btn-compare-review-a" class="btn secondary" data-i18n="privacy.reviewA">Review Message A</button><div id="compare-review-a" class="privacy-review hidden"></div></div>
-          <div><button type="button" id="btn-compare-review-b" class="btn secondary" data-i18n="privacy.reviewB">Review Message B</button><div id="compare-review-b" class="privacy-review hidden"></div></div>
+          <div><button type="button" id="btn-compare-review-a" class="btn secondary" aria-controls="compare-review-a" aria-expanded="false" data-i18n="privacy.reviewA">Review Message A</button><div id="compare-review-a" class="privacy-review hidden"></div></div>
+          <div><button type="button" id="btn-compare-review-b" class="btn secondary" aria-controls="compare-review-b" aria-expanded="false" data-i18n="privacy.reviewB">Review Message B</button><div id="compare-review-b" class="privacy-review hidden"></div></div>
         </div>
+        <p id="compare-review-status" class="sr-only" role="status" aria-atomic="true"></p>
         <div class="input-row">
           <div class="buttons">
             <button type="button" id="btn-compare-swap" class="btn ghost" data-i18n="compare.swap">Swap messages</button>
@@ -310,6 +312,6 @@
     <p><a id="donate-link" href="/donate" hidden data-i18n="footer.donate">Optional message donation</a></p>
   </footer>
 
-  <script type="module" src="/static/app.js?v=ui24-shell-control-20261129"></script>
+  <script type="module" src="/static/app.js?v=ui25-review-focus-20261202"></script>
 </body>
 </html>

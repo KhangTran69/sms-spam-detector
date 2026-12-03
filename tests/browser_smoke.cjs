@@ -320,6 +320,13 @@ async function main() {
     await page.locator('#btn-check').click();
     await page.locator('#result').waitFor({ state: 'visible' });
     await page.waitForFunction(() => typeof window.currentAnalysis === 'object');
+    const analysisStatus = page.locator('#analysis-status');
+    if (await page.locator('#result').getAttribute('role') !== 'region'
+      || await page.locator('#result').getAttribute('aria-live') !== null
+      || await analysisStatus.getAttribute('role') !== 'status'
+      || await analysisStatus.textContent() !== `Analysis complete. ${await page.locator('#verdict-title').textContent()}.`) {
+      throw new Error('single results must announce the verdict without including the message or result controls');
+    }
     await assertAxeSeriousViolations(page, 'single-message result');
     console.log('browser-smoke: delayed metadata did not block result');
     releaseModelInfo();
@@ -472,11 +479,27 @@ async function main() {
     await page.locator('#history-optin').check();
     await page.locator('#tab-check').click();
     await page.locator('#message-input').fill('Lunch costs ₱500 on 2026-10-21.');
-    await page.locator('#btn-privacy-review').click();
+    const singleReviewTrigger = page.locator('#btn-privacy-review');
+    await singleReviewTrigger.press('Enter');
     const emptyPrivacyReview = page.locator('#single-privacy-review');
     await emptyPrivacyReview.waitFor({ state: 'visible' });
     if (!(await emptyPrivacyReview.locator('.privacy-none').textContent()).includes('No likely')) throw new Error('privacy preview did not explain an empty detection set');
-    await emptyPrivacyReview.getByRole('button', { name: 'Cancel review' }).click();
+    const singleDraft = emptyPrivacyReview.locator('textarea').first();
+    if (await singleReviewTrigger.getAttribute('aria-controls') !== 'single-privacy-review'
+      || await singleReviewTrigger.getAttribute('aria-expanded') !== 'true'
+      || !await singleDraft.evaluate((node) => node === document.activeElement)) {
+      throw new Error('keyboard opening did not describe and focus the privacy preview');
+    }
+    await singleDraft.fill('   ');
+    if (await singleDraft.getAttribute('aria-invalid') !== 'true'
+      || !await emptyPrivacyReview.getByRole('button', { name: 'Analyze this reviewed text' }).isDisabled()) {
+      throw new Error('single preview accepted an empty draft');
+    }
+    await emptyPrivacyReview.getByRole('button', { name: 'Cancel review' }).press('Enter');
+    if (await singleReviewTrigger.getAttribute('aria-expanded') !== 'false'
+      || !await singleReviewTrigger.evaluate((node) => node === document.activeElement)) {
+      throw new Error('closing a privacy review did not return focus to its trigger');
+    }
     if (await page.locator('#message-input').inputValue() !== 'Lunch costs ₱500 on 2026-10-21.') {
       throw new Error('cancelling a preview changed the source message');
     }
@@ -485,6 +508,8 @@ async function main() {
     await page.locator('#btn-privacy-review').click();
     const privacyReview = page.locator('#single-privacy-review');
     await privacyReview.waitFor({ state: 'visible' });
+    await assertDomAccessibility(page, 'main-content');
+    await assertAxeSeriousViolations(page, 'open single privacy preview');
     const maskedPreview = privacyReview.locator('textarea').nth(1);
     const expectedMasked = '😀 OTP is [CODE]. Call [PHONE] or email [EMAIL]. Reference no: [REFERENCE]; amount ₱500 on 2026-10-21. Secret Name. <img src=x onerror=alert(1)>';
     if (await maskedPreview.inputValue() !== expectedMasked) throw new Error('privacy preview did not mask contextual identifiers while preserving amounts, dates, Unicode, and untrusted text');
@@ -519,8 +544,9 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
     if (await privacyReview.evaluate((item) => item.getBoundingClientRect().width < 500)) throw new Error('desktop privacy preview is unexpectedly constrained');
     await page.setViewportSize({ width: 360, height: 800 });
-    await privacyReview.getByRole('button', { name: 'Analyze this reviewed text' }).click();
+    await privacyReview.getByRole('button', { name: 'Analyze this reviewed text' }).press('Enter');
     await page.locator('#result').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.activeElement?.id === 'verdict-title');
     if (await page.locator('#message-input').inputValue() !== expectedWithManual) throw new Error('confirmed masked text did not replace the raw input');
     if (analysisRequestBodies.at(-1).message !== expectedWithManual) throw new Error('API received text different from the confirmed masked preview');
     if (JSON.stringify(analysisRequestBodies.at(-1)).includes('123456') || JSON.stringify(analysisRequestBodies.at(-1)).includes('0917-123-4567') || JSON.stringify(analysisRequestBodies.at(-1)).includes('Secret Name')) {
@@ -548,8 +574,9 @@ async function main() {
       throw new Error(`history accessible label is incomplete: ${historyLabel}; ${markup}`);
     }
     if (!(await historyEntry.textContent()).includes('Masked before analysis')) throw new Error('history did not label the masked result');
-    await historyEntry.click();
+    await historyEntry.press('Enter');
     await page.locator('#result').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.activeElement?.id === 'verdict-title');
     if (!(await page.locator('#privacy-result-note').textContent()).includes('privacy masks')) throw new Error('reopened history lost masked result context');
     await page.locator('#tab-history').click();
     page.on('dialog', (dialog) => dialog.accept());
@@ -613,10 +640,29 @@ async function main() {
     await page.locator('#btn-compare-clear').click();
     await page.locator('#compare-message-a').fill('Your OTP is 987654. Call 0917-123-4567.');
     await page.locator('#compare-message-b').fill('Contact me at private.user@example.test.');
-    await page.locator('#btn-compare-review-a').click();
-    await page.locator('#compare-review-a').getByRole('button', { name: 'Analyze this reviewed text' }).click();
-    await page.locator('#btn-compare-review-b').click();
-    await page.locator('#compare-review-b').getByRole('button', { name: 'Analyze this reviewed text' }).click();
+    const requestCountBeforeCompareReview = analysisRequestBodies.length + batchRequestBodies.length;
+    const compareTriggerA = page.locator('#btn-compare-review-a');
+    const compareTriggerB = page.locator('#btn-compare-review-b');
+    await compareTriggerA.press('Enter');
+    const compareReviewA = page.locator('#compare-review-a');
+    const compareDraftA = compareReviewA.locator('textarea').first();
+    const compareApplyA = compareReviewA.getByRole('button', { name: 'Apply reviewed text' });
+    const compareOriginal = await compareDraftA.inputValue();
+    await compareDraftA.fill('x'.repeat(10001));
+    if (!await compareApplyA.isDisabled() || await compareDraftA.getAttribute('aria-invalid') !== 'true') {
+      throw new Error('compare preview accepted a draft over the message limit');
+    }
+    await compareDraftA.fill(compareOriginal);
+    await compareApplyA.press('Enter');
+    if (await compareTriggerA.getAttribute('aria-expanded') !== 'false'
+      || !await compareTriggerA.evaluate((node) => node === document.activeElement)) {
+      throw new Error('applying a comparison preview lost focus');
+    }
+    await compareTriggerB.press('Enter');
+    await page.locator('#compare-review-b').getByRole('button', { name: 'Apply reviewed text' }).press('Enter');
+    if (analysisRequestBodies.length + batchRequestBodies.length !== requestCountBeforeCompareReview) {
+      throw new Error('applying a comparison preview sent a request before Compare was activated');
+    }
     const expectedCompareA = 'Your OTP is [CODE]. Call [PHONE].';
     const expectedCompareB = 'Contact me at [EMAIL].';
     await page.locator('#btn-compare-run').click();
@@ -686,8 +732,9 @@ async function main() {
     if (!csv.includes('60%') || !csv.includes('40%') || !csv.includes('browser-fixture-v1')) {
       throw new Error('CSV omitted the result-specific thresholds or model version');
     }
-    await page.locator('#batch-tbody tr').first().click();
+    await page.locator('#batch-tbody tr').first().press('Enter');
     await page.locator('#result').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.activeElement?.id === 'verdict-title');
     const batchDetailGuide = page.locator('#safety-guidance details');
     if (!(await batchDetailGuide.count())) throw new Error('batch row details did not reuse the safety guidance component');
     // A real-pointer click here is flaky under Playwright's point computation on the
@@ -704,14 +751,42 @@ async function main() {
     }
 
     await page.locator('#tab-batch').click();
-    await page.locator('#batch-input').fill('Your OTP is 246810 and reference no: REF-98765.\nOrdinary delivery update for today.');
-    await page.locator('#btn-batch-review').click();
-    await page.locator('#batch-privacy-review').waitFor({ state: 'visible' });
-    await page.locator('#batch-privacy-review .batch-review-entry').first().getByRole('button', { name: 'Review message 1' }).click();
-    await page.locator('#batch-privacy-review .batch-review-entry').first().locator('.privacy-review').getByRole('button', { name: 'Analyze this reviewed text' }).click();
+    await page.locator('#batch-input').fill('Your OTP is 246810 and reference no: REF-98765.\n\n  Ordinary delivery update for today.  ');
+    const requestCountBeforeBatchReview = analysisRequestBodies.length + batchRequestBodies.length;
+    const batchReviewTrigger = page.locator('#btn-batch-review');
+    await batchReviewTrigger.press('Enter');
+    const batchReview = page.locator('#batch-privacy-review');
+    await batchReview.waitFor({ state: 'visible' });
+    const batchFirstTrigger = batchReview.getByRole('button', { name: 'Review message 1' });
+    const batchSecondTrigger = batchReview.getByRole('button', { name: 'Review message 2' });
+    await batchFirstTrigger.press('Enter');
+    await batchSecondTrigger.press('Enter');
+    const secondReview = page.locator('#batch-privacy-entry-2');
+    const secondDraft = secondReview.locator('textarea').first();
+    const secondApply = secondReview.getByRole('button', { name: 'Apply reviewed text' });
+    await secondDraft.fill('Fictional line one\nFictional line two');
+    const batchValidation = secondReview.getByRole('status').filter({ hasText: 'Keep the preview to one line' });
+    if (!await secondApply.isDisabled() || await secondDraft.getAttribute('aria-invalid') !== 'true'
+      || !await batchValidation.isVisible()) {
+      throw new Error('batch preview accepted a draft that would shift message rows');
+    }
+    await assertDomAccessibility(page, 'main-content');
+    await assertAxeSeriousViolations(page, 'open batch privacy previews');
+    await page.locator('#batch-privacy-entry-1').getByRole('button', { name: 'Apply reviewed text' }).press('Enter');
+    if (!await batchFirstTrigger.evaluate((node) => node === document.activeElement) || !await secondApply.isDisabled()) {
+      throw new Error('batch apply lost focus or discarded the draft for a different entry');
+    }
+    await secondDraft.press('Escape');
+    if (await batchSecondTrigger.getAttribute('aria-expanded') !== 'false'
+      || !await batchSecondTrigger.evaluate((node) => node === document.activeElement)) {
+      throw new Error('Escape did not close the focused batch preview and restore its trigger');
+    }
     const expectedBatchMasked = 'Your OTP is [CODE] and reference no: [REFERENCE].';
-    if (await page.locator('#batch-input').inputValue() !== `${expectedBatchMasked}\nOrdinary delivery update for today.`) {
+    if (await page.locator('#batch-input').inputValue() !== `${expectedBatchMasked}\n\n  Ordinary delivery update for today.  `) {
       throw new Error('batch review did not replace only the confirmed entry');
+    }
+    if (analysisRequestBodies.length + batchRequestBodies.length !== requestCountBeforeBatchReview) {
+      throw new Error('applying a batch review sent a request before Check all was activated');
     }
     await page.locator('#btn-batch').click();
     await page.locator('#batch-results').waitFor({ state: 'visible' });

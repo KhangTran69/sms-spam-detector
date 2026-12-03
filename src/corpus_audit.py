@@ -31,7 +31,7 @@ PUBLIC_IDS = {
     "ph_inbox": "ph-spam-marketing-sms-w-timestamps",
     "tagalog": "tagalog-sms",
 }
-SYNTHETIC_ROLES = {"synthetic_training", "synthetic_holdout"}
+SYNTHETIC_ROLES = {"synthetic_training", "synthetic_holdout", "synthetic_hard_negatives"}
 MAX_ROWS = 20_000
 MAX_BYTES = 50 * 1024 * 1024
 MAX_MESSAGE_LENGTH = 10_000
@@ -52,11 +52,11 @@ class Corpus:
     categories: tuple[str, ...] = ()
 
 
-def load_corpus(role: str, paths: list[Path]) -> Corpus:
-    """Read a bounded snapshot; do not deduplicate before measuring overlap."""
+def load_corpus(role: str, paths: list[Path], *, expected_sha256: str | None = None) -> Corpus:
+    """Read a bounded snapshot without deduplication; verify an optional single-file pin before parsing."""
     if role not in PUBLIC_IDS and role not in SYNTHETIC_ROLES:
         raise ValueError("Unsupported corpus role.")
-    if not paths or (role in PUBLIC_IDS and len(paths) != 1):
+    if not paths or (len(paths) != 1 and (role in PUBLIC_IDS or expected_sha256 is not None)):
         raise ValueError("Unexpected number of files for corpus role.")
     messages: list[str] = []
     labels: list[str] = []
@@ -71,7 +71,10 @@ def load_corpus(role: str, paths: list[Path]) -> Corpus:
         total_bytes += len(content)
         if total_bytes > MAX_BYTES:
             raise ValueError("Corpus exceeds the local audit byte budget.")
-        hashes.append(hashlib.sha256(content).hexdigest())
+        digest = hashlib.sha256(content).hexdigest()
+        if expected_sha256 is not None and digest != expected_sha256:
+            raise ValueError("Corpus digest differs from the recorded fixture.")
+        hashes.append(digest)
         reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")), strict=True)
         fields = reader.fieldnames or []
         required = {"message", "label", "data_kind"}

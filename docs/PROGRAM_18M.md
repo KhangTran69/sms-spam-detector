@@ -127,6 +127,20 @@ Machine-readable index: [program-status.json](program-status.json). Run
 `make check-program-status`; a `met` gate must cite dated evidence under
 `docs/` and the index must agree with the table above.
 
+### Engineering evidence (2026-12-03)
+
+The current Python CI matrix enforces a 92% coverage floor. The gate status
+above cites the baseline and coverage floor from its recorded review date.
+
+| Work | Evidence | Remaining condition |
+|---|---|---|
+| G0 repository parity | The 2026-12-01 Mac result recorded closure at `917d502`. The [Python matrix and integration checks](https://github.com/KhangTran69/sms-spam-detector/actions/runs/47103065483) passed for `f3f677e`. `python -m scripts.doctor --repository-parity <main-sha>` matched a clean verification checkout at `f3f677e` with zero local divergence or visible changes. | A current inventory of ignored artifacts and local work on the original Mac requires that checkout. |
+| G1b draft rules | `make g1b-status` tracks decisions on the open fields. `python -m scripts.check_evaluation_plan --template` checks the evaluator's rules. The private-draft mode uses the same rules before registration hashes are populated. | The owner and qualified reviewer must decide and countersign the actual numerical rules. G1 consent authorization remains a separate requirement. |
+| G2 rehearsal and backup safety | Fictional SQLite fixtures exercise withdrawal reconciliation and refusal to publish a staged restore when its register changes or a record reaches expiry. | The approved recruitment kit, reviewer onboarding, named roles, and a real operator's retention and recovery drill are still required. |
+| Synthetic model diagnostics | The paired formatting audit compares error counts by category and canonical language. Its separate fictional challenge set includes legitimate OTP and government notices. The archived v2.1.0 B1 regression remains recorded in [the regression log](benchmarks/v2-1-0-known-regressions-20261130.md). | Fixing and measuring the actual pilot error rates requires authorized development evidence. G3–G6 still require their own data, custody and decisions. |
+| Accessibility | Browser checks exercise keyboard focus, local edit behavior and result announcements in the privacy review and analysis flows. | Manual assistive-technology, Filipino copy and comprehension reviews remain human activities with their own evidence. |
+| Local operations | The fictional container checks exercise authenticated readiness-outcome counts, active write pressure and fixed rolling score buckets. The process-wide invalid-score count survives a model reload. | G7 still requires the owner's D5 decision and gateway evidence before any public scope. |
+
 ## 5. Calendar
 
 Phases follow the owner's seven objectives. "Human" items cannot be closed by

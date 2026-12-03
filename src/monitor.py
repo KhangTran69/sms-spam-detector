@@ -31,6 +31,7 @@ MAX_BASELINE_BYTES = 256 * 1024
 MAX_BASELINE_SCORES = 10_000
 MIN_BASELINE_SCORES = 50
 BASELINE_SCORE_SEMANTICS = "calibrated_linear_spam_probability_v1"
+SCORE_BUCKET_EDGES = tuple(index / 10 for index in range(11))
 
 
 def write_artifact_baseline(
@@ -247,6 +248,18 @@ def prepare_artifact_baseline(
     return ArtifactBaseline(model_version, (), status, None)
 
 
+@dataclass(frozen=True)
+class ScoreWindow:
+    scores: tuple[float, ...]
+    labels: tuple[str, ...]
+    baseline_scores: tuple[float, ...]
+    baseline_status: str
+    baseline_model_version: str | None
+    baseline_source_kind: str | None
+    rejected_scores: int
+    rejected_scores_since_start: int
+
+
 class PredictionMonitor:
     """Thread-safe rolling buffer of prediction score distributions.
 
@@ -270,6 +283,7 @@ class PredictionMonitor:
         self._baseline_model_version: str | None = None
         self._baseline_source_kind: str | None = None
         self._rejected_scores = 0
+        self._rejected_scores_since_start = 0
 
     def configure_artifact_baseline(
         self,
@@ -315,21 +329,13 @@ class PredictionMonitor:
             self._baseline_source_kind = None
 
     def record(self, score: float, label: str) -> None:
-        """Record an inference event's calibrated probability score and predicted label.
-
-        A non-finite score (NaN or infinity) is refused rather than stored. One
-        such value poisons every statistic in the rolling window: mean, std,
-        min, max and all percentiles become NaN and stay NaN until the value
-        ages out, and the content-free exposition then emits a JSON ``NaN``
-        token that strict parsers reject. Refusals are counted so a monitor gone
-        blind is visible rather than silently degraded. The count is a plain
-        integer, never a score, so it cannot leak model or user information.
-        """
+        """Record finite scores and count refusals without logging the value."""
         value = float(score)
         if not math.isfinite(value):
             with self._lock:
                 self._rejected_scores += 1
-            logger.warning("Refused a non-finite prediction score; check the model output path")
+                self._rejected_scores_since_start += 1
+            logger.warning("Refused an invalid prediction score; check the model output path")
             return
         with self._lock:
             self._scores.append(value)
@@ -350,41 +356,57 @@ class PredictionMonitor:
                             PSI_SIGNIFICANT_DRIFT,
                         )
 
-    def get_metrics(self) -> dict[str, Any]:
-        """Generate current distribution summary, spam ratio, and drift metrics."""
+    def snapshot_window(self) -> ScoreWindow:
+        """Copy one window so callers can calculate metrics outside serving locks."""
         with self._lock:
-            scores = list(self._scores)
-            labels = list(self._labels)
-            baseline = list(self._baseline_scores)
-            baseline_status = self._baseline_status
-            baseline_model_version = self._baseline_model_version
-            baseline_source_kind = self._baseline_source_kind
-            rejected_scores = self._rejected_scores
+            return ScoreWindow(
+                scores=tuple(self._scores),
+                labels=tuple(self._labels),
+                baseline_scores=tuple(self._baseline_scores),
+                baseline_status=self._baseline_status,
+                baseline_model_version=self._baseline_model_version,
+                baseline_source_kind=self._baseline_source_kind,
+                rejected_scores=self._rejected_scores,
+                rejected_scores_since_start=self._rejected_scores_since_start,
+            )
 
+    def get_metrics(self, window: ScoreWindow | None = None) -> dict[str, Any]:
+        """Generate distribution summary, spam ratio and drift for one snapshot."""
+        if window is None:
+            window = self.snapshot_window()
+        scores, labels, baseline = window.scores, window.labels, window.baseline_scores
         summary = compute_distribution_summary(scores)
         spam_count = labels.count("spam")
         total = len(labels)
         spam_ratio = round(spam_count / total, 4) if total > 0 else 0.0
+        bucket_counts, _ = np.histogram(scores, bins=SCORE_BUCKET_EDGES)
 
         metrics: dict[str, Any] = {
             "window_size": self.window_size,
             "samples_in_window": total,
             "spam_ratio": spam_ratio,
             "score_distribution": summary,
-            "baseline_status": baseline_status,
-            "baseline_model_version": baseline_model_version,
-            "baseline_source_kind": baseline_source_kind,
-            "rejected_scores": rejected_scores,
+            "score_buckets": [
+                {"lower": lower, "upper": upper, "count": int(count)}
+                for lower, upper, count in zip(SCORE_BUCKET_EDGES, SCORE_BUCKET_EDGES[1:], bucket_counts)
+            ],
+            "baseline_status": window.baseline_status,
+            "baseline_model_version": window.baseline_model_version,
+            "baseline_source_kind": window.baseline_source_kind,
+            "rejected_scores": window.rejected_scores,
+            "rejected_scores_since_start": window.rejected_scores_since_start,
         }
 
         if baseline:
-            drift_scores = [] if baseline_source_kind and len(scores) < MIN_BASELINE_SCORES else scores
+            drift_scores = () if window.baseline_source_kind and len(scores) < MIN_BASELINE_SCORES else scores
             metrics["drift"] = compute_drift(baseline, drift_scores)
             metrics["baseline_samples"] = len(baseline)
         else:
             metrics["drift"] = {
                 "psi": 0.0,
-                "drift_status": "no_baseline_configured" if baseline_status == "not_configured" else baseline_status,
+                "drift_status": (
+                    "no_baseline_configured" if window.baseline_status == "not_configured" else window.baseline_status
+                ),
                 "ks_statistic": 0.0,
                 "ks_pvalue": 1.0,
                 "ks_drift_detected": False,

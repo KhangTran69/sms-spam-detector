@@ -154,6 +154,13 @@ qualified-reviewer countersign, no authorized consented corpus exists, and the
 program calendar remains a draft. This pointer changes no gate and supplies no
 missing numerical field.
 
+Run `python -m scripts.check_evaluation_plan --template` to list unfinished
+rules in the tracked template. For an explicitly selected draft, use
+`python -m scripts.check_evaluation_plan --plan /private/draft-plan.json`.
+The command reads only the specified plan metadata and emits fixed diagnostics.
+A passing draft can go to owner and reviewer sign-off. Registration, custody,
+consent verification and the one-shot evaluator still follow the steps above.
+
 ### Executable overall statistical acceptance (plan schema 2)
 
 The template requires an owner-justified minimum fraction of defined campaign

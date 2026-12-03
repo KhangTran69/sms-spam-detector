@@ -184,8 +184,11 @@ def test_index_html_has_accessible_tabs(html):
 
 
 def test_index_html_has_live_regions_meter_and_labels(html):
-    assert html.count("aria-live=") >= 3, "result, error and status regions need aria-live"
-    assert 'id="result"' in html and 'aria-live="polite"' in html
+    status = re.search(r'<p\b[^>]*id="analysis-status"[^>]*></p>', html)
+    assert status and 'role="status"' in status[0] and 'aria-atomic="true"' in status[0]
+    region = re.search(r'<div\b[^>]*id="result"[^>]*>', html)
+    assert region and 'role="region"' in region[0] and "aria-live=" not in region[0]
+    assert re.search(r'<h2\b[^>]*id="verdict-title"[^>]*tabindex="-1"', html)
     assert 'role="alert"' in html
 
     assert 'role="meter"' in html

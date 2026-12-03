@@ -521,8 +521,9 @@ command. Supply the private snapshot and its separately approved SHA-256,
 the current independent register and its separately approved SHA-256, and
 an unused output in a dedicated isolated quarantine workspace. The command
 copies exact bounded bytes, refuses SQLite sidecars, checks the backup digest,
-reconciles the copy with the current register, rechecks the register before
-exclusive publication, and never opens a service. Any missing approved
+and reconciles the copy with the current register. After the last staged file
+sync, the command rechecks the approved register and the earliest staged
+record expiry before exclusive quarantine publication. Any missing approved
 membership or research scope prevents publication (exit 1); invalid evidence
 returns exit 2. A crash can leave a staged private file: isolate the whole
 workspace as documented above. Neither the digest nor this procedure proves

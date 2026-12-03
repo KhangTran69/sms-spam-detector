@@ -463,6 +463,7 @@ class RequestBodyLimitMiddleware:
                 log_path,
                 status_code,
                 elapsed_ms,
+                scope.get("smsd.outcome", ""),
             )
 
 
@@ -815,6 +816,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 @app.exception_handler(FileNotFoundError)
 @app.exception_handler(TransformerModelError)
 async def model_unavailable_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    request.scope["smsd.outcome"] = "model_unavailable"
     if SMSD_ENV == "production":
         logger.warning("Model unavailable (%s)", type(exc).__name__)
         message = "The model is temporarily unavailable. Contact the service operator or try again later."
@@ -830,7 +832,7 @@ async def model_unavailable_exception_handler(request: Request, exc: Exception) 
 
 @app.exception_handler(RateLimiterUnavailable)
 async def rate_limiter_unavailable_handler(request: Request, exc: RateLimiterUnavailable) -> JSONResponse:
-    del request, exc
+    request.scope["smsd.outcome"] = "rate_limiter_unavailable"
     return _error_response(
         503,
         "rate_limiter_unavailable",
@@ -841,6 +843,7 @@ async def rate_limiter_unavailable_handler(request: Request, exc: RateLimiterUna
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    request.scope["smsd.outcome"] = "internal_error"
     # No traceback or message content in the response; log only the type/path.
     logger.error(
         "Unhandled API error on %s %s (%s)",

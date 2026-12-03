@@ -638,6 +638,17 @@ Corrected spam-score monitoring requires a new version-matched baseline;
 previous confidence-in-predicted-label monitoring samples are incompatible.
 An empty baseline is **not** evidence of no drift.
 
+The `/metrics` scrape exports `smsd_active_writes`, `smsd_peak_active_writes`
+and `smsd_request_outcomes_total`, including stable outcomes for model and
+rate-limiter readiness failures. The ten `smsd_score_window_bucket` gauges
+count linear scores in the active rolling window. Bucket bounds are inclusive
+at the lower end and exclusive at the upper end, with 1.0 included in the
+final bucket. `smsd_rejected_scores` is a gauge for the active window. Use
+`smsd_invalid_prediction_scores_total` for an invalid-score counter that
+continues across model reloads. Each scrape reads the cached version and its
+score window together. A cold service reports the version as `unknown` until a
+readiness probe or prediction loads the bundle.
+
 For safe isolated deployment rehearsal, use **fictional** requests to check
 normal predictions, 429 with Retry-After, oversized or chunked 413, malformed
 JSON 422, absent/corrupt model 503, Redis startup/runtime 503, logging
@@ -725,7 +736,8 @@ retry message. Use fictional fixtures for capacity and recovery exercises.
 ### Isolated capacity and recovery evidence
 
 The operator metrics include active and peak admitted writes plus fixed outcome
-counters for saturation, rate denial, protection outage and body timeout.
+counters for saturation, rate denial, protection outage, body timeout and
+model unavailability.
 They are process-local; restart resets the counters, and multiple workers need
 an external collector. Cancellation of a prediction/Redis call keeps write
 admission occupied until its synchronous work completes; it cannot forcibly
