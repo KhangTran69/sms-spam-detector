@@ -515,3 +515,17 @@ The full isolated suite passed 1643 tests with 66 skips and 93.93% coverage.
 The enforced 92% floor is unchanged. These are synthetic engineering checks;
 they do not establish real-world privacy, robustness, detection performance,
 collection approval, release readiness, or deployment evidence.
+
+## 22. 2026-12-02 — Evaluation-gate contract coverage
+
+Extended the synthetic `public_evaluation` contract suite across malformed
+pre-registration inputs, annotation/subgroup gate validation, development-split
+provenance and chronology, coverage/model provenance blockers, private report
+immutability, sealed-attempt refusal, model-load and uncertainty failures, and
+CLI success/blocked output. `src/public_evaluation.py` coverage rose from 88%
+to 99%; the remaining paths are defensive guards or the module entry point.
+
+The full isolated suite passed 1654 tests with 66 skips and 94.93% coverage.
+The enforced 92% floor is unchanged. These are synthetic engineering checks
+only: no real evaluation, participant data, sealed-test opening, model
+promotion, release, deployment, or field-performance claim is established.
