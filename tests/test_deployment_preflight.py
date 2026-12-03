@@ -111,4 +111,9 @@ def test_public_preflight_requires_separate_monitoring_and_admin_credentials():
     assert review({**VALID, "SMSD_ADMIN_TOKEN": VALID["SMSD_METRICS_TOKEN"]}, workers=2, gateway_confirmed=True) == [
         "operator_tokens_must_be_distinct"
     ]
-    assert review({**VALID, "SMSD_ADMIN_TOKEN": "fictional-distinct-administrator-token"}, workers=2, gateway_confirmed=True) == []
+    assert (
+        review(
+            {**VALID, "SMSD_ADMIN_TOKEN": "fictional-distinct-administrator-token"}, workers=2, gateway_confirmed=True
+        )
+        == []
+    )

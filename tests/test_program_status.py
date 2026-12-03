@@ -193,7 +193,9 @@ def test_manifest_requires_canonical_dates_and_evidence_available_at_review(tmp_
     assert "review_after_as_of: G0" in validate_manifest(manifest, tmp_path)
 
 
-@pytest.mark.parametrize("raw", ["[]", "null", '{"gates": [], "gates": []}', '{"gates": null}', '{"gates": [{"id": []}]}'])
+@pytest.mark.parametrize(
+    "raw", ["[]", "null", '{"gates": [], "gates": []}', '{"gates": null}', '{"gates": [{"id": []}]}']
+)
 def test_cli_reports_malformed_manifest_as_invalid_not_a_traceback(tmp_path, capsys, raw):
     path = tmp_path / "private-manifest.json"
     path.write_text(raw, encoding="utf-8")
