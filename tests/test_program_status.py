@@ -168,3 +168,38 @@ def test_evidence_path_cannot_escape_docs_via_traversal(tmp_path: Path) -> None:
     private.write_text("private\n", encoding="utf-8")
     manifest["gates"][0]["evidence"] = [{"path": "docs/../data/private.csv", "date": "2026-12-03"}]
     assert "evidence_unsafe_path: docs/../data/private.csv (G0)" in validate_manifest(manifest, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("gate_id", "prerequisites"), [("G3", ("G1", "G1b", "G2")), ("G4", ("G3",)), ("G5", ("G4",)), ("G6", ("G5",))]
+)
+def test_field_gate_cannot_close_before_prerequisites(tmp_path, gate_id, prerequisites):
+    manifest = _manifest(tmp_path)
+    gate = next(item for item in manifest["gates"] if item["id"] == gate_id)
+    gate["status"] = "met"
+    gate["blocker"] = None
+    findings = validate_manifest(manifest, tmp_path)
+    assert all(f"unmet_prerequisite: {gate_id} requires {prerequisite}" in findings for prerequisite in prerequisites)
+
+
+def test_manifest_requires_canonical_dates_and_evidence_available_at_review(tmp_path):
+    manifest = _manifest(tmp_path, schema_version=True, as_of="20261203")
+    gate = manifest["gates"][0]
+    gate["last_reviewed"] = "2026-12-02"
+    assert "invalid_schema_version" in validate_manifest(manifest, tmp_path)
+    assert "invalid_as_of_date" in validate_manifest(manifest, tmp_path)
+    assert "evidence_after_review: G0" in validate_manifest(manifest, tmp_path)
+    manifest["as_of"] = "2026-12-01"
+    assert "review_after_as_of: G0" in validate_manifest(manifest, tmp_path)
+
+
+@pytest.mark.parametrize("raw", ["[]", "null", '{"gates": [], "gates": []}', '{"gates": null}', '{"gates": [{"id": []}]}'])
+def test_cli_reports_malformed_manifest_as_invalid_not_a_traceback(tmp_path, capsys, raw):
+    path = tmp_path / "private-manifest.json"
+    path.write_text(raw, encoding="utf-8")
+    program = tmp_path / "program.md"
+    program.write_text("", encoding="utf-8")
+    assert main(["--manifest", str(path), "--program", str(program), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["valid"] is False
+    assert "Traceback" not in captured.err

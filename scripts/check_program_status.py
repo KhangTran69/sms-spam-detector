@@ -24,12 +24,20 @@ if str(ROOT) not in sys.path:  # pragma: no cover - guard against odd cwd
 
 GATES = ["G0", "G1", "G1b", "G2", "G3", "G4", "G5", "G6", "G7"]
 ALLOWED_STATUSES = {"met", "open", "blocked"}
+# The program permits parallel preparation, but evidence cannot close later
+# field-evaluation gates while required upstream gates remain unresolved.
+PREREQUISITES = {
+    "G3": ("G1", "G1b", "G2"),
+    "G4": ("G3",),
+    "G5": ("G4",),
+    "G6": ("G5",),
+}
 _STATUS_PATTERN = re.compile(r"^\| (?P<id>G[0-9]+b?) - [^|]* \| \*\*(?P<status>[^*]+)\*\* \|")
 _FINDING_PREFIX = "program-status:"
 
 
 def _is_iso_date(value: Any) -> bool:
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return False
     try:
         date.fromisoformat(value)
@@ -38,9 +46,21 @@ def _is_iso_date(value: Any) -> bool:
     return True
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate manifest field")
+        result[key] = value
+    return result
+
+
 def load_manifest(path: Path) -> dict[str, Any]:
-    """Load and return the manifest as a plain dict."""
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Load an unambiguous manifest object."""
+    result = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+    if not isinstance(result, dict):
+        raise ValueError("Expected manifest object")
+    return result
 
 
 def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
@@ -50,6 +70,11 @@ def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
     never read; only paths and dates are checked.
     """
     findings: list[str] = []
+    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
+        findings.append("invalid_schema_version")
+    as_of = manifest.get("as_of")
+    if not _is_iso_date(as_of):
+        findings.append("invalid_as_of_date")
     gates = manifest.get("gates")
     if not isinstance(gates, list):
         return ["missing_gates: manifest must contain a gates list"]
@@ -62,7 +87,10 @@ def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
         if not isinstance(gate, dict):
             findings.append("malformed_gate: gate must be an object")
             continue
-        gate_id = gate.get("id", "<missing>")
+        gate_id = gate.get("id")
+        if not isinstance(gate_id, str) or gate_id not in GATES:
+            findings.append("invalid_gate_id")
+            continue
         if gate_id in seen:
             findings.append(f"duplicate_gate_id: {gate_id}")
         seen.add(gate_id)
@@ -79,10 +107,12 @@ def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
         reviewed = gate.get("last_reviewed")
         if not _is_iso_date(reviewed):
             findings.append(f"invalid_review_date: {gate_id}")
+        elif _is_iso_date(as_of) and reviewed > as_of:
+            findings.append(f"review_after_as_of: {gate_id}")
 
         status = gate.get("status")
-        if status not in ALLOWED_STATUSES:
-            findings.append(f"unknown_status: {gate_id} status={status!r}")
+        if not isinstance(status, str) or status not in ALLOWED_STATUSES:
+            findings.append(f"unknown_status: {gate_id}")
             continue
 
         evidence = gate.get("evidence")
@@ -119,12 +149,28 @@ def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
                     continue
                 if not _is_iso_date(date_value):
                     findings.append(f"evidence_invalid_date: {gate_id}")
-                resolved = (repo_root / path_value).resolve()
+                elif _is_iso_date(reviewed) and date_value > reviewed:
+                    findings.append(f"evidence_after_review: {gate_id}")
+                try:
+                    resolved = (repo_root / path_value).resolve()
+                except (OSError, ValueError, RuntimeError):
+                    findings.append(f"evidence_invalid_path: {gate_id}")
+                    continue
                 docs_root = (repo_root / "docs").resolve()
                 if not path_value.startswith("docs/") or not resolved.is_relative_to(docs_root):
                     findings.append(f"evidence_unsafe_path: {path_value} ({gate_id})")
                 elif not resolved.is_file():
                     findings.append(f"evidence_missing: {path_value} ({gate_id})")
+    met = {
+        gate["id"]
+        for gate in gates
+        if isinstance(gate, dict) and isinstance(gate.get("id"), str) and gate.get("status") == "met"
+    }
+    for gate_id, dependencies in PREREQUISITES.items():
+        if gate_id in met:
+            for prerequisite in dependencies:
+                if prerequisite not in met:
+                    findings.append(f"unmet_prerequisite: {gate_id} requires {prerequisite}")
     return findings
 
 
@@ -149,7 +195,13 @@ def compare_with_program(manifest: dict[str, Any], program_text: str) -> list[st
     """Compare manifest gate set and statuses against the document's table."""
     findings: list[str] = []
     manifest_gates = manifest.get("gates", [])
-    manifest_statuses = {gate["id"]: gate["status"] for gate in manifest_gates if isinstance(gate, dict)}
+    if not isinstance(manifest_gates, list):
+        return ["missing_gates: manifest must contain a gates list"]
+    manifest_statuses = {
+        gate["id"]: gate["status"]
+        for gate in manifest_gates
+        if isinstance(gate, dict) and isinstance(gate.get("id"), str) and isinstance(gate.get("status"), str)
+    }
     program_statuses = parse_program_gate_statuses(program_text)
     if not program_statuses:
         findings.append("program_gate_table_missing: no gate rows parsed from the document")
@@ -194,13 +246,13 @@ def main(argv: list[str] | None = None) -> int:
     findings: list[str] = []
     try:
         manifest = load_manifest(manifest_path)
-    except (OSError, json.JSONDecodeError) as exc:
-        findings.append(f"manifest_unreadable: {exc}")
+    except (OSError, ValueError, RecursionError):
+        findings.append("manifest_unreadable")
         manifest = {"gates": []}
     try:
         program_text = program_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        findings.append(f"program_unreadable: {exc}")
+    except (OSError, UnicodeError):
+        findings.append("program_unreadable")
         program_text = ""
 
     findings.extend(validate_manifest(manifest, manifest_path.parent.parent))
@@ -211,7 +263,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         gates = manifest.get("gates", [])
-        payload = {"gates": [{"id": g.get("id"), "status": g.get("status")} for g in gates if isinstance(g, dict)]}
+        payload = {
+            "gates": [
+                {"id": g["id"], "status": g["status"]}
+                for g in gates
+                if isinstance(g, dict)
+                and isinstance(g.get("id"), str)
+                and g["id"] in GATES
+                and isinstance(g.get("status"), str)
+                and g["status"] in ALLOWED_STATUSES
+            ]
+            if isinstance(gates, list)
+            else [],
+            "valid": not findings,
+        }
         print(json.dumps(payload, sort_keys=True))
     elif not findings:
         print(format_status_table(manifest.get("gates", [])), end="")

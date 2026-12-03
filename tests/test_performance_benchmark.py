@@ -79,6 +79,8 @@ def test_budget_cli_refuses_invalid_report_and_limits(tmp_path, capsys):
     assert main([str(path), "--max-p95-ms=nan"]) == 2
     path.write_text('{"model_load": {"load_time_ms": NaN}, "single_prediction_latency_ms": {"p95": 1}}')
     assert main([str(path)]) == 1
+    path.write_text('{"model_load": {}, "model_load": {"load_time_ms": 1}, "single_prediction_latency_ms": {"p95": 1}}')
+    assert main([str(path)]) == 2
     path.write_text("{")
     assert main([str(path)]) == 2
     assert str(path) not in capsys.readouterr().err

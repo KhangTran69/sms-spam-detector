@@ -20,6 +20,15 @@ DEFAULT_MAX_P95_MS = 250.0
 DEFAULT_MAX_LOAD_MS = 10_000.0
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate benchmark field")
+        result[key] = value
+    return result
+
+
 def _number(container: Any, key: str) -> float | None:
     if not isinstance(container, dict):
         return None
@@ -71,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        result = json.loads(args.report.read_text(encoding="utf-8"))
+        result = json.loads(args.report.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
     except (OSError, ValueError, RecursionError):
         print("error: could not read benchmark report", file=sys.stderr)
         return 2

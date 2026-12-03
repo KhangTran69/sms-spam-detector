@@ -850,3 +850,9 @@ non-finite and malformed measurements. Tests cover numeric bounds, confusion
 count consistency, threshold mismatch, invalid calibration and malformed JSON.
 The established numerical gates and frozen model remain unchanged; no field
 or deployment gate is closed by these checks.
+
+The program-status guard also rejects malformed or duplicate manifest fields,
+noncanonical or inconsistent evidence dates, and completion of a later field
+gate without its prerequisite gates. Production model administration refuses
+a reused monitoring credential; the offline preflight reports that configuration
+error. Neither change closes any human-controlled gate.

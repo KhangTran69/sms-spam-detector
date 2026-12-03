@@ -998,6 +998,34 @@ def test_production_reload_requires_one_valid_token(client, monkeypatch):
     assert reloads == []
 
 
+def test_production_reload_refuses_reused_metrics_credential(client, monkeypatch):
+    metrics_token = "fictional-read-only-metrics-token-for-test"
+    admin_token = "fictional-distinct-model-admin-token-for-test"
+    monkeypatch.setattr(api_main, "SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "METRICS_TOKEN", metrics_token)
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", metrics_token)
+    reloads = []
+
+    def record_reload():
+        reloads.append(True)
+        return MODEL_VERSION
+
+    monkeypatch.setattr(api_main, "reload_model", record_reload)
+    for route in ("/admin/reload-model", "/v1/admin/reload-model"):
+        response = client.post(route, headers={"X-SMSD-Admin-Token": metrics_token})
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "no-store"
+        assert metrics_token not in response.text
+    assert reloads == []
+    assert client.get("/metrics/operations", headers={"X-SMSD-Metrics-Token": metrics_token}).status_code == 200
+
+    monkeypatch.setattr(api_main, "ADMIN_TOKEN", admin_token)
+    assert client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": metrics_token}).status_code == 404
+    response = client.post("/admin/reload-model", headers={"X-SMSD-Admin-Token": admin_token})
+    assert response.status_code == 200
+    assert reloads == [True]
+
+
 @pytest.mark.parametrize(
     "failure", ["missing", "legacy", "sidecar", "sidecar_json", "schema", "threshold", "suspicious_threshold"]
 )

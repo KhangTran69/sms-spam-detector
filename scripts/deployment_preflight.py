@@ -37,6 +37,8 @@ def review(env: Mapping[str, str], *, workers: int, gateway_confirmed: bool) -> 
     admin_token = env.get("SMSD_ADMIN_TOKEN", "")
     if admin_token and not valid_operator_token(admin_token):
         findings.append("invalid_operator_admin_token")
+    if admin_token and admin_token == token:
+        findings.append("operator_tokens_must_be_distinct")
     if workers < 1:
         findings.append("invalid_worker_count")
     if env.get("SMSD_TRANSFORMER_MODEL_PATH", "").strip():
