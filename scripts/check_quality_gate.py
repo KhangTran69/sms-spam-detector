@@ -26,15 +26,27 @@ HOLDOUT_SCORE_FIELDS = (
 )
 
 
+def _unit_score(value: object) -> bool:
+    """A JSON score must be numeric, finite and within the unit interval."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+
+
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def _has_evaluated_holdout_metrics(value: object) -> bool:
     """Reject absent, empty, non-finite, or internally inconsistent results."""
     if not isinstance(value, dict):
         return False
     for field in HOLDOUT_SCORE_FIELDS:
         score = value.get(field)
-        if isinstance(score, bool) or not isinstance(score, (int, float)):
-            return False
-        if not math.isfinite(float(score)) or not 0.0 <= float(score) <= 1.0:
+        if not _unit_score(score):
             return False
 
     support = value.get("support")
@@ -150,7 +162,29 @@ def main(argv: list[str] | None = None) -> int:
         help="Require one non-synthetic held-out source with consent or a recognized public license.",
     )
     args = parser.parse_args(argv)
-    metadata = json.loads(args.metadata.read_text(encoding="utf-8"))
+    if not _unit_score(args.min_f1):
+        print("FAIL: invalid minimum F1.", file=sys.stderr)
+        return 2
+    try:
+        metadata = json.loads(args.metadata.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+        if not isinstance(metadata, dict):
+            raise ValueError("Expected metadata object")
+        test = metadata["metrics"]["test_at_threshold"]
+        calibration = metadata["metrics"]["calibration"]["test"]
+        threshold = metadata["threshold"]
+        if (
+            not _has_evaluated_holdout_metrics(test)
+            or not _unit_score(threshold)
+            or not 0 < threshold < 1
+            or test["threshold"] != threshold
+            or test["support_spam"] <= 0
+            or test["support_ham"] <= 0
+            or not _unit_score(calibration["expected_calibration_error"])
+        ):
+            raise ValueError("Invalid internal test evidence")
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        print("FAIL: invalid or unreadable quality-gate evidence.", file=sys.stderr)
+        return 2
     holdout_class = classify_holdout_evidence(metadata)
     print(f"holdout_class={holdout_class}")
     if args.require_real_holdout and holdout_class not in REQUIRED_HOLDOUT_CLASSES:
@@ -160,11 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    test = metadata["metrics"]["test_at_threshold"]
     f1 = float(test["f1"])
     summary = (
         f"test spam F1={f1:.4f} precision={float(test['precision']):.4f} recall={float(test['recall']):.4f} "
-        f"threshold={float(metadata['threshold']):.2f} n={test.get('n', test.get('support', '?'))} "
+        f"threshold={float(threshold):.2f} n={test['support']} "
         f"ECE={metadata['metrics']['calibration']['test']['expected_calibration_error']:.4f}"
     )
     print(summary)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -19,13 +20,26 @@ DEFAULT_MAX_P95_MS = 250.0
 DEFAULT_MAX_LOAD_MS = 10_000.0
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate benchmark field")
+        result[key] = value
+    return result
+
+
 def _number(container: Any, key: str) -> float | None:
     if not isinstance(container, dict):
         return None
     value = container.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def check_budget(
@@ -36,6 +50,12 @@ def check_budget(
 ) -> list[str]:
     """Return human-readable budget failures; an empty list means within budget."""
     failures: list[str] = []
+    if not math.isfinite(max_p95_ms) or max_p95_ms <= 0:
+        failures.append("invalid p95 budget")
+    if not math.isfinite(max_load_ms) or max_load_ms <= 0:
+        failures.append("invalid model-load budget")
+    if failures:
+        return failures
 
     p95 = _number(result.get("single_prediction_latency_ms"), "p95")
     if p95 is None:
@@ -60,14 +80,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        result = json.loads(args.report.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"error: could not read benchmark report: {exc}", file=sys.stderr)
+        result = json.loads(args.report.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+    except (OSError, ValueError, RecursionError):
+        print("error: could not read benchmark report", file=sys.stderr)
         return 2
     if not isinstance(result, dict):
         print("error: benchmark report must contain a JSON object", file=sys.stderr)
         return 2
 
+    if any(not math.isfinite(value) or value <= 0 for value in (args.max_p95_ms, args.max_load_ms)):
+        print("error: latency budgets must be finite and positive", file=sys.stderr)
+        return 2
     failures = check_budget(result, max_p95_ms=args.max_p95_ms, max_load_ms=args.max_load_ms)
     if failures:
         for failure in failures:

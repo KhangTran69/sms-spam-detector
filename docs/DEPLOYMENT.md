@@ -409,7 +409,7 @@ commit them.
 | `SMSD_BODY_TIMEOUT_SECONDS` | `10` | Total ASGI body upload deadline in seconds, independent of chunk count; expiration returns 408. Also configure ingress connection and body deadlines. |
 | `SMSD_RATE_LIMIT_FAILURE_MODE` | `closed` in production, `open` in development | Redis failure policy when Redis is configured: `closed` returns a safe 503 and blocks readiness after failed startup; `open` permits traffic during a Redis outage. Only choose `open` behind an independently enforced gateway limit. |
 | `SMSD_METRICS_TOKEN` | unset | Operator secret for `/metrics` and the two JSON metrics routes in production, including their `/v1` aliases. Without a token, those routes return 404. |
-| `SMSD_ADMIN_TOKEN` | unset | Operator secret for process-local `POST /admin/reload-model`. Production requires a single token of 32–512 visible ASCII characters excluding commas. Keep the endpoint on a private operator path. |
+| `SMSD_ADMIN_TOKEN` | unset | Operator secret for process-local `POST /admin/reload-model`. Production requires a single token of 32–512 visible ASCII characters excluding commas, distinct from the metrics token. A reused metrics credential disables model reload (404) while read-only metrics remain available. Keep the endpoint on a private operator path. |
 | `SMSD_TRUSTED_PROXIES` | unset | Optional comma-separated proxy CIDRs for private deployments. Leave empty for the direct-peer gateway configuration checked by the offline preflight. |
 | `SMSD_MONITOR_BASELINE_PATH` | unset | Optional private JSON score baseline, matched to the exact artifact hash, model version and calibrated linear spam-score semantics. Invalid or incompatible baselines disable drift comparison, not inference. |
 

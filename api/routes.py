@@ -671,5 +671,8 @@ async def withdraw_donation(request: Request) -> Response:
 def admin_reload_model(request: Request) -> dict[str, Any]:
     state = _state()
     minimum_length = 32 if state.SMSD_ENV == "production" else 1
+    if state.SMSD_ENV == "production" and state.ADMIN_TOKEN == state.METRICS_TOKEN:
+        # A read-only monitoring credential must not authorize a model change.
+        raise HTTPException(status_code=404, detail="Not found", headers={"Cache-Control": "no-store"})
     _authorize_operator(request, "x-smsd-admin-token", state.ADMIN_TOKEN, minimum_length=minimum_length)
     return {"status": "reloaded", "model_version": state.reload_model()}
