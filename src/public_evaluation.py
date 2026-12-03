@@ -22,6 +22,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from src.dataset_loading import Dataset, group_leakage_report, load_dataset
 from src.dataset_schema import make_group_key
+from src.evaluation_plan import INTERVAL_METRICS, PlanReadError, draft_rule_blockers, read_evaluation_plan
 from src.metrics import binary_metrics, calibration_metrics, campaign_bootstrap_intervals, jsonable, per_group_metrics
 from src.predict import ModelArtifactError, load_model, spam_probabilities
 from src.privacy.scrub import detect_pii, redact
@@ -517,24 +518,12 @@ def _validate_consent_evaluation_plan(
     """Validate an operator-authored plan without echoing its free-text fields."""
     if plan_path is None:
         return None, ["evaluation_plan_missing"]
-    path = Path(plan_path).expanduser()
-    if not path.is_file():
-        return None, ["evaluation_plan_unavailable"]
     try:
-        plan_bytes = path.read_bytes()
-        plan = json.loads(plan_bytes.decode("utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return None, ["evaluation_plan_unavailable"]
-    if not isinstance(plan, dict) or plan.get("schema_version") != 2:
-        return None, ["evaluation_plan_invalid"]
+        plan, plan_bytes = read_evaluation_plan(plan_path)
+    except PlanReadError as exc:
+        return None, [str(exc)]
 
-    blockers: list[str] = []
-    if not isinstance(plan.get("intended_use"), str) or not plan["intended_use"].strip():
-        blockers.append("evaluation_plan_intended_use_missing")
-    for field in ("coverage_rationale", "uncertainty_rationale", "performance_rationale"):
-        value = plan.get(field)
-        if not isinstance(value, str) or len(value.strip()) < 20:
-            blockers.append("evaluation_plan_acceptance_rationale_missing")
+    blockers = draft_rule_blockers(plan)
     registered_at: datetime | None = None
     try:
         registered_at = datetime.fromisoformat(str(plan.get("registered_at", "")).replace("Z", "+00:00"))
@@ -561,84 +550,19 @@ def _validate_consent_evaluation_plan(
         planned_threshold = float(planned_threshold_value)
         if not 0.0 <= planned_threshold <= 1.0 or abs(planned_threshold - threshold) > 1e-9:
             blockers.append("evaluation_plan_threshold_mismatch")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         blockers.append("evaluation_plan_threshold_mismatch")
-    if plan.get("split_method") != "chronological_campaign_holdout":
-        blockers.append("evaluation_plan_campaign_time_split_required")
     if plan.get("campaign_overlap_checked") is not True:
         blockers.append("evaluation_plan_campaign_overlap_not_verified")
     if plan.get("test_split_sealed") is not True:
         blockers.append("evaluation_plan_test_set_not_sealed")
 
-    minimum_groups = plan.get("minimum_campaign_groups")
-    if isinstance(minimum_groups, bool) or not isinstance(minimum_groups, int) or minimum_groups < 2:
-        blockers.append("evaluation_plan_campaign_group_minimum_invalid")
-    coverage = plan.get("minimum_coverage")
-    safe_code = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
-    if not isinstance(coverage, dict):
-        blockers.append("evaluation_plan_coverage_requirements_invalid")
-    else:
-        for dimension in ("language", "category"):
-            values = coverage.get(dimension)
-            if not isinstance(values, dict) or not values:
-                blockers.append("evaluation_plan_coverage_requirements_invalid")
-                continue
-            if any(
-                not isinstance(code, str)
-                or not safe_code.fullmatch(code)
-                or isinstance(count, bool)
-                or not isinstance(count, int)
-                or count < 1
-                for code, count in values.items()
-            ):
-                blockers.append("evaluation_plan_coverage_requirements_invalid")
-    widths = plan.get("maximum_cluster_interval_width")
-    required_metrics = {"precision", "recall", "f1", "false_positive_rate", "false_negative_rate"}
-    if (
-        not isinstance(widths, dict)
-        or not required_metrics <= set(widths)
-        or any(
-            isinstance(widths[name], bool)
-            or not isinstance(widths[name], (int, float))
-            or not 0.0 < float(widths[name]) < 1.0
-            for name in required_metrics
-        )
-    ):
-        blockers.append("evaluation_plan_uncertainty_requirements_invalid")
-    minimum_valid_fraction = plan.get("minimum_valid_cluster_fraction")
-    if (
-        isinstance(minimum_valid_fraction, bool)
-        or not isinstance(minimum_valid_fraction, (int, float))
-        or not 0.0 < float(minimum_valid_fraction) <= 1.0
-    ):
-        blockers.append("evaluation_plan_valid_replicate_fraction_invalid")
-    lower_bounds = plan.get("minimum_cluster_lower_bound")
-    upper_bounds = plan.get("maximum_cluster_upper_bound")
-
-    def valid_bounds(bounds: Any, names: set[str]) -> bool:
-        return (
-            isinstance(bounds, dict)
-            and set(bounds) == names
-            and all(
-                isinstance(value, (int, float)) and not isinstance(value, bool) and 0.0 <= float(value) <= 1.0
-                for value in bounds.values()
-            )
-        )
-
-    if not valid_bounds(lower_bounds, {"precision", "recall", "f1"}) or not valid_bounds(
-        upper_bounds, {"false_positive_rate", "false_negative_rate"}
-    ):
-        blockers.append("evaluation_plan_performance_bounds_invalid")
-    annotation_gates = plan.get("annotation_quality_gates")
-    if not _valid_annotation_gates(annotation_gates):
-        blockers.append("evaluation_plan_annotation_gates_invalid")
-    subgroup_gates = plan.get("subgroup_error_gates")
-    if not _valid_subgroup_gates(subgroup_gates):
-        blockers.append("evaluation_plan_subgroup_gates_invalid")
     if blockers:
         return None, sorted(set(blockers))
     if registered_at is None:  # Defensive for type checkers and malformed plans.
         return None, ["evaluation_plan_registration_time_invalid"]
+    widths = plan.get("maximum_cluster_interval_width")
+    annotation_gates = plan.get("annotation_quality_gates")
     if not isinstance(widths, dict):  # Defensive: the blocker above should already cover this.
         return None, ["evaluation_plan_uncertainty_requirements_invalid"]
     if not isinstance(annotation_gates, dict):
@@ -651,13 +575,13 @@ def _validate_consent_evaluation_plan(
         "training_membership_sha256": training_membership_sha256,
         "test_dataset_sha256": dataset_sha256,
         "test_membership_sha256": test_membership_sha256,
-        "minimum_campaign_groups": minimum_groups,
-        "minimum_coverage": coverage,
-        "maximum_cluster_interval_width": {name: float(widths[name]) for name in sorted(required_metrics)},
-        "minimum_valid_cluster_fraction": minimum_valid_fraction,
-        "minimum_cluster_lower_bound": lower_bounds,
-        "maximum_cluster_upper_bound": upper_bounds,
-        "subgroup_error_gates": subgroup_gates,
+        "minimum_campaign_groups": plan["minimum_campaign_groups"],
+        "minimum_coverage": plan["minimum_coverage"],
+        "maximum_cluster_interval_width": {name: float(widths[name]) for name in sorted(INTERVAL_METRICS)},
+        "minimum_valid_cluster_fraction": plan["minimum_valid_cluster_fraction"],
+        "minimum_cluster_lower_bound": plan["minimum_cluster_lower_bound"],
+        "maximum_cluster_upper_bound": plan["maximum_cluster_upper_bound"],
+        "subgroup_error_gates": plan["subgroup_error_gates"],
         "annotation_quality_gates": {
             name: {key: value for key, value in gate.items() if key != "rationale"}
             for name, gate in annotation_gates.items()
@@ -667,35 +591,6 @@ def _validate_consent_evaluation_plan(
         "test_split_sealed": True,
     }
     return safe_plan, []
-
-
-def _valid_annotation_gates(gates: Any) -> bool:
-    if not isinstance(gates, dict) or set(gates) != {"spam_label", "scam_assessment"}:
-        return False
-    for name, gate in gates.items():
-        if not isinstance(gate, dict) or set(gate) != {
-            "minimum_pairs",
-            "minimum_agreement",
-            "minimum_kappa",
-            "rationale",
-        }:
-            return False
-        pairs = gate["minimum_pairs"]
-        agreement = gate["minimum_agreement"]
-        kappa = gate["minimum_kappa"]
-        rationale = gate["rationale"]
-        if not isinstance(pairs, int) or isinstance(pairs, bool) or pairs < 2:
-            return False
-        if type(agreement) not in (int, float) or not 0 <= agreement <= 1:
-            return False
-        if kappa is None:
-            if name == "spam_label":
-                return False
-        elif type(kappa) not in (int, float) or not 0 <= kappa <= 1:
-            return False
-        if not isinstance(rationale, str) or len(rationale.strip()) < 20:
-            return False
-    return True
 
 
 def _annotation_gate_diagnostics(dataset: Dataset, plan: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
@@ -726,45 +621,6 @@ def _annotation_gate_diagnostics(dataset: Dataset, plan: dict[str, Any]) -> tupl
         if not met:
             blockers.append("annotation_quality_below_plan")
     return diagnostics, sorted(set(blockers))
-
-
-def _valid_subgroup_gates(gates: Any) -> bool:
-    if not isinstance(gates, list) or not 2 <= len(gates) <= 50:
-        return False
-    seen: set[tuple[str, str, str]] = set()
-    for gate in gates:
-        if not isinstance(gate, dict) or set(gate) != {
-            "dimension",
-            "code",
-            "metric",
-            "minimum_groups",
-            "maximum_upper_bound",
-            "maximum_interval_width",
-        }:
-            return False
-        dimension, code, metric = (gate[key] for key in ("dimension", "code", "metric"))
-        if (
-            dimension not in ("language", "category")
-            or not isinstance(code, str)
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}", code)
-            or code.lower() == "unknown"
-            or metric not in ("false_positive_rate", "false_negative_rate")
-        ):
-            return False
-        minimum = gate["minimum_groups"]
-        if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 2:
-            return False
-        for key in ("maximum_upper_bound", "maximum_interval_width"):
-            value = gate[key]
-            if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 1:
-                return False
-        if gate["maximum_interval_width"] == 0:
-            return False
-        identity = (dimension, code, metric)
-        if identity in seen:
-            return False
-        seen.add(identity)
-    return {identity[0] for identity in seen} == {"language", "category"}
 
 
 def _subgroup_mask(frame: pd.DataFrame, gate: dict[str, Any]) -> Any:

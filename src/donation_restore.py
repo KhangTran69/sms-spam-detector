@@ -12,13 +12,15 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import time
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from api.donations import _validated_database_path
+from api.donations import _timestamp, _validated_database_path
 from src.donation_backup import BACKUP_COPY_SECONDS, MAX_BACKUP_BYTES, refuse_sidecars
 from src.donation_recovery import _read_register, _register_bytes, reconcile_restored_store
 from src.privacy.storage import ensure_private_directory, publish_private_file
@@ -79,13 +81,21 @@ def restore_private_backup(
                 "backup_fingerprint_matched": True,
                 "published": False,
             }
-        if _register_bytes(register) != register_content:
-            raise ValueError("Recovery register changed before restore publication.")
-        _read_register(register_content, now=datetime.now(UTC), expected_sha256=approved_register_sha256)
         refuse_sidecars(temporary)
         refuse_sidecars(destination)
         with temporary.open("rb") as reconciled:
             os.fsync(reconciled.fileno())
+        try:
+            with closing(sqlite3.connect(temporary.as_uri() + "?mode=ro", uri=True, timeout=2.0)) as staged_db:
+                earliest_expiry = staged_db.execute("SELECT MIN(expires_at) FROM donations").fetchone()[0]
+        except sqlite3.Error:
+            raise RuntimeError("Staged restore retention check failed.") from None
+        if _register_bytes(register) != register_content:
+            raise ValueError("Recovery register changed before restore publication.")
+        checked_at = datetime.now(UTC)
+        _read_register(register_content, now=checked_at, expected_sha256=approved_register_sha256)
+        if earliest_expiry is not None and earliest_expiry <= _timestamp(checked_at):
+            raise ValueError("Restored record expired before publication; reconcile again.")
         publish_private_file(temporary, destination)
         return {
             **report,

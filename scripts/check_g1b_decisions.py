@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # pragma: no cover - guard against odd cwd
     sys.path.insert(0, str(ROOT))
 
-from src.public_evaluation import _valid_annotation_gates, _valid_subgroup_gates  # noqa: E402
+from src.evaluation_plan import valid_annotation_gates, valid_subgroup_gates  # noqa: E402
 
 FIELDS = [
     "minimum_valid_cluster_fraction",
@@ -62,12 +62,12 @@ def _valid_annotation_record(gates: Any) -> bool:
     merged: dict[str, Any] = {}
     for name in ("spam_label", "scam_assessment"):
         merged[name] = gates.get(name, placeholder)
-    return _valid_annotation_gates(merged)
+    return valid_annotation_gates(merged)
 
 
 def _valid_subgroup_record(gates: Any) -> bool:
     """Delegate to the evaluator's own subgroup-gate validator."""
-    return _valid_subgroup_gates(gates)
+    return valid_subgroup_gates(gates)
 
 
 def _value_valid(field: str, value: Any) -> tuple[bool, str]:

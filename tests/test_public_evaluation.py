@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 import src.public_evaluation as public_evaluation
+from src import evaluation_plan
 
 
 def write_dataset(path: Path, rows: list[tuple[str, str, str]]) -> Path:
@@ -786,8 +787,8 @@ def test_subgroup_gates_use_class_eligible_groups_and_report_unmet_bound():
     }
     language_gate = {**gate, "dimension": "language", "code": "en", "metric": "false_negative_rate"}
     gates = [gate, language_gate]
-    assert public_evaluation._valid_subgroup_gates(gates)
-    assert not public_evaluation._valid_subgroup_gates([gate, gate])
+    assert evaluation_plan.valid_subgroup_gates(gates)
+    assert not evaluation_plan.valid_subgroup_gates([gate, gate])
     plan = {"subgroup_error_gates": gates, "minimum_valid_cluster_fraction": 0.5}
     result = public_evaluation._subgroup_gate_results(frame, [0.9, 0.9, 0.9, 0.9], 0.5, plan)
     assert result["status"] == "not_met"
@@ -822,7 +823,7 @@ def test_annotation_gate_rejects_unavailable_or_insufficient_agreement():
         "rationale": "Fictional gate to exercise the failure path.",
     }
     plan = {"annotation_quality_gates": {"spam_label": gate, "scam_assessment": gate.copy()}}
-    assert public_evaluation._valid_annotation_gates(plan["annotation_quality_gates"])
+    assert evaluation_plan.valid_annotation_gates(plan["annotation_quality_gates"])
     diagnostics, blockers = public_evaluation._annotation_gate_diagnostics(Dataset(frame, [record]), plan)
     assert blockers == ["annotation_quality_below_plan"]
     assert diagnostics["spam_label"]["met"] is False
@@ -844,6 +845,7 @@ def test_annotation_gate_rejects_unavailable_or_insufficient_agreement():
         ({"model_sha256": "wrong"}, "evaluation_plan_model_hash_mismatch"),
         ({"model_version": "wrong"}, "evaluation_plan_model_version_mismatch"),
         ({"decision_threshold": True}, "evaluation_plan_threshold_mismatch"),
+        ({"decision_threshold": 10**500}, "evaluation_plan_threshold_mismatch"),
         ({"decision_threshold": 0.6}, "evaluation_plan_threshold_mismatch"),
         ({"split_method": "random"}, "evaluation_plan_campaign_time_split_required"),
         ({"campaign_overlap_checked": False}, "evaluation_plan_campaign_overlap_not_verified"),
@@ -1017,7 +1019,7 @@ def test_annotation_gate_validation_rejects_each_malformed_field():
         "minimum_kappa": 0.5,
         "rationale": "Synthetic fixture criterion with an explicit rationale.",
     }
-    assert public_evaluation._valid_annotation_gates(
+    assert evaluation_plan.valid_annotation_gates(
         {"spam_label": valid_gate, "scam_assessment": {**valid_gate, "minimum_kappa": None}}
     )
 
@@ -1032,8 +1034,8 @@ def test_annotation_gate_validation_rejects_each_malformed_field():
     for mutate in mutations:
         gates = {"spam_label": valid_gate.copy(), "scam_assessment": valid_gate.copy()}
         mutate(gates)
-        assert not public_evaluation._valid_annotation_gates(gates)
-    assert not public_evaluation._valid_annotation_gates([])
+        assert not evaluation_plan.valid_annotation_gates(gates)
+    assert not evaluation_plan.valid_annotation_gates([])
 
 
 def test_subgroup_gate_validation_rejects_invalid_dimensions_codes_and_bounds():
@@ -1057,8 +1059,8 @@ def test_subgroup_gate_validation_rejects_invalid_dimensions_codes_and_bounds():
             "maximum_interval_width": 0.5,
         },
     ]
-    assert public_evaluation._valid_subgroup_gates(valid)
-    assert not public_evaluation._valid_subgroup_gates({})
+    assert evaluation_plan.valid_subgroup_gates(valid)
+    assert not evaluation_plan.valid_subgroup_gates({})
 
     mutations = [
         lambda gates: gates[0].pop("code"),
@@ -1071,7 +1073,7 @@ def test_subgroup_gate_validation_rejects_invalid_dimensions_codes_and_bounds():
     for mutate in mutations:
         gates = copy.deepcopy(valid)
         mutate(gates)
-        assert not public_evaluation._valid_subgroup_gates(gates)
+        assert not evaluation_plan.valid_subgroup_gates(gates)
 
 
 def test_development_split_diagnostics_report_overlap_labels_and_chronology():

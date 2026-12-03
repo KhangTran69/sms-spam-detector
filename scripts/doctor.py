@@ -11,16 +11,22 @@ Exit codes: 0 = no failures (warnings allowed), 1 = at least one failure.
 Run locally with `make doctor`. It never trains, downloads, or writes. The
 operations checks only read content-free telemetry endpoints and set
 SMSD_DOCTOR_ENDPOINT to override the default local base URL.
+
+Use `--repository-parity MAIN_SHA` for a Git-only JSON report. Its exit codes
+are 0 for a match, 1 for findings, and 2 when a check could not be made.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -58,7 +64,58 @@ def check(name: str, ok: bool, detail: str, *, warn_only: bool = False) -> None:
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(
+        ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
+        cwd=ROOT,
+        env=os.environ | {"GIT_NO_LAZY_FETCH": "1"},
+        capture_output=True,
+        text=True,
+        errors="surrogateescape",
+        timeout=10,
+        check=True,
+    ).stdout.strip()
+
+
+def _worktree_counts() -> tuple[int, int]:
+    entries = _git("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames").split("\0")
+    untracked = sum(entry.startswith("?? ") for entry in entries)
+    return sum(bool(entry) for entry in entries) - untracked, untracked
+
+
+def repository_parity(expected_main: str) -> dict[str, Any]:
+    """Compare local Git metadata with the caller's exact public main commit."""
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", expected_main):
+        raise ValueError("An exact main commit SHA is required.")
+    expected_main = expected_main.lower()
+    refs = ("HEAD", "refs/heads/main", "refs/remotes/origin/main")
+    starting_refs = _git("rev-parse", "--revs-only", *refs)
+    head, main, upstream = starting_refs.splitlines()
+    ahead, behind = map(int, _git("rev-list", "--left-right", "--count", f"{main}...{upstream}").split())
+    tracked, untracked = _worktree_counts()
+    if _git("rev-parse", "--revs-only", *refs) != starting_refs:
+        raise ValueError("References moved during the parity check.")
+    findings = [
+        code
+        for condition, code in (
+            (upstream != expected_main, "tracking_ref_not_expected"),
+            (head != expected_main, "checkout_not_expected"),
+            (ahead != 0, "unpublished_main_commits"),
+            (behind != 0, "main_behind_tracking_ref"),
+            (tracked != 0, "tracked_changes_present"),
+            (untracked != 0, "visible_untracked_entries_present"),
+        )
+        if condition
+    ]
+    return {
+        "scope": "current_worktree_git_metadata",
+        "status": "matched" if not findings else "findings",
+        "findings": findings,
+        "main_ahead": ahead,
+        "main_behind": behind,
+        "tracked_change_entries": tracked,
+        "visible_untracked_entries": untracked,
+        "ignored_artifacts_reviewed": False,
+    }
 
 
 def check_python_constraints() -> None:
@@ -75,8 +132,8 @@ def check_git_state() -> None:
     try:
         behind = int(_git("rev-list", "--count", "main..origin/main") or 0)
         ahead = int(_git("rev-list", "--count", "origin/main..main") or 0)
-    except subprocess.CalledProcessError:
-        behind, ahead = 0, 0
+        _, untracked = _worktree_counts()
+    except (OSError, subprocess.SubprocessError, ValueError):
         check("git-state", False, "could not compare main with origin/main", warn_only=True)
         return
     if behind:
@@ -92,12 +149,8 @@ def check_git_state() -> None:
         check("git-unpushed", False, f"main has {ahead} unpushed commit(s); push when ready", warn_only=True)
     else:
         check("git-unpushed", True, "no unpushed main commits")
-    untracked = [line for line in _git("status", "--porcelain").splitlines() if line.startswith("?? ")]
-    # Active specs/plans live tracked under docs/superpowers/ (committed with their PR);
-    # only untracked plan files are drift. Executed plans belong in docs/history/ --
-    # enforced by review, not here.
     if untracked:
-        check("plan-archive", False, f"untracked files present: {[line[3:] for line in untracked[:5]]}", warn_only=True)
+        check("plan-archive", False, f"{untracked} visible untracked file(s) present", warn_only=True)
     else:
         check("plan-archive", True, "no untracked plan files or stale directories")
 
@@ -365,7 +418,18 @@ def check_docs_index() -> None:
         check("docs-index", True, "every docs/*.md is linked from the documentation index")
 
 
-def main() -> int:
+def main(argv: Sequence[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository-parity", metavar="MAIN_SHA", help="Report checkout parity using local Git only.")
+    args = parser.parse_args(argv)
+    if args.repository_parity is not None:
+        try:
+            report = repository_parity(args.repository_parity)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            print(json.dumps({"status": "parity_check_unavailable"}), file=sys.stderr)
+            return 2
+        print(json.dumps(report, sort_keys=True))
+        return 0 if report["status"] == "matched" else 1
     check_python_constraints()
     check_git_state()
     check_artifact_references()
@@ -382,4 +446,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
