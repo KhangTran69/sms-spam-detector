@@ -2,16 +2,36 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import check_quality_gate  # noqa: E402
 
 
 def _write(tmp_path, f1, *, holdout_kind=None, license_name=None, languages=None):
+    tp = 69 if f1 < 0.90 else 72
+    fp = fn = 80 - tp
+    tn = 80 - fp
     payload = {
         "threshold": 0.5,
         "metrics": {
-            "test_at_threshold": {"f1": f1, "precision": 0.9, "recall": 0.9, "n": 10},
+            "test_at_threshold": {
+                "threshold": 0.5,
+                "f1": tp / 80,
+                "precision": tp / 80,
+                "recall": tp / 80,
+                "accuracy": (tp + tn) / 160,
+                "false_positive_rate": fp / 80,
+                "predicted_spam_rate": 0.5,
+                "tp": tp,
+                "fp": fp,
+                "tn": tn,
+                "fn": fn,
+                "support": 160,
+                "support_spam": 80,
+                "support_ham": 80,
+            },
             "calibration": {"test": {"expected_calibration_error": 0.01}},
         },
     }
@@ -141,3 +161,47 @@ def test_required_real_holdout_rejects_scores_inconsistent_with_counts(tmp_path)
     path.write_text(json.dumps(payload), encoding="utf-8")
 
     assert check_quality_gate.main([str(path), "--require-real-holdout"]) == 2
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -0.1, 1.1, True, "0.95", None])
+def test_gate_rejects_invalid_f1_without_echoing_input(tmp_path, capsys, value):
+    path = _write(tmp_path, 0.90)
+    payload = json.loads(path.read_text())
+    payload["metrics"]["test_at_threshold"]["f1"] = value
+    path.write_text(json.dumps(payload))
+    assert check_quality_gate.main([str(path)]) == 2
+    assert "PASS" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("field", ["support", "tp", "threshold", "precision", "recall", "support_spam", "support_ham"])
+def test_gate_refuses_inconsistent_test_evidence(tmp_path, field):
+    path = _write(tmp_path, 0.90)
+    payload = json.loads(path.read_text())
+    payload["metrics"]["test_at_threshold"][field] = 0
+    path.write_text(json.dumps(payload))
+    assert check_quality_gate.main([str(path)]) == 2
+
+
+@pytest.mark.parametrize("minimum", ["nan", "inf", "-0.1", "1.1"])
+def test_gate_rejects_invalid_floor(tmp_path, minimum):
+    assert check_quality_gate.main([str(_write(tmp_path, 0.90)), "--min-f1=" + minimum]) == 2
+
+
+@pytest.mark.parametrize("raw", ["[]", "null", "{", '{"metrics": {}, "metrics": {}}', '{"metrics": {}}'])
+def test_gate_refuses_malformed_metadata(tmp_path, capsys, raw):
+    path = tmp_path / "private-fixture.json"
+    path.write_text(raw)
+    assert check_quality_gate.main([str(path)]) == 2
+    assert str(path) not in capsys.readouterr().err
+
+
+def test_gate_refuses_invalid_calibration_and_threshold_mismatch(tmp_path):
+    path = _write(tmp_path, 0.90)
+    payload = json.loads(path.read_text())
+    payload["metrics"]["calibration"]["test"]["expected_calibration_error"] = float("nan")
+    path.write_text(json.dumps(payload))
+    assert check_quality_gate.main([str(path)]) == 2
+    payload["metrics"]["calibration"]["test"]["expected_calibration_error"] = 0.01
+    payload["threshold"] = 0.6
+    path.write_text(json.dumps(payload))
+    assert check_quality_gate.main([str(path)]) == 2

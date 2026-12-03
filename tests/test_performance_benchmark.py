@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import sys
+
+import pytest
 
 from scripts import benchmark_performance
 
@@ -49,3 +52,33 @@ def test_benchmark_default_model_path_honors_environment(monkeypatch, tmp_path, 
     assert benchmark_performance.main() == 1
     assert str(model_path) in capsys.readouterr().err
     assert not model_path.exists()
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -1.0, True, "1", None, 10**400])
+def test_budget_rejects_invalid_measurements(value):
+    from scripts.check_performance_budget import check_budget
+
+    result = {"model_load": {"load_time_ms": value}, "single_prediction_latency_ms": {"p95": value}}
+    assert len(check_budget(result)) == 2
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -1.0, 0.0])
+def test_budget_rejects_invalid_limits(value):
+    from scripts.check_performance_budget import check_budget
+
+    result = {"model_load": {"load_time_ms": 1.0}, "single_prediction_latency_ms": {"p95": 1.0}}
+    assert len(check_budget(result, max_p95_ms=value, max_load_ms=value)) == 2
+
+
+def test_budget_cli_refuses_invalid_report_and_limits(tmp_path, capsys):
+    from scripts.check_performance_budget import main
+
+    path = tmp_path / "private-report.json"
+    path.write_text(json.dumps({"model_load": {"load_time_ms": 1}, "single_prediction_latency_ms": {"p95": 1}}))
+    assert main([str(path)]) == 0
+    assert main([str(path), "--max-p95-ms=nan"]) == 2
+    path.write_text('{"model_load": {"load_time_ms": NaN}, "single_prediction_latency_ms": {"p95": 1}}')
+    assert main([str(path)]) == 1
+    path.write_text("{")
+    assert main([str(path)]) == 2
+    assert str(path) not in capsys.readouterr().err

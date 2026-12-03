@@ -842,3 +842,11 @@ No evidence, model, API, or owner decision changed.
   removed and restore refused the removed snapshot.
 - No gate status, owner decision, model, dataset, API contract, release, or
   deployment changed. (docs: record the program gate readiness slice)
+
+### 2026-12-04 — Fail-closed release evidence (T5.3)
+
+The historical internal-F1 and performance-budget checks are hardened against
+non-finite and malformed measurements. Tests cover numeric bounds, confusion
+count consistency, threshold mismatch, invalid calibration and malformed JSON.
+The established numerical gates and frozen model remain unchanged; no field
+or deployment gate is closed by these checks.

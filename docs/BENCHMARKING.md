@@ -343,3 +343,15 @@ python -m src.development_study --role tagalog --development /private/approved-d
 The tool verifies the exact snapshot hash, refuses known historical frozen input fingerprints, normalized duplicates, class conflicts and cross-fold template/near-duplicate candidates at the existing 0.90 cutoffs. It compares fixed logistic-regression recipes with and without class weighting and NFKC/casefold/whitespace canonicalization on identical group-isolated folds. It reports aggregate error counts, score calibration and paired formatting changes; no model artifact, message text or row identifier is emitted. The custodian must verify independence even for changed file encodings or subsets. Synthetic fixtures exercise the complete fitting path, not independent Philippine evidence. No threshold tuning or production preprocessing change is made.
 
 Development-study schema v2 preserves declared campaign groups and unites them transitively with masked template families before assigning folds. Each row must occur in exactly one validation fold; every train/validation pair must be complete and disjoint. Reports include class support, component count, and paired false-positive/false-negative transitions against the unweighted original-input recipe and within formatting variants. These are diagnostics, not a frozen-baseline release comparison or an independent field estimate.
+
+### Release-evidence validation
+
+The existing CI quality and performance guards fail closed on invalid evidence.
+The F1 guard requires finite unit-interval scores, a nonempty internal test
+with both classes, consistent confusion counts and derived rates, the stored
+decision threshold, and a finite calibration diagnostic. The latency guard
+requires finite nonnegative measurements and finite positive budgets. Invalid
+reports do not constitute a passing gate. The existing F1 floor (0.90),
+latency budgets (250 ms p95 and 10,000 ms load) and independent consented-study
+criteria remain unchanged. A passing engineering diagnostic is not a release
+approval or a representative Philippine field estimate.
