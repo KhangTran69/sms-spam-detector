@@ -123,6 +123,10 @@ first). A gate is never marked met by intention.
 | G6 - Release decision | **blocked** | Blocked behind G5. |
 | G7 - Deployment scope | **open (owner date)** | D5 ("local-only this cycle") stands and was not reopened. Scheduled for 2027-11-28. Local hardening is authorized and unchanged; nothing beyond that was built. |
 
+Machine-readable index: [program-status.json](program-status.json). Run
+`make check-program-status`; a `met` gate must cite dated evidence under
+`docs/` and the index must agree with the table above.
+
 ## 5. Calendar
 
 Phases follow the owner's seven objectives. "Human" items cannot be closed by

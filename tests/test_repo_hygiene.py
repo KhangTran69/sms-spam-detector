@@ -841,3 +841,24 @@ def test_api_contract_guard_is_wired_into_make_and_ci() -> None:
     assert "\ncheck-api-contract:" in makefile, "check-api-contract must be a make target"
     ci = _text(".github/workflows/ci.yml")
     assert "python scripts/check_api_contract.py" in ci, "CI must run the API contract guard"
+
+
+def test_program_status_guard_is_wired_into_make_and_ci() -> None:
+    """The program gate index guard must stay reachable and enforced.
+
+    Renaming the target, dropping the CI step, or editing the manifest's gate
+    set would silently weaken the program gate audit trail; this test refuses
+    that.
+    """
+    makefile = _text("Makefile")
+    phony = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    for target in ("program-status", "check-program-status"):
+        assert target in phony.split(), f"{target} must be declared .PHONY"
+        assert f"\n{target}:" in makefile or f" {target}:" in makefile
+    assert "check_program_status.py" in makefile
+    ci = _text(".github/workflows/ci.yml")
+    assert "python scripts/check_program_status.py" in ci
+    manifest = json.loads(_text("docs/program-status.json"))
+    assert [gate["id"] for gate in manifest["gates"]] == [
+        "G0", "G1", "G1b", "G2", "G3", "G4", "G5", "G6", "G7"
+    ]

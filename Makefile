@@ -32,6 +32,7 @@
 #   make check-constraints verify checked-in tiers match pyproject.toml
 #   make upgrade-constraints refresh all tiers to newest allowed versions
 #   make check-api-contract verify the HTTP API contract (schemas, error envelope, UI paths)
+#   make check-program-status verify the program gate index against PROGRAM_18M.md
 
 PYTHON ?= .venv/bin/python
 PIP ?= $(PYTHON) -m pip
@@ -45,10 +46,10 @@ DATASET ?= ph-spam-marketing-sms
 PREFLIGHT_OUTPUT ?= data/donations/pilot-preflight.json
 PREFLIGHT_CONTACT ?= pilot-preflight@example.test
 
-.PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift constraints check-constraints upgrade-constraints train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback check-api-contract
+.PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift constraints check-constraints upgrade-constraints train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback check-api-contract program-status check-program-status
 
 help:
-	@sed -n '1,36p' Makefile
+	@sed -n '1,37p' Makefile
 install:
 	$(PIP) install -r requirements.txt
 
@@ -101,6 +102,11 @@ check-model-card:
 
 check-api-contract:
 	$(PYTHON) scripts/check_api_contract.py
+
+check-program-status:
+	$(PYTHON) scripts/check_program_status.py
+
+program-status: check-program-status
 
 check-docs-drift: check-headlines check-docs check-model-card
 
