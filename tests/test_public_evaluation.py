@@ -948,3 +948,538 @@ def test_model_provenance_refuses_unregistered_additional_training_input():
     assert public_evaluation._model_provenance_blockers(bundle, digest) == ["model_unregistered_training_sources"]
     bundle.metadata["data_sources"].pop()
     assert public_evaluation._model_provenance_blockers(bundle, digest) == []
+
+
+def test_run_metadata_and_descriptive_helpers_fail_safely(monkeypatch):
+    import importlib.metadata
+
+    def unavailable(*args, **kwargs):
+        raise OSError("synthetic command failure")
+
+    def missing_distribution(_name):
+        raise importlib.metadata.PackageNotFoundError
+
+    monkeypatch.setattr(public_evaluation.subprocess, "run", unavailable)
+    monkeypatch.setattr(public_evaluation.importlib.metadata, "version", missing_distribution)
+    metadata = public_evaluation._run_metadata()
+    assert metadata["source_revision"] is None
+    assert metadata["source_tree_dirty"] is None
+    assert set(metadata["libraries"].values()) == {"unknown"}
+    assert public_evaluation._safe_slug("!!!", fallback="unknown-model") == "unknown-model"
+    assert public_evaluation._wilson_interval(0, 0) is None
+    assert public_evaluation._operating_threshold(["spam"], [0.9], 0.05)["status"] == ("unavailable_no_ham_examples")
+    assert public_evaluation._operating_threshold(["ham", "spam"], [1.0, 1.0], 0.0)["status"] == (
+        "unavailable_no_threshold_meets_observed_bound"
+    )
+
+
+def test_preregistered_plan_read_and_schema_failures_are_content_free(tmp_path):
+    kwargs = {
+        "dataset_sha256": "dataset",
+        "training_sha256": "training",
+        "training_membership_sha256": "training-membership",
+        "test_membership_sha256": "test-membership",
+        "model_sha256": "model",
+        "model_version": "fixture-v1",
+        "threshold": 0.5,
+    }
+    assert public_evaluation._validate_consent_evaluation_plan(None, **kwargs) == (
+        None,
+        ["evaluation_plan_missing"],
+    )
+    assert public_evaluation._validate_consent_evaluation_plan(tmp_path / "missing.json", **kwargs) == (
+        None,
+        ["evaluation_plan_unavailable"],
+    )
+
+    malformed = tmp_path / "malformed.json"
+    malformed.write_text("{not json", encoding="utf-8")
+    assert public_evaluation._validate_consent_evaluation_plan(malformed, **kwargs) == (
+        None,
+        ["evaluation_plan_unavailable"],
+    )
+    malformed.write_bytes(b"\xff")
+    assert public_evaluation._validate_consent_evaluation_plan(malformed, **kwargs) == (
+        None,
+        ["evaluation_plan_unavailable"],
+    )
+    malformed.write_text("[]", encoding="utf-8")
+    assert public_evaluation._validate_consent_evaluation_plan(malformed, **kwargs) == (
+        None,
+        ["evaluation_plan_invalid"],
+    )
+
+
+def test_annotation_gate_validation_rejects_each_malformed_field():
+    valid_gate = {
+        "minimum_pairs": 2,
+        "minimum_agreement": 0.8,
+        "minimum_kappa": 0.5,
+        "rationale": "Synthetic fixture criterion with an explicit rationale.",
+    }
+    assert public_evaluation._valid_annotation_gates(
+        {"spam_label": valid_gate, "scam_assessment": {**valid_gate, "minimum_kappa": None}}
+    )
+
+    mutations = [
+        lambda gates: gates["spam_label"].pop("rationale"),
+        lambda gates: gates["spam_label"].update(minimum_pairs=True),
+        lambda gates: gates["spam_label"].update(minimum_agreement=True),
+        lambda gates: gates["spam_label"].update(minimum_kappa=None),
+        lambda gates: gates["spam_label"].update(minimum_kappa=1.1),
+        lambda gates: gates["spam_label"].update(rationale="short"),
+    ]
+    for mutate in mutations:
+        gates = {"spam_label": valid_gate.copy(), "scam_assessment": valid_gate.copy()}
+        mutate(gates)
+        assert not public_evaluation._valid_annotation_gates(gates)
+    assert not public_evaluation._valid_annotation_gates([])
+
+
+def test_subgroup_gate_validation_rejects_invalid_dimensions_codes_and_bounds():
+    import copy
+
+    valid = [
+        {
+            "dimension": "language",
+            "code": "en",
+            "metric": "false_negative_rate",
+            "minimum_groups": 2,
+            "maximum_upper_bound": 0.5,
+            "maximum_interval_width": 0.5,
+        },
+        {
+            "dimension": "category",
+            "code": "otp_legit",
+            "metric": "false_positive_rate",
+            "minimum_groups": 2,
+            "maximum_upper_bound": 0.5,
+            "maximum_interval_width": 0.5,
+        },
+    ]
+    assert public_evaluation._valid_subgroup_gates(valid)
+    assert not public_evaluation._valid_subgroup_gates({})
+
+    mutations = [
+        lambda gates: gates[0].pop("code"),
+        lambda gates: gates[0].update(code="unknown"),
+        lambda gates: gates[0].update(minimum_groups=True),
+        lambda gates: gates[0].update(maximum_upper_bound=True),
+        lambda gates: gates[0].update(maximum_interval_width=0),
+        lambda gates: gates[1].update(dimension="language"),
+    ]
+    for mutate in mutations:
+        gates = copy.deepcopy(valid)
+        mutate(gates)
+        assert not public_evaluation._valid_subgroup_gates(gates)
+
+
+def test_development_split_diagnostics_report_overlap_labels_and_chronology():
+    from src.dataset_loading import Dataset
+
+    development = Dataset(
+        pd.DataFrame(
+            {
+                "message": ["shared template 123", "development only"],
+                "label": ["ham", "ham"],
+                "data_kind": ["public", "synthetic"],
+                "group": ["shared-campaign", "development"],
+                "received_at": [None, None],
+            }
+        )
+    )
+    evaluation = Dataset(
+        pd.DataFrame(
+            {
+                "message": ["shared template 123", "evaluation only"],
+                "label": ["spam", "spam"],
+                "data_kind": ["consented", "consented"],
+                "group": ["shared-campaign", "evaluation"],
+                "received_at": ["2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"],
+            }
+        )
+    )
+    diagnostics, blockers = public_evaluation._consented_development_diagnostics(
+        development,
+        evaluation,
+        development_sha256="development-sha",
+        evaluation_sha256="evaluation-sha",
+    )
+    assert {
+        "development_dataset_must_be_consented",
+        "development_split_requires_both_labels",
+        "evaluation_split_requires_both_labels",
+        "campaign_group_overlap_across_splits",
+        "duplicate_message_across_splits",
+        "template_family_overlap_across_splits",
+        "development_dates_missing_or_invalid",
+    } <= set(blockers)
+    assert diagnostics["development"]["date_range_utc"] is None
+
+    development = Dataset(
+        pd.DataFrame(
+            {
+                "message": ["alpha message", "beta message"],
+                "label": ["ham", "spam"],
+                "data_kind": ["consented", "consented"],
+                "group": ["dev-a", "dev-b"],
+                "received_at": ["2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z"],
+            }
+        )
+    )
+    evaluation = Dataset(
+        pd.DataFrame(
+            {
+                "message": ["gamma message", "delta message"],
+                "label": ["ham", "spam"],
+                "data_kind": ["consented", "consented"],
+                "group": ["eval-a", "eval-b"],
+                "received_at": ["2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z"],
+            }
+        )
+    )
+    _, blockers = public_evaluation._consented_development_diagnostics(
+        development,
+        evaluation,
+        development_sha256="development-sha",
+        evaluation_sha256="evaluation-sha",
+    )
+    assert "campaign_dates_not_chronologically_separated" in blockers
+
+
+def test_model_provenance_and_coverage_helpers_report_all_blockers():
+    missing = public_evaluation._model_provenance_blockers(SimpleNamespace(metadata=None), "dev")
+    assert missing == ["model_training_provenance_missing"]
+
+    blockers = public_evaluation._model_provenance_blockers(SimpleNamespace(metadata={}, threshold=0.5), "dev")
+    assert {
+        "model_campaign_time_split_provenance_missing",
+        "model_validation_threshold_provenance_missing",
+        "model_development_dataset_hash_mismatch",
+    } <= set(blockers)
+
+    bundle = SimpleNamespace(
+        threshold=0.6,
+        metadata={
+            "training_config": {"split_by": "time", "threshold_policy": "validation"},
+            "threshold_selection": {"decision": {"policy": "validation", "threshold": 0.5}},
+            "split": {"method": "chronological_group_holdout", "group_leakage": 0},
+            "data_sources": [{"sha256": "dev"}, {"sha256": "unregistered"}],
+        },
+    )
+    blockers = public_evaluation._model_provenance_blockers(bundle, "dev")
+    assert blockers == [
+        "model_unregistered_training_sources",
+        "model_validation_threshold_provenance_missing",
+    ]
+
+    from src.dataset_loading import Dataset
+
+    frame = pd.DataFrame(
+        {
+            "language": ["en", "en", "fil"],
+            "category": ["otp_legit", "otp_legit", "phishing"],
+            "label": ["ham", "ham", "spam"],
+            "group": ["a", "a", "b"],
+        }
+    )
+    plan = {
+        "minimum_coverage": {"language": {"en": 3}, "category": {"otp_legit": 3}},
+        "minimum_campaign_groups": 4,
+        "subgroup_error_gates": [
+            {
+                "dimension": "language",
+                "code": "en",
+                "metric": "false_negative_rate",
+                "minimum_groups": 2,
+            },
+            {
+                "dimension": "category",
+                "code": "otp_legit",
+                "metric": "false_positive_rate",
+                "minimum_groups": 2,
+            },
+        ],
+    }
+    diagnostics, blockers = public_evaluation._consented_coverage_diagnostics(Dataset(frame), plan)
+    assert "language_coverage_below_plan" in blockers
+    assert "category_coverage_below_plan" in blockers
+    assert "subgroup_campaign_support_below_plan" in blockers
+    assert "campaign_group_count_below_plan" in blockers
+    assert diagnostics["legitimate_category_counts"] == {"otp": 0, "bank_alert": 0, "delivery": 0}
+
+
+def test_private_report_and_attempt_refusals_are_safe(tmp_path, monkeypatch):
+    report = {
+        "status": "evaluated",
+        "dataset": {"kind": "consented", "name": "consented-evaluation"},
+        "model": {"version": "fixture-v1"},
+    }
+    destination = public_evaluation.ensure_private_directory(tmp_path / "reports")
+    (destination / "consented-evaluation_fixture-v1.json").write_text("existing", encoding="utf-8")
+    monkeypatch.setattr(public_evaluation, "_markdown", lambda _report: "synthetic markdown")
+    with pytest.raises(FileExistsError, match="immutable"):
+        public_evaluation._write_reports(report, destination)
+
+    dataset_path = write_dataset(
+        tmp_path / "public.csv",
+        [("ham", "ordinary fixture", "public"), ("spam", "spam fixture", "public")],
+    )
+    readiness = public_evaluation.evaluate_public_dataset(
+        dataset_path,
+        tmp_path / "missing-model.pkl",
+        tmp_path / "initial-readiness",
+    )
+
+    def fail_replace(_source, _target):
+        raise OSError("synthetic replace failure")
+
+    failed_output = tmp_path / "failed-output"
+    monkeypatch.setattr(public_evaluation.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="synthetic replace failure"):
+        public_evaluation._write_reports(readiness, failed_output)
+    assert list(failed_output.glob("*.tmp")) == []
+    assert list(failed_output.glob(".*.tmp")) == []
+
+    monkeypatch.undo()
+    common = {
+        "dataset_name": "consented-evaluation",
+        "dataset_sha256": "dataset-sha",
+        "training_sha256": "training-sha",
+        "model_sha256": "model-sha",
+        "model_version": "fixture-v1",
+        "threshold": 0.5,
+        "evaluation_plan_sha256": "plan-sha",
+    }
+    assert (
+        public_evaluation._claim_sealed_evaluation_attempt(
+            public_evaluation.ROOT,
+            tmp_path / "private" / "dataset.csv",
+            **common,
+        )
+        == "sealed_evaluation_output_not_private"
+    )
+
+    blocked_output = tmp_path / "not-a-directory"
+    blocked_output.write_text("fixture", encoding="utf-8")
+    assert (
+        public_evaluation._claim_sealed_evaluation_attempt(
+            blocked_output,
+            tmp_path / "private" / "dataset.csv",
+            **common,
+        )
+        == "sealed_evaluation_output_not_private"
+    )
+
+    output_dir = tmp_path / "attempt-output"
+    assert (
+        public_evaluation._claim_sealed_evaluation_attempt(
+            output_dir,
+            blocked_output / "dataset.csv",
+            **common,
+        )
+        == "sealed_evaluation_attempt_registry_not_private"
+    )
+
+    private_dataset_dir = public_evaluation.ensure_private_directory(tmp_path / "private-dataset")
+    private_dataset = private_dataset_dir / "dataset.csv"
+    private_dataset.write_text("synthetic", encoding="utf-8")
+    marker = private_dataset_dir / ".dataset-sha.sealed-evaluation-attempt.json"
+    marker.write_text("{}", encoding="utf-8")
+    assert (
+        public_evaluation._claim_sealed_evaluation_attempt(output_dir, private_dataset, **common)
+        == "sealed_evaluation_already_attempted"
+    )
+    marker.unlink()
+    output_dir = public_evaluation.ensure_private_directory(output_dir)
+    (output_dir / "consented-evaluation.md").write_text("existing", encoding="utf-8")
+    assert (
+        public_evaluation._claim_sealed_evaluation_attempt(output_dir, private_dataset, **common)
+        == "sealed_evaluation_already_reported"
+    )
+
+    (output_dir / "consented-evaluation.md").unlink()
+    monkeypatch.setattr(
+        public_evaluation.os,
+        "open",
+        lambda *args, **kwargs: (_ for _ in ()).throw(PermissionError("synthetic open failure")),
+    )
+    assert (
+        public_evaluation._claim_sealed_evaluation_attempt(output_dir, private_dataset, **common)
+        == "sealed_evaluation_attempt_could_not_be_recorded"
+    )
+
+
+def test_evaluation_input_and_model_failures_emit_content_free_readiness(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="operating_fpr"):
+        public_evaluation.evaluate_public_dataset(
+            tmp_path / "missing.csv",
+            tmp_path / "missing-model.pkl",
+            tmp_path / "reports",
+            operating_fpr=1.1,
+        )
+
+    public_dataset = write_dataset(tmp_path / "public.csv", [("ham", "ordinary fixture", "public")])
+    with pytest.raises(ValueError, match="Synthetic rehearsal labeling"):
+        public_evaluation.evaluate_public_dataset(
+            public_dataset,
+            tmp_path / "missing-model.pkl",
+            tmp_path / "reports",
+            synthetic_rehearsal=True,
+        )
+
+    model_path = tmp_path / "broken-model.pkl"
+    model_path.write_bytes(b"synthetic broken model")
+    monkeypatch.setattr(
+        public_evaluation,
+        "load_model",
+        lambda *args, **kwargs: (_ for _ in ()).throw(public_evaluation.ModelArtifactError("synthetic")),
+    )
+    report = public_evaluation.evaluate_public_dataset(public_dataset, model_path, tmp_path / "model-readiness")
+    assert report["status"] == "blocked"
+    assert report["readiness"]["blockers"] == ["model_artifact_unavailable"]
+    assert report["model"]["status"] == "unavailable"
+    assert report["metrics"] is None
+
+    consented_dataset = write_consent_dataset(tmp_path / "consented.csv")
+    dummy_plan = tmp_path / "plan.json"
+    dummy_plan.write_text("{}", encoding="utf-8")
+    report = public_evaluation.evaluate_public_dataset(
+        consented_dataset,
+        model_path,
+        tmp_path / "missing-development",
+        training_data_path=tmp_path / "missing-development.csv",
+        evaluation_plan_path=dummy_plan,
+    )
+    assert "development_dataset_unavailable" in report["readiness"]["blockers"]
+
+    invalid_training = tmp_path / "invalid-training.csv"
+    invalid_training.write_text("not,a,consented,schema\n", encoding="utf-8")
+    report = public_evaluation.evaluate_public_dataset(
+        consented_dataset,
+        model_path,
+        tmp_path / "invalid-development",
+        training_data_path=invalid_training,
+        evaluation_plan_path=dummy_plan,
+    )
+    assert "development_dataset_invalid" in report["readiness"]["blockers"]
+
+
+def test_model_provenance_refusal_precedes_plan_validation_and_scoring(tmp_path, monkeypatch):
+    training_path, dataset_path = write_consent_splits(tmp_path)
+    model_path = tmp_path / "fixture-model.pkl"
+    model_path.write_bytes(b"synthetic fixture model")
+    bundle = SimpleNamespace(
+        version="fixture-v1",
+        threshold=0.5,
+        artifact_sha256=hashlib.sha256(model_path.read_bytes()).hexdigest(),
+        metadata={},
+    )
+    monkeypatch.setattr(public_evaluation, "load_model", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(
+        public_evaluation,
+        "spam_probabilities",
+        lambda *args, **kwargs: pytest.fail("invalid model provenance must block before scoring"),
+    )
+    plan_path = tmp_path / "unvalidated-plan.json"
+    plan_path.write_text("{}", encoding="utf-8")
+    report = public_evaluation.evaluate_public_dataset(
+        dataset_path,
+        model_path,
+        tmp_path / "provenance-readiness",
+        training_data_path=training_path,
+        evaluation_plan_path=plan_path,
+    )
+    assert report["status"] == "blocked"
+    assert report["readiness"]["blockers"] == [
+        "model_campaign_time_split_provenance_missing",
+        "model_development_dataset_hash_mismatch",
+        "model_validation_threshold_provenance_missing",
+    ]
+    assert report["model"]["status"] == "verified"
+    assert report["metrics"] is None
+
+
+def test_unavailable_campaign_intervals_block_before_scoring(tmp_path, monkeypatch):
+    training_path, dataset_path = write_consent_splits(tmp_path)
+    model_path = tmp_path / "fixture-model.pkl"
+    model_path.write_bytes(b"synthetic fixture model")
+    training_sha256 = hashlib.sha256(training_path.read_bytes()).hexdigest()
+    bundle = SimpleNamespace(
+        version="fixture-v1",
+        threshold=0.5,
+        artifact_sha256=hashlib.sha256(model_path.read_bytes()).hexdigest(),
+        metadata={
+            "probability_calibrated": False,
+            "threshold_selection": {"decision": {"policy": "validation", "threshold": 0.5}},
+            "training_config": {"threshold_policy": "validation", "split_by": "time"},
+            "data_sources": [{"sha256": training_sha256}],
+            "split": {"method": "chronological_group_holdout", "group_leakage": 0},
+        },
+    )
+    monkeypatch.setattr(public_evaluation, "load_model", lambda *args, **kwargs: bundle)
+    monkeypatch.setattr(
+        public_evaluation,
+        "spam_probabilities",
+        lambda _bundle, messages: [0.1 if index % 2 == 0 else 0.9 for index, _ in enumerate(messages)],
+    )
+    monkeypatch.setattr(
+        public_evaluation,
+        "campaign_bootstrap_intervals",
+        lambda *args, **kwargs: {
+            "available": False,
+            "intervals": {},
+            "valid_replicates": {
+                "precision": 1000,
+                "recall": 1000,
+                "f1": 1000,
+                "false_positive_rate": 1000,
+                "false_negative_rate": 1000,
+            },
+        },
+    )
+    plan_path = write_evaluation_plan(
+        tmp_path / "unavailable-intervals-plan.json",
+        dataset_path,
+        model_path,
+        training_path=training_path,
+    )
+    report = public_evaluation.evaluate_public_dataset(
+        dataset_path,
+        model_path,
+        tmp_path / "interval-readiness",
+        training_data_path=training_path,
+        evaluation_plan_path=plan_path,
+    )
+    assert report["status"] == "blocked"
+    assert "campaign_uncertainty_unavailable" in report["readiness"]["blockers"]
+    assert set(report["readiness"]["diagnostics"]["campaign_interval_widths"].values()) == {None}
+    assert report["metrics"] is None
+
+
+def test_public_cli_uses_default_model_and_prints_success_summary(monkeypatch, capsys):
+    import src.predict
+
+    monkeypatch.setattr(src.predict, "default_model_path", lambda: Path("fixture-default-model.pkl"))
+    observed = {}
+
+    def fake_evaluate(dataset, model, output_dir, **kwargs):
+        observed.update(dataset=dataset, model=model, output_dir=output_dir, **kwargs)
+        return {"status": "evaluated", "dataset": {"name": "fixture"}, "metrics": {"f1": 1.0}}
+
+    monkeypatch.setattr(public_evaluation, "evaluate_public_dataset", fake_evaluate)
+    assert public_evaluation.main(["--dataset", "fixture.csv", "--operating-fpr", "0.1"]) == 0
+    assert observed == {
+        "dataset": "fixture.csv",
+        "model": Path("fixture-default-model.pkl"),
+        "output_dir": "reports/eval",
+        "operating_fpr": 0.1,
+        "evaluation_plan_path": None,
+        "training_data_path": None,
+        "redact_pii": False,
+    }
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "evaluated",
+        "dataset": "fixture",
+        "metrics": {"f1": 1.0},
+    }

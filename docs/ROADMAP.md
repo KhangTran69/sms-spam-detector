@@ -810,3 +810,14 @@ No evidence, model, API, or owner decision changed.
 - Full isolated suite passed 1643 tests with 66 skips and 93.93% coverage.
   The 92% floor is unchanged. No production source, dataset, model, API, API
   threshold, dependency, evidence claim, or operational decision changed.
+
+### 2026-12-02 — Evaluation-gate contract coverage (T5.3)
+
+- Added focused synthetic contracts for evaluation-plan validation, private
+  report and sealed-attempt refusal, split/provenance/coverage diagnostics,
+  model-load/uncertainty failures, and CLI output. `public_evaluation` reached
+  99% coverage without production changes.
+- Full isolated suite passed 1654 tests with 66 skips and 94.93% coverage.
+  The enforced 92% floor is unchanged. No real evaluation, participant data,
+  sealed-test opening, model promotion, release, deployment, or
+  field-performance claim is established.
