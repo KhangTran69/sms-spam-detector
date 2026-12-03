@@ -287,3 +287,22 @@ def test_record_handles_very_large_finite_scores():
     assert summary["max"] == pytest.approx(large_score_2)
     # Verify metrics are JSON-serializable without NaN or Infinity
     json.dumps(metrics, allow_nan=False)
+
+
+def test_window_buckets_age_out_and_rejection_total_survives_model_reload():
+    monitor = PredictionMonitor(window_size=3)
+    for score in (0.0, 0.1, 0.9, 1.0, float("nan"), float("inf")):
+        monitor.record(score, "ham")
+
+    metrics = monitor.get_metrics()
+    assert [bucket["count"] for bucket in metrics["score_buckets"]] == [0, 1, 0, 0, 0, 0, 0, 0, 0, 2]
+    assert metrics["samples_in_window"] == 3
+    assert metrics["rejected_scores"] == metrics["rejected_scores_since_start"] == 2
+
+    monitor.configure_artifact_baseline(
+        None, model_version="fixture-reload", artifact_sha256=None, calibrated=False, ensemble_configured=False
+    )
+    metrics = monitor.get_metrics()
+    assert sum(bucket["count"] for bucket in metrics["score_buckets"]) == 0
+    assert metrics["rejected_scores"] == 0
+    assert metrics["rejected_scores_since_start"] == 2

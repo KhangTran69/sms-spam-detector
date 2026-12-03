@@ -28,7 +28,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.blocking import run_blocking
 from api.donations import RETENTION_DAYS, DonationConflict, create_donation, delete_donation
-from api.ops_metrics import ROUTE_GROUPS, operations_monitor
+from api.ops_metrics import REQUEST_OUTCOMES, ROUTE_GROUPS
 from api.rate_limiter import RateLimiterUnavailable, RedisRateLimiter, UnavailableRateLimiter
 from api.request_boundary import valid_operator_token
 from api.schemas import (
@@ -60,23 +60,6 @@ def _state() -> ModuleType:
 def _prometheus_label(value: str) -> str:
     """Escape a label value for the Prometheus text exposition format."""
     return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-
-
-def _served_model_version() -> str | None:
-    """Version of the currently served model, or None when the artifact is unusable.
-
-    Prefers the already-loaded bundle so a Prometheus scrape never forces a lazy
-    model load, and swallows any artifact-load failure (telemetry must never 500
-    even when a corrupt artifact raises an exception the app does not map).
-    """
-    state = _state()
-    if state._model is not None:
-        return state._model_version(state._model)
-    try:
-        model = state.get_model()
-    except Exception:
-        return None
-    return state._model_version(model)
 
 
 def _record_linear_monitor(model: ModelBundle, analyses: Iterable[dict[str, Any]]) -> None:
@@ -199,7 +182,7 @@ def get_distribution_metrics(request: Request, response: Response) -> dict[str, 
 def get_operations_metrics(request: Request, response: Response) -> dict[str, Any]:
     _authorize_metrics(request)
     response.headers["Cache-Control"] = "no-store"
-    return operations_monitor.snapshot()
+    return _state().operations_monitor.snapshot()
 
 
 @router.get("/metrics", include_in_schema=False, summary="Prometheus text exposition (content-free)")
@@ -210,8 +193,15 @@ def prometheus_metrics(request: Request) -> Response:
     identity ever appears here.
     """
     _authorize_metrics(request)
-    ops = operations_monitor.snapshot()
-    monitor = _state().default_monitor.get_metrics()
+    state = _state()
+    ops = state.operations_monitor.snapshot()
+    prediction_monitor = state.default_monitor
+    # Read the cached model and its window together. Summarize outside the
+    # publication lock so an operator scrape cannot delay a model switch.
+    with state._model_monitor_lock:
+        model_version = state._model_version(state._model)
+        window = prediction_monitor.snapshot_window()
+    monitor = prediction_monitor.get_metrics(window)
     drift = monitor.get("drift", {}).get("drift_status", "no_baseline_configured")
     p95 = ops.get("latency_p95_ms") or 0.0
     p50 = ops.get("latency_p50_ms") or 0.0
@@ -231,13 +221,36 @@ def prometheus_metrics(request: Request) -> Response:
         "# HELP smsd_spam_ratio Share of spam predictions in the drift window.",
         "# TYPE smsd_spam_ratio gauge",
         f"smsd_spam_ratio {monitor['spam_ratio']}",
-        "# HELP smsd_rejected_scores Non-finite scores refused before entering the drift window.",
-        "# TYPE smsd_rejected_scores counter",
-        f"smsd_rejected_scores {monitor.get('rejected_scores', 0)}",
+        "# HELP smsd_rejected_scores Invalid scores refused since the active window was initialized.",
+        "# TYPE smsd_rejected_scores gauge",
+        f"smsd_rejected_scores {monitor['rejected_scores']}",
+        "# HELP smsd_invalid_prediction_scores_total Invalid scores refused by this process.",
+        "# TYPE smsd_invalid_prediction_scores_total counter",
+        f"smsd_invalid_prediction_scores_total {monitor['rejected_scores_since_start']}",
         "# HELP smsd_drift_status Score-distribution drift state (1 marks the state label).",
         "# TYPE smsd_drift_status gauge",
         f'smsd_drift_status{{status="{drift}"}} 1',
+        "# HELP smsd_active_writes Number of admitted writes currently running.",
+        "# TYPE smsd_active_writes gauge",
+        f"smsd_active_writes {ops['active_writes']}",
+        "# HELP smsd_peak_active_writes Peak number of admitted writes since process start.",
+        "# TYPE smsd_peak_active_writes gauge",
+        f"smsd_peak_active_writes {ops['peak_active_writes']}",
+        "# HELP smsd_score_window_bucket Linear scores in each noncumulative rolling-window bucket.",
+        "# TYPE smsd_score_window_bucket gauge",
     ]
+    for bucket in monitor["score_buckets"]:
+        lines.append(
+            f'smsd_score_window_bucket{{lower="{bucket["lower"]:.1f}",upper="{bucket["upper"]:.1f}"}} {bucket["count"]}'
+        )
+    lines.extend(
+        (
+            "# HELP smsd_request_outcomes_total HTTP requests by fixed completion outcome.",
+            "# TYPE smsd_request_outcomes_total counter",
+        )
+    )
+    for outcome in REQUEST_OUTCOMES:
+        lines.append(f'smsd_request_outcomes_total{{outcome="{outcome}"}} {ops["outcomes"].get(outcome, 0)}')
     lines.append("# HELP smsd_route_requests_total HTTP requests observed by this process per route group.")
     lines.append("# TYPE smsd_route_requests_total counter")
     route_counts = ops.get("route_groups", {})
@@ -248,7 +261,6 @@ def prometheus_metrics(request: Request) -> Response:
     status_counts = ops.get("status_classes", {})
     for status_class in ("2xx", "3xx", "4xx", "5xx", "other"):
         lines.append(f'smsd_status_responses_total{{class="{status_class}"}} {status_counts.get(status_class, 0)}')
-    model_version = _served_model_version()
     lines.append("# HELP smsd_model_info Served model artifact version (1 marks the current label).")
     lines.append("# TYPE smsd_model_info gauge")
     version = _prometheus_label(model_version) if model_version is not None else "unknown"
@@ -362,7 +374,7 @@ def submit_feedback(request: FeedbackRequest) -> FeedbackResponse:
     except OSError as exc:
         _state().logger.error("Could not save anonymous feedback (%s)", type(exc).__name__)
         raise StarletteHTTPException(status_code=503, detail="Feedback is temporarily unavailable.") from exc
-    operations_monitor.record_feedback()
+    _state().operations_monitor.record_feedback()
     return FeedbackResponse(
         status="received",
         report_id=report_id,

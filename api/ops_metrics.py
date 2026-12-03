@@ -7,7 +7,25 @@ import threading
 from collections import Counter, deque
 from typing import Any
 
-ROUTE_GROUPS: tuple[str, ...] = ("prediction", "feedback", "donation", "metrics", "status", "static", "other")
+ROUTE_GROUPS: tuple[str, ...] = (
+    "prediction",
+    "feedback",
+    "donation",
+    "metrics",
+    "status",
+    "static",
+    "other",
+    "operator",
+)
+REQUEST_OUTCOMES = (
+    "service_busy",
+    "rate_limiter_unavailable",
+    "rate_limited",
+    "request_timeout",
+    "model_unavailable",
+    "internal_error",
+    "other",
+)
 
 
 def _route_group(path: str) -> str:
@@ -22,6 +40,8 @@ def _route_group(path: str) -> str:
         return ROUTE_GROUPS[3]
     if canonical in {"/health", "/ready", "/model-info"}:
         return ROUTE_GROUPS[4]
+    if canonical == "/admin/reload-model":
+        return "operator"
     if canonical.startswith("/static/") or canonical in {"/", "/sw.js", "/manifest.webmanifest"}:
         return ROUTE_GROUPS[5]
     return ROUTE_GROUPS[6]
@@ -64,7 +84,7 @@ class OperationsMonitor:
         duration = float(latency_ms)
         if not math.isfinite(duration) or duration < 0:
             duration = 0.0
-        if outcome not in {"service_busy", "rate_limiter_unavailable", "rate_limited", "request_timeout"}:
+        if outcome not in REQUEST_OUTCOMES:
             outcome = "other"
         with self._lock:
             self._outcomes[outcome] += 1

@@ -834,6 +834,50 @@ def test_prometheus_metrics_survive_a_missing_model(missing_model_client):
     assert 'smsd_model_info{version="unknown"} 1' in response.text
 
 
+def test_prometheus_scrape_does_not_trigger_a_cold_model_load(missing_model_client, monkeypatch):
+    def unexpected_load():
+        pytest.fail("scrapes must leave a cold model unloaded")
+
+    monkeypatch.setattr(api_main, "get_model", unexpected_load)
+    response = missing_model_client.get("/metrics")
+    assert response.status_code == 200
+    assert 'smsd_model_info{version="unknown"} 1' in response.text
+    assert not missing_model_client.get("/health").json()["model_loaded"]
+
+
+def test_prometheus_window_stays_with_its_model_during_reload(client, monkeypatch):
+    monitor = PredictionMonitor()
+    monitor.record(0.95, "spam")
+    summarize = monitor.get_metrics
+    summarizing = threading.Event()
+    release_summary = threading.Event()
+
+    def pause_summary(window=None):
+        summarizing.set()
+        assert release_summary.wait(timeout=5)
+        return summarize(window)
+
+    replacement = make_bundle(version="replacement-fixture")
+    monkeypatch.setattr(api_main, "default_monitor", monitor)
+    monkeypatch.setattr(api_main, "load_model", lambda: replacement)
+    monkeypatch.setattr(api_main, "MONITOR_BASELINE_PATH", None)
+    monkeypatch.setattr(monitor, "get_metrics", pause_summary)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        scrape = executor.submit(client.get, "/metrics")
+        try:
+            assert summarizing.wait(timeout=5)
+            assert api_main.reload_model() == replacement.version
+        finally:
+            release_summary.set()
+        previous = scrape.result(timeout=5).text
+
+    assert 'smsd_model_info{version="test-bundle-1.0"} 1' in previous
+    assert 'smsd_score_window_bucket{lower="0.9",upper="1.0"} 1' in previous
+    current = client.get("/metrics").text
+    assert 'smsd_model_info{version="replacement-fixture"} 1' in current
+    assert 'smsd_score_window_bucket{lower="0.9",upper="1.0"} 0' in current
+
+
 def test_prometheus_metrics_survive_a_corrupt_artifact(corrupt_model_client):
     """A scrape must never 500 when the artifact is corrupt, even if the
     loader raises an exception the app's handlers do not map."""
@@ -1398,6 +1442,43 @@ def test_readiness_rejects_unavailable_shared_limiter(client, monkeypatch):
     failed = client.get("/ready")
     assert failed.status_code == 503
     assert failed.json()["error"]["code"] == "rate_limiter_unavailable"
+
+
+def test_operator_metrics_track_readiness_failures_and_binned_scores(client, monkeypatch):
+    from api.ops_metrics import OperationsMonitor
+    from api.rate_limiter import UnavailableRateLimiter
+
+    limiter = api_main.RATE_LIMITER
+    token = "fictional-operator-token-32-characters"
+    monkeypatch.setattr(api_main, "SMSD_ENV", "production")
+    monkeypatch.setattr(api_main, "METRICS_TOKEN", token)
+    monkeypatch.setattr(api_main, "operations_monitor", OperationsMonitor())
+    monkeypatch.setattr(api_main, "default_monitor", PredictionMonitor())
+    assert client.post("/v1/predict", json={"message": "Fictional score fixture"}).status_code == 200
+
+    monkeypatch.setattr(api_main, "RATE_LIMITER", UnavailableRateLimiter())
+    assert_error_schema(client.get("/ready"), 503, "rate_limiter_unavailable")
+
+    def missing_model():
+        raise FileNotFoundError("fictional-private-model-path")
+
+    monkeypatch.setattr(api_main, "RATE_LIMITER", limiter)
+    monkeypatch.setattr(api_main, "get_model", missing_model)
+    assert_error_schema(client.get("/v1/ready"), 503, "model_unavailable")
+
+    headers = {"X-SMSD-Metrics-Token": token}
+    scrape = client.get("/metrics", headers=headers)
+    assert scrape.status_code == 200 and scrape.headers["cache-control"] == "no-store"
+    assert 'smsd_status_responses_total{class="5xx"} 2' in scrape.text
+    assert 'smsd_route_requests_total{route_group="prediction"} 1' in scrape.text
+    assert 'smsd_request_outcomes_total{outcome="rate_limiter_unavailable"} 1' in scrape.text
+    assert 'smsd_request_outcomes_total{outcome="model_unavailable"} 1' in scrape.text
+    assert 'smsd_score_window_bucket{lower="0.9",upper="1.0"} 1' in scrape.text
+    assert "smsd_peak_active_writes 1" in scrape.text
+    assert all(value not in scrape.text for value in (token, "fictional-private-model-path", "Fictional score"))
+
+    operations = client.get("/v1/metrics/operations", headers=headers).json()
+    assert operations["outcomes"]["rate_limiter_unavailable"] == operations["outcomes"]["model_unavailable"] == 1
 
 
 def test_strict_redis_readiness_detects_runtime_failure_and_recovery(client, monkeypatch):

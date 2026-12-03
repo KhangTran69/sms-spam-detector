@@ -311,14 +311,19 @@ split. This record is a diagnostic, not evidence of independence.
 ## Synthetic formatting robustness diagnostic
 
 Run `python -m src.robustness_audit --model models/ci-smoke.pkl` after training
-or selecting a trusted local fixture artifact. The command reads only the
-tracked synthetic holdout. It pairs each row with predefined formatting changes,
-keeps the stored decision threshold fixed, and reports class counts, aggregate
-FP/FN changes, new and corrected errors, changed rows and prediction flips.
-Artifact and corpus digests bind the report. No SMS text or row-level scores
-are emitted. CI runs this diagnostic on its synthetic smoke model; no error
-rate from this exercise is a real-data acceptance gate or an estimate of field
-performance. Never use its results to retune a frozen test threshold.
+or selecting a trusted local fixture artifact. The command verifies the SHA-256
+of the tracked synthetic holdout before parsing it. It pairs each row with
+predefined formatting changes and uses the stored decision threshold. The report
+includes class support, false positives and false negatives, new and corrected
+errors, changed rows, and prediction flips. The `by_category` and `by_language`
+sections break down the same paired results. Language codes use `en` (English),
+`tl` (Filipino), and `tl-en` (Taglish).
+
+Pass `--include-hard-negatives` to add a separate report for the pinned
+35-row legitimate challenge set, including OTP and government notices. Support
+in that set measures legitimate-message false positives. Artifact and fixture
+digests identify the inputs. The report contains aggregate counts only, and
+performance claims and threshold decisions require the registered evidence.
 
 The overlap report also records within-corpus normalized duplicate excess,
 conflicting-label keys and conflicting-label row pairs, plus distinct
