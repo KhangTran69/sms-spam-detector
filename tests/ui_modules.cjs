@@ -364,7 +364,9 @@ async function main() {
       setModelReadiness: (value) => timeoutStatuses.push(['model', value]),
       hideOfflineBanner() {}, showOfflineBanner() {}, timeoutMs: 5,
     });
+    const before = activeRequestCount();
     await assert.rejects(api.requestJson('/model-info'), (error) => error.timeout === true);
+    assert.equal(activeRequestCount(), before, 'timeout before headers releases shell-update admission');
   } finally {
     globalThis.fetch = previousFetch;
     if (previousWindow === undefined) delete globalThis.window;
@@ -404,10 +406,47 @@ async function main() {
     await assert.rejects(api.requestJson('/ready'), (error) => error.code === 'model_unavailable');
     assert.deepEqual(outageStatuses, [['api', true], ['model', false]]);
     outageStatuses.length = 0;
-    nextResponse = new Response(JSON.stringify({ status: 'ready', model_loaded: true }),
+    nextResponse = new Response(JSON.stringify({ status: 'ready', model_loaded: true, model_version: 'fixture' }),
       { status: 200, headers: { 'Content-Type': 'application/json' } });
     await api.requestJson('/ready');
     assert.deepEqual(outageStatuses, [['api', true], ['model', true]], 'readiness recovers on success');
+    outageStatuses.length = 0;
+    nextResponse = new Response(JSON.stringify({ status: 'ready', model_loaded: false, model_version: 'fixture' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } });
+    await assert.rejects(api.requestJson('/ready'), (error) => error.staleShell === true);
+    assert.deepEqual(outageStatuses, [['api', true], ['model', 'unknown']]);
+    outageStatuses.length = 0;
+    nextResponse = new Response('<html>Fictional gateway page</html>', { status: 200 });
+    await assert.rejects(api.requestJson('/ready'), (error) => error.staleShell === true);
+    assert.deepEqual(outageStatuses, [['api', true], ['model', 'unknown']]);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+
+  // Network failure and caller cancellation before headers must not keep an
+  // otherwise idle tab permanently in the in-flight state.
+  globalThis.window = { navigator: { onLine: false } };
+  try {
+    const api = createApiClient({
+      translate: (key) => key,
+      setApiAvailability: () => true, setModelReadiness() {},
+      hideOfflineBanner() {}, showOfflineBanner() {},
+    });
+    const before = activeRequestCount();
+    globalThis.fetch = async () => { throw new TypeError('fictional network failure'); };
+    await assert.rejects(api.requestJson('/ready'), (error) => error.apiUnavailable === true);
+    assert.equal(activeRequestCount(), before);
+    const controller = new AbortController();
+    globalThis.fetch = (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+    });
+    const pending = api.requestJson('/ready', { signal: controller.signal });
+    assert.equal(activeRequestCount(), before + 1);
+    controller.abort();
+    await assert.rejects(pending, (error) => error.aborted === true);
+    assert.equal(activeRequestCount(), before);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousWindow === undefined) delete globalThis.window;

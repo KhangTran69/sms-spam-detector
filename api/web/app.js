@@ -1,11 +1,11 @@
-import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui25-review-focus-20261202";
-import { createShellUpdates } from "./shell-updates.js?v=ui25-review-focus-20261202";
-import { I18N } from "./i18n.js?v=ui25-review-focus-20261202";
-import { buildPrivacyReview, clearPrivacyReview } from "./privacy-preview.js?v=ui25-review-focus-20261202";
-import { createHistoryStore } from "./history-store.js?v=ui25-review-focus-20261202";
-import { createConnectionStatus } from "./connection-status.js?v=ui25-review-focus-20261202";
-import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui25-review-focus-20261202";
-import { EXAMPLES } from "./demo-examples.js?v=ui25-review-focus-20261202";
+import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui26-request-recovery-20261204";
+import { createShellUpdates } from "./shell-updates.js?v=ui26-request-recovery-20261204";
+import { I18N } from "./i18n.js?v=ui26-request-recovery-20261204";
+import { buildPrivacyReview, clearPrivacyReview } from "./privacy-preview.js?v=ui26-request-recovery-20261204";
+import { createHistoryStore } from "./history-store.js?v=ui26-request-recovery-20261204";
+import { createConnectionStatus } from "./connection-status.js?v=ui26-request-recovery-20261204";
+import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui26-request-recovery-20261204";
+import { EXAMPLES } from "./demo-examples.js?v=ui26-request-recovery-20261204";
 
 /* PH SMS Scam Detector — UI logic (no build step, vanilla JS). */
 "use strict";

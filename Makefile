@@ -35,7 +35,7 @@
 #   make check-program-status verify the program gate index against PROGRAM_18M.md
 #   make g1b-status          report the nine pending G1b decision fields
 #   make check-g1b          refuse until the G1b slate is signed and applied
-#   make apply-g1b          write a completed candidate plan to build/
+#   make apply-g1b DECISIONS=... TEMPLATE=... OUTPUT=...  write a new private candidate draft
 #   make rehearse-backup     run the timed synthetic backup/recovery drill
 
 PYTHON ?= .venv/bin/python
@@ -117,7 +117,8 @@ check-g1b:
 	$(PYTHON) scripts/check_g1b_decisions.py --require-complete
 
 apply-g1b:
-	$(PYTHON) scripts/check_g1b_decisions.py --apply build/g1b-completed-plan.json
+	@test -n "$(DECISIONS)" && test -n "$(TEMPLATE)" && test -n "$(OUTPUT)" || (echo "Set DECISIONS, TEMPLATE and OUTPUT to private paths."; exit 2)
+	$(PYTHON) scripts/check_g1b_decisions.py --decisions "$(DECISIONS)" --template "$(TEMPLATE)" --apply "$(OUTPUT)"
 
 rehearse-backup:
 	$(PYTHON) -m scripts.rehearse_donation_recovery

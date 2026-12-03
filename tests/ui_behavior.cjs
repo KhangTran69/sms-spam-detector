@@ -385,7 +385,7 @@ run('lang = "en"');
   try { await run('offlineFailure'); } catch { /* expected unreachable API */ }
   assert.equal(run('$ ("offline-banner").classList.contains("hidden")'), false,
     'the offline banner appears when the browser is offline and the API cannot be reached');
-  run('fetch = async () => ({ok:true, status:200, async json(){ return {}; }}); var localApiResponse = apiClient.requestJson("/ready");');
+  run('fetch = async () => ({ok:true, status:200, async json(){ return {status:"ready",model_loaded:true,model_version:"fictional-ui-fixture"}; }}); var localApiResponse = apiClient.requestJson("/ready");');
   await run('localApiResponse');
   assert.equal(run('$ ("offline-banner").classList.contains("hidden")'), true,
     'a reachable local API clears a misleading general-internet offline banner');

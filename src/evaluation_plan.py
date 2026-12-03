@@ -15,6 +15,15 @@ class PlanReadError(ValueError):
     """A fixed blocker code for unreadable or invalid plan metadata."""
 
 
+def _unique_plan_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate evaluation plan field")
+        result[key] = value
+    return result
+
+
 def read_evaluation_plan(path: str | Path, *, max_bytes: int | None = None) -> tuple[dict[str, Any], bytes]:
     """Read the selected plan and retain its exact bytes for evaluator provenance."""
     try:
@@ -28,10 +37,10 @@ def read_evaluation_plan(path: str | Path, *, max_bytes: int | None = None) -> t
     if max_bytes is not None and len(raw) > max_bytes:
         raise PlanReadError("evaluation_plan_metadata_too_large")
     try:
-        plan = json.loads(raw.decode("utf-8"))
+        plan = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_plan_keys)
     except (ValueError, RecursionError):
         raise PlanReadError("evaluation_plan_unavailable") from None
-    if not isinstance(plan, dict) or plan.get("schema_version") != 2:
+    if not isinstance(plan, dict) or type(plan.get("schema_version")) is not int or plan["schema_version"] != 2:
         raise PlanReadError("evaluation_plan_invalid")
     return plan, raw
 
