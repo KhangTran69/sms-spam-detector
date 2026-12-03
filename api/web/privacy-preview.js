@@ -5,6 +5,7 @@ const PRIVACY_PLACEHOLDERS = {
   code: "[CODE]",
   reference: "[REFERENCE]",
 };
+const reviewTriggers = new WeakMap();
 
 export function detectSensitiveSpans(message) {
   const found = [];
@@ -62,12 +63,17 @@ export function applyPrivacyMasks(message, spans) {
   return output;
 }
 
-export function buildPrivacyReview(container, initialText, onConfirm, translate) {
+export function buildPrivacyReview(container, initialText, onConfirm, translate, {
+  trigger, maxLength, applyOnly = false, singleLine = false,
+}) {
   container.replaceChildren();
   container.classList.remove("hidden");
+  reviewTriggers.set(container, trigger);
+  trigger.setAttribute("aria-expanded", "true");
   const heading = document.createElement("h3");
   heading.textContent = translate("privacy.title");
   const help = document.createElement("p");
+  help.id = `${container.id}-help`;
   help.className = "hint";
   help.textContent = translate("privacy.help");
   const editLabel = document.createElement("label");
@@ -75,7 +81,12 @@ export function buildPrivacyReview(container, initialText, onConfirm, translate)
   const draft = document.createElement("textarea");
   draft.rows = 5;
   draft.value = initialText;
-  draft.setAttribute("aria-label", translate("privacy.edit"));
+  const validation = document.createElement("p");
+  validation.id = `${container.id}-validation`;
+  validation.className = "hint privacy-warning";
+  validation.setAttribute("role", "status");
+  validation.setAttribute("aria-atomic", "true");
+  draft.setAttribute("aria-describedby", `${help.id} ${validation.id}`);
   editLabel.append(draft);
   const suggestionHeading = document.createElement("h4");
   suggestionHeading.textContent = translate("privacy.detected");
@@ -105,7 +116,7 @@ export function buildPrivacyReview(container, initialText, onConfirm, translate)
   manualStatus.setAttribute("role", "status");
   manualRow.append(manualTypeLabel, manualButton, manualStatus);
   const outputLabel = document.createElement("label");
-  outputLabel.textContent = translate("privacy.maskedPreview");
+  outputLabel.textContent = translate(applyOnly ? "privacy.applyPreview" : "privacy.maskedPreview");
   const output = document.createElement("textarea");
   output.rows = 5;
   output.readOnly = true;
@@ -122,9 +133,9 @@ export function buildPrivacyReview(container, initialText, onConfirm, translate)
   const accept = document.createElement("button");
   accept.type = "button";
   accept.className = "btn primary";
-  accept.textContent = translate("privacy.accept");
+  accept.textContent = translate(applyOnly ? "privacy.apply" : "privacy.accept");
   actions.append(cancel, accept);
-  container.append(heading, help, editLabel, suggestionHeading, suggestions, none, manualRow, outputLabel, warning, actions);
+  container.append(heading, help, editLabel, validation, suggestionHeading, suggestions, none, manualRow, outputLabel, warning, actions);
 
   let detected = detectSensitiveSpans(draft.value);
   let selected = new Set(detected.map((_, index) => index));
@@ -155,6 +166,17 @@ export function buildPrivacyReview(container, initialText, onConfirm, translate)
   };
   const updateOutput = () => {
     output.value = applyPrivacyMasks(draft.value, chosenSpans()).trim();
+    let error = "";
+    if (singleLine && /[\r\n]/.test(draft.value)) error = translate("privacy.error.oneLine");
+    else if (!output.value) error = translate("privacy.error.empty");
+    else {
+      const length = Array.from(output.value).length;
+      if (length > maxLength) error = translate("privacy.error.tooLong", { n: length });
+    }
+    if (validation.textContent !== error) validation.textContent = error;
+    if (error) draft.setAttribute("aria-invalid", "true");
+    else draft.removeAttribute("aria-invalid");
+    accept.disabled = Boolean(error);
   };
   draft.addEventListener("input", () => {
     detected = detectSensitiveSpans(draft.value);
@@ -174,24 +196,34 @@ export function buildPrivacyReview(container, initialText, onConfirm, translate)
     manualStatus.textContent = translate("privacy.selectionAdded");
     updateOutput();
   });
-  const dispose = () => {
-    container.replaceChildren();
-    container.classList.add("hidden");
+  const dispose = () => clearPrivacyReview(container, { returnFocus: true });
+  container.onkeydown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dispose();
+    }
   };
   cancel.addEventListener("click", dispose);
   accept.addEventListener("click", () => {
-    const spans = normalizePrivacySpans(chosenSpans());
-    const text = applyPrivacyMasks(draft.value, spans).trim();
+    updateOutput();
+    if (accept.disabled) return;
+    const text = output.value;
+    const masked = chosenSpans().length > 0;
     dispose();
-    onConfirm({ text, masked: spans.length > 0 });
+    onConfirm({ text, masked });
   });
   render();
   draft.focus();
 }
 
-export function clearPrivacyReview(container) {
-  if (container) {
-    container.replaceChildren();
-    container.classList.add("hidden");
-  }
+export function clearPrivacyReview(container, { returnFocus = false } = {}) {
+  if (!container) return;
+  const trigger = reviewTriggers.get(container);
+  container.replaceChildren();
+  container.classList.add("hidden");
+  container.onkeydown = null;
+  reviewTriggers.delete(container);
+  if (!trigger) return;
+  trigger.setAttribute("aria-expanded", "false");
+  if (returnFocus) trigger.focus();
 }

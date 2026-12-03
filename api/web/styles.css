@@ -76,6 +76,7 @@ main:focus { outline: none; }
 .example-chip:focus-visible,
 .history-list li:focus-visible,
 .batch-table tbody tr:focus-visible,
+.verdict-title:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
@@ -380,7 +381,7 @@ textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* ---------- Verdict ---------- */
 .verdict { display: flex; align-items: flex-start; gap: 16px; border-left: var(--rule-heavy) solid var(--muted); padding: 4px 0 4px 16px; flex-wrap: wrap; }
 .verdict-text { flex: 1; min-width: 220px; }
-.verdict-title { font-family: var(--font-display); font-weight: 800; font-stretch: 78%; font-size: 30px; line-height: 1.05; color: var(--ink); }
+.card .verdict-title { margin: 0; font-family: var(--font-display); font-weight: 800; font-stretch: 78%; font-size: 30px; line-height: 1.05; color: var(--ink); }
 .verdict-sub { color: var(--muted); font-size: 14.5px; font-family: var(--font-display); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .verdict-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .verdict.spam { border-left-color: var(--red); }
@@ -723,7 +724,7 @@ mark.sig {
   .compare-metadata dd { text-align: left; margin-bottom: 8px; }
   .compare-results .btn, .compare-input-card .btn { min-height: 44px; }
   .guidance-copy-row .btn { min-height: 44px; }
-  .verdict-title { font-size: 24px; }
+  .card .verdict-title { font-size: 24px; }
   .header-inner { justify-content: center; text-align: center; }
   .header-controls { margin-left: 0; }
   .tabs { margin: 0 auto; }

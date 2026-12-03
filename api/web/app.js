@@ -1,11 +1,11 @@
-import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui24-shell-control-20261129";
-import { createShellUpdates } from "./shell-updates.js?v=ui24-shell-control-20261129";
-import { I18N } from "./i18n.js?v=ui24-shell-control-20261129";
-import { buildPrivacyReview, clearPrivacyReview } from "./privacy-preview.js?v=ui24-shell-control-20261129";
-import { createHistoryStore } from "./history-store.js?v=ui24-shell-control-20261129";
-import { createConnectionStatus } from "./connection-status.js?v=ui24-shell-control-20261129";
-import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui24-shell-control-20261129";
-import { EXAMPLES } from "./demo-examples.js?v=ui24-shell-control-20261129";
+import { API, activeRequestCount, createApiClient } from "./api-client.js?v=ui25-review-focus-20261202";
+import { createShellUpdates } from "./shell-updates.js?v=ui25-review-focus-20261202";
+import { I18N } from "./i18n.js?v=ui25-review-focus-20261202";
+import { buildPrivacyReview, clearPrivacyReview } from "./privacy-preview.js?v=ui25-review-focus-20261202";
+import { createHistoryStore } from "./history-store.js?v=ui25-review-focus-20261202";
+import { createConnectionStatus } from "./connection-status.js?v=ui25-review-focus-20261202";
+import { createResultFormatting, normalizeModelInfo } from "./result-format.js?v=ui25-review-focus-20261202";
+import { EXAMPLES } from "./demo-examples.js?v=ui25-review-focus-20261202";
 
 /* PH SMS Scam Detector — UI logic (no build step, vanilla JS). */
 "use strict";
@@ -116,8 +116,10 @@ function setLanguage(nextLang) {
   clearPrivacyReview($("compare-review-b"));
   clearBatchPrivacyReview();
   $("batch-review-status").textContent = "";
+  $("compare-review-status").textContent = "";
   $("example-status").textContent = t("examples.note");
   $("copy-status").textContent = "";
+  $("analysis-status").textContent = "";
   $("feedback-status").textContent = "";
   $("csv-status").textContent = "";
   $("history-status").textContent = "";
@@ -857,7 +859,7 @@ async function copySummary() {
   status.textContent = copied ? t("copy.done") : t("copy.fail");
 }
 
-function renderAnalysis(analysis, { save = true } = {}) {
+function renderAnalysis(analysis, { save = true, announce = false } = {}) {
   $("result").classList.remove("hidden");
   renderVerdict(analysis);
   renderMeter(analysis);
@@ -879,6 +881,9 @@ function renderAnalysis(analysis, { save = true } = {}) {
     $("feedback-label").value = analysis.prediction === "spam" ? "ham" : "spam";
   }
   if (save) addHistory(analysis);
+  if (announce) {
+    $("analysis-status").textContent = t("result.ready", { verdict: bandTitle(bandOf(analysis)) });
+  }
 }
 
 async function submitFeedback(event) {
@@ -1006,10 +1011,12 @@ function miniMeter(probability, band = bandFromProbability(probability)) {
 }
 
 function openSavedEntry(entry) {
-  $("message-input").value = entry.message;
+  const input = $("message-input");
+  input.value = entry.message;
   updateCharCount();
   switchTab("check");
-  runCheck({ save: false, masked: entry.masked_input === true });
+  input.focus();
+  runCheck({ save: false, masked: entry.masked_input === true, focusFrom: input });
 }
 
 function renderHistory() {
@@ -1112,6 +1119,7 @@ function invalidateSingle() {
   }
   window.currentAnalysis = null;
   $("result").classList.add("hidden");
+  $("analysis-status").textContent = "";
   $("highlighted").replaceChildren();
   $("signals").replaceChildren();
   $("tips").replaceChildren();
@@ -1149,7 +1157,7 @@ function updateCharCount() {
   $("char-count").textContent = `${Array.from($("message-input").value).length} / ${MAX_MESSAGE_LENGTH}`;
 }
 
-async function runCheck({ save = true, masked = false } = {}) {
+async function runCheck({ save = true, masked = false, focusFrom = null } = {}) {
   invalidateSingle();
   const revision = singleRevision;
   const input = $("message-input");
@@ -1173,7 +1181,9 @@ async function runCheck({ save = true, masked = false } = {}) {
     const analysis = await apiClient.postJson(API.analyze, { message }, { signal: controller.signal });
     if (revision !== singleRevision) return;
     analysis.masked_input = masked;
-    renderAnalysis(analysis, { save });
+    const moveFocus = focusFrom && document.activeElement === focusFrom;
+    renderAnalysis(analysis, { save, announce: !moveFocus });
+    if (moveFocus) $("verdict-title").focus();
   } catch (failure) {
     if (revision === singleRevision && !(failure && failure.aborted)) {
       showBanner(banner, describeError(failure));
@@ -1187,8 +1197,15 @@ async function runCheck({ save = true, masked = false } = {}) {
 }
 
 /* ---------- Batch flow ---------- */
+function batchEntries(lines) {
+  return lines.flatMap((line, index) => {
+    const message = line.trim();
+    return message ? [{ message, index }] : [];
+  });
+}
+
 function parseBatchInput() {
-  return $("batch-input").value.split("\n").map((line) => line.trim()).filter(Boolean);
+  return batchEntries($("batch-input").value.split("\n")).map((entry) => entry.message);
 }
 
 function updateBatchCount() {
@@ -1204,14 +1221,15 @@ function clearBatchPrivacyReview() {
   const container = $("batch-privacy-review");
   container.replaceChildren();
   container.classList.add("hidden");
+  $("btn-batch-review").setAttribute("aria-expanded", "false");
 }
 
-function renderBatchPrivacyReview() {
+function renderBatchPrivacyReview(messages) {
   const container = $("batch-privacy-review");
-  const messages = parseBatchInput();
   container.replaceChildren();
-  container.classList.toggle("hidden", messages.length === 0);
-  messages.forEach((message, index) => {
+  container.classList.remove("hidden");
+  $("btn-batch-review").setAttribute("aria-expanded", "true");
+  messages.forEach((_, index) => {
     const entry = document.createElement("section");
     entry.className = "batch-review-entry";
     const heading = document.createElement("h3");
@@ -1220,25 +1238,36 @@ function renderBatchPrivacyReview() {
     status.className = "hint";
     status.textContent = batchMaskedIndices.has(index) ? t("privacy.batchMasked") : t("privacy.batchUnmasked");
     const review = document.createElement("div");
+    review.id = `batch-privacy-entry-${index + 1}`;
     review.className = "privacy-review hidden";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn secondary";
     button.textContent = t("privacy.reviewBatchEntry", { n: index + 1 });
+    button.setAttribute("aria-controls", review.id);
+    button.setAttribute("aria-expanded", "false");
     button.addEventListener("click", () => {
+      if (button.getAttribute("aria-expanded") === "true") {
+        clearPrivacyReview(review, { returnFocus: true });
+        return;
+      }
+      const message = parseBatchInput()[index];
+      if (!message) return;
       buildPrivacyReview(review, message, ({ text, masked }) => {
-        const updated = parseBatchInput();
-        if (index >= updated.length) return;
-        updated[index] = text;
-        $("batch-input").value = updated.join("\n");
+        const input = $("batch-input");
+        const lines = input.value.split("\n");
+        const row = batchEntries(lines)[index];
+        if (!row || row.message !== message) return;
+        lines[row.index] = text;
+        input.value = lines.join("\n");
         invalidateBatch();
         updateBatchCount();
         if (masked) batchMaskedIndices.add(index);
-        else batchMaskedIndices.delete(index);
-        renderBatchPrivacyReview();
+        else if (text !== message) batchMaskedIndices.delete(index);
+        status.textContent = batchMaskedIndices.has(index) ? t("privacy.batchMasked") : t("privacy.batchUnmasked");
         const announcement = $("batch-review-status");
         announcement.textContent = t("privacy.batchApplied", { n: index + 1 });
-      }, t);
+      }, t, { trigger: button, maxLength: MAX_MESSAGE_LENGTH, applyOnly: true, singleLine: true });
     });
     entry.append(heading, status, button, review);
     container.append(entry);
@@ -1346,6 +1375,7 @@ function openBatchResult(analysis) {
   updateCharCount();
   switchTab("check");
   renderAnalysis(analysis, { save: false });
+  $("verdict-title").focus();
 }
 
 function renderBatch(results) {
@@ -1452,6 +1482,7 @@ function invalidateComparison({ preserveError = false } = {}) {
   $("compare-results").classList.add("hidden");
   $("compare-empty").classList.remove("hidden");
   $("compare-summary").textContent = "";
+  $("compare-review-status").textContent = "";
   $("compare-result-cards").replaceChildren();
   $("compare-signal-differences").replaceChildren();
   $("compare-copy-status").textContent = "";
@@ -1684,7 +1715,13 @@ function initComparison() {
       clearPrivacyReview($(`compare-review-${side}`));
       updateCompareCount(side);
     });
-    $(`btn-compare-review-${side}`).addEventListener("click", () => {
+    const trigger = $(`btn-compare-review-${side}`);
+    const review = $(`compare-review-${side}`);
+    trigger.addEventListener("click", () => {
+      if (trigger.getAttribute("aria-expanded") === "true") {
+        clearPrivacyReview(review, { returnFocus: true });
+        return;
+      }
       const input = $(`compare-message-${side}`);
       const message = input.value.trim();
       if (!message) {
@@ -1699,11 +1736,13 @@ function initComparison() {
         return;
       }
       invalidateComparison();
-      buildPrivacyReview($(`compare-review-${side}`), message, ({ text, masked }) => {
+      buildPrivacyReview(review, message, ({ text, masked }) => {
         input.value = text;
-        compareMaskedInputs[side === "a" ? 0 : 1] = masked;
+        const index = side === "a" ? 0 : 1;
+        compareMaskedInputs[index] = masked || (text === message && compareMaskedInputs[index]);
         updateCompareCount(side);
-      }, t);
+        $("compare-review-status").textContent = t("privacy.compareApplied", { side: side.toUpperCase() });
+      }, t, { trigger, maxLength: MAX_MESSAGE_LENGTH, applyOnly: true });
     });
     updateCompareCount(side);
   }
@@ -1819,7 +1858,13 @@ function initSingleCheck() {
     }
   });
   $("btn-check").addEventListener("click", () => runCheck());
-  $("btn-privacy-review").addEventListener("click", () => {
+  const trigger = $("btn-privacy-review");
+  const review = $("single-privacy-review");
+  trigger.addEventListener("click", () => {
+    if (trigger.getAttribute("aria-expanded") === "true") {
+      clearPrivacyReview(review, { returnFocus: true });
+      return;
+    }
     const message = input.value.trim();
     if (!message) {
       showBanner($("error-banner"), t("error.empty"));
@@ -1831,11 +1876,11 @@ function initSingleCheck() {
       return;
     }
     invalidateSingle();
-    buildPrivacyReview($("single-privacy-review"), message, ({ text, masked }) => {
+    buildPrivacyReview(review, message, ({ text, masked }) => {
       input.value = text;
       updateCharCount();
-      runCheck({ masked });
-    }, t);
+      runCheck({ masked, focusFrom: trigger });
+    }, t, { trigger, maxLength: MAX_MESSAGE_LENGTH });
   });
   $("btn-copy-summary").addEventListener("click", copySummary);
   $("feedback-form").addEventListener("submit", submitFeedback);
@@ -1881,9 +1926,24 @@ function initBatchCheck() {
     }
   });
   $("btn-batch").addEventListener("click", () => runBatch());
-  $("btn-batch-review").addEventListener("click", () => {
+  const trigger = $("btn-batch-review");
+  trigger.addEventListener("click", () => {
+    if (trigger.getAttribute("aria-expanded") === "true") {
+      clearBatchPrivacyReview();
+      trigger.focus();
+      return;
+    }
     invalidateBatch();
-    renderBatchPrivacyReview();
+    const messages = parseBatchInput();
+    const banner = $("batch-error");
+    if (!messages.length) {
+      showBanner(banner, t("batch.error.empty"));
+      input.focus();
+    } else if (messages.length > BATCH_LIMIT) {
+      showBanner(banner, t("batch.error.limit", { n: BATCH_LIMIT }));
+    } else {
+      renderBatchPrivacyReview(messages);
+    }
   });
   $("btn-csv").addEventListener("click", downloadBatchCsv);
   updateBatchCount();
