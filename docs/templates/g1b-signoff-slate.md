@@ -4,6 +4,10 @@
 [g1b-plan-completion-proposal.md](g1b-plan-completion-proposal.md) and
 [owner-decision-sheet.md](owner-decision-sheet.md).
 
+Machine-readable record: [g1b-decisions.json](g1b-decisions.json). Run
+`make g1b-status` for the message-free readiness report; `make check-g1b`
+must pass before the gate closes. Proposed values are not decisions.
+
 Gate **G1b** closes when every row below has an owner decision and a reviewer
 signature, and the accepted values are written into
 [templates/consented-evaluation-plan.json](consented-evaluation-plan.json) and

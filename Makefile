@@ -33,6 +33,9 @@
 #   make upgrade-constraints refresh all tiers to newest allowed versions
 #   make check-api-contract verify the HTTP API contract (schemas, error envelope, UI paths)
 #   make check-program-status verify the program gate index against PROGRAM_18M.md
+#   make g1b-status          report the nine pending G1b decision fields
+#   make check-g1b          refuse until the G1b slate is signed and applied
+#   make apply-g1b          write a completed candidate plan to build/
 
 PYTHON ?= .venv/bin/python
 PIP ?= $(PYTHON) -m pip
@@ -46,10 +49,10 @@ DATASET ?= ph-spam-marketing-sms
 PREFLIGHT_OUTPUT ?= data/donations/pilot-preflight.json
 PREFLIGHT_CONTACT ?= pilot-preflight@example.test
 
-.PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift constraints check-constraints upgrade-constraints train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback check-api-contract program-status check-program-status
+.PHONY: help install dev-install package-install redis-install test lint format typecheck doctor check-headlines check-docs check-model-card check-docs-drift constraints check-constraints upgrade-constraints train evaluate datasets eval split-consented rehearse-consented export-donations pilot-preflight benchmark benchmark-perf demo serve macos-install macos-status macos-stop macos-restart macos-uninstall docker-build docker-run clean feedback-summary triage-feedback check-api-contract program-status check-program-status g1b-status check-g1b apply-g1b
 
 help:
-	@sed -n '1,37p' Makefile
+	@sed -n '1,40p' Makefile
 install:
 	$(PIP) install -r requirements.txt
 
@@ -105,6 +108,15 @@ check-api-contract:
 
 check-program-status:
 	$(PYTHON) scripts/check_program_status.py
+
+g1b-status:
+	$(PYTHON) scripts/check_g1b_decisions.py
+
+check-g1b:
+	$(PYTHON) scripts/check_g1b_decisions.py --require-complete
+
+apply-g1b:
+	$(PYTHON) scripts/check_g1b_decisions.py --apply build/g1b-completed-plan.json
 
 program-status: check-program-status
 

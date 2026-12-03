@@ -11,9 +11,18 @@
       "signer": "Agent + owner",
       "last_reviewed": "2026-12-03",
       "evidence": [
-        {"path": "docs/benchmarks/g0-readiness-20261201.md", "date": "2026-12-01"},
-        {"path": "docs/benchmarks/g0-matrix-reproduction-20261201.md", "date": "2026-12-01"},
-        {"path": "docs/benchmarks/repository-parity-20261130.md", "date": "2026-11-30"}
+        {
+          "path": "docs/benchmarks/g0-readiness-20261201.md",
+          "date": "2026-12-01"
+        },
+        {
+          "path": "docs/benchmarks/g0-matrix-reproduction-20261201.md",
+          "date": "2026-12-01"
+        },
+        {
+          "path": "docs/benchmarks/repository-parity-20261130.md",
+          "date": "2026-11-30"
+        }
       ],
       "blocker": null,
       "next_action": null
@@ -26,8 +35,14 @@
       "signer": "Qualified privacy/legal reviewer",
       "last_reviewed": "2026-12-03",
       "evidence": [
-        {"path": "docs/OWNER_DECISIONS.md", "date": "2026-12-03"},
-        {"path": "docs/templates/countersign-packet.md", "date": "2026-12-03"}
+        {
+          "path": "docs/OWNER_DECISIONS.md",
+          "date": "2026-12-03"
+        },
+        {
+          "path": "docs/templates/countersign-packet.md",
+          "date": "2026-12-03"
+        }
       ],
       "blocker": "D1/D3 countersign requires the qualified reviewer; O1 is open.",
       "next_action": null
@@ -40,8 +55,18 @@
       "signer": "Owner + reviewer",
       "last_reviewed": "2026-12-03",
       "evidence": [
-        {"path": "docs/templates/g1b-signoff-slate.md", "date": "2026-12-01"},
-        {"path": "docs/templates/g1b-plan-completion-proposal.md", "date": "2026-12-01"}
+        {
+          "path": "docs/templates/g1b-signoff-slate.md",
+          "date": "2026-12-01"
+        },
+        {
+          "path": "docs/templates/g1b-plan-completion-proposal.md",
+          "date": "2026-12-01"
+        },
+        {
+          "path": "docs/templates/g1b-decisions.json",
+          "date": "2026-12-03"
+        }
       ],
       "blocker": null,
       "next_action": "The reviewer decides the nine G1b fields; the owner applies the accepted values."
@@ -54,9 +79,18 @@
       "signer": "Owner",
       "last_reviewed": "2026-12-03",
       "evidence": [
-        {"path": "docs/PROGRAM_18M.md", "date": "2026-12-03"},
-        {"path": "docs/templates/owner-gate-dossier.md", "date": "2026-12-03"},
-        {"path": "docs/templates/pilot-recruitment-draft.md", "date": "2026-12-03"}
+        {
+          "path": "docs/PROGRAM_18M.md",
+          "date": "2026-12-03"
+        },
+        {
+          "path": "docs/templates/owner-gate-dossier.md",
+          "date": "2026-12-03"
+        },
+        {
+          "path": "docs/templates/pilot-recruitment-draft.md",
+          "date": "2026-12-03"
+        }
       ],
       "blocker": "Recruitment kit not approved; labeling reviewer not onboarded; steward, labelers, adjudicator and custodian unnamed.",
       "next_action": null
@@ -68,7 +102,12 @@
       "target": "2027-05-31",
       "signer": "Steward + owner",
       "last_reviewed": "2026-12-03",
-      "evidence": [{"path": "docs/PROGRAM_18M.md", "date": "2026-12-03"}],
+      "evidence": [
+        {
+          "path": "docs/PROGRAM_18M.md",
+          "date": "2026-12-03"
+        }
+      ],
       "blocker": "Zero consented rows; blocked behind G1/G1b.",
       "next_action": null
     },
@@ -79,7 +118,12 @@
       "target": "2027-08-31",
       "signer": "Owner + reviewer + custodian",
       "last_reviewed": "2026-12-03",
-      "evidence": [{"path": "docs/PROGRAM_18M.md", "date": "2026-12-03"}],
+      "evidence": [
+        {
+          "path": "docs/PROGRAM_18M.md",
+          "date": "2026-12-03"
+        }
+      ],
       "blocker": "No registered plan, hashes or custodian; blocked behind G3.",
       "next_action": null
     },
@@ -90,7 +134,12 @@
       "target": "2027-11-30",
       "signer": "Custodian",
       "last_reviewed": "2026-12-03",
-      "evidence": [{"path": "docs/PROGRAM_18M.md", "date": "2026-12-03"}],
+      "evidence": [
+        {
+          "path": "docs/PROGRAM_18M.md",
+          "date": "2026-12-03"
+        }
+      ],
       "blocker": "Blocked behind G4; the one-shot marker is unspent.",
       "next_action": null
     },
@@ -101,7 +150,12 @@
       "target": "2027-12-15",
       "signer": "Owner",
       "last_reviewed": "2026-12-03",
-      "evidence": [{"path": "docs/PROGRAM_18M.md", "date": "2026-12-03"}],
+      "evidence": [
+        {
+          "path": "docs/PROGRAM_18M.md",
+          "date": "2026-12-03"
+        }
+      ],
       "blocker": "Blocked behind G5.",
       "next_action": null
     },
@@ -113,8 +167,14 @@
       "signer": "Owner",
       "last_reviewed": "2026-12-03",
       "evidence": [
-        {"path": "docs/OWNER_DECISIONS.md", "date": "2026-12-03"},
-        {"path": "docs/PROGRAM_18M.md", "date": "2026-12-03"}
+        {
+          "path": "docs/OWNER_DECISIONS.md",
+          "date": "2026-12-03"
+        },
+        {
+          "path": "docs/PROGRAM_18M.md",
+          "date": "2026-12-03"
+        }
       ],
       "blocker": null,
       "next_action": "D5 review is scheduled for 2027-11-28; local-only stands."
