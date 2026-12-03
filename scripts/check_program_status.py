@@ -120,7 +120,8 @@ def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
                 if not _is_iso_date(date_value):
                     findings.append(f"evidence_invalid_date: {gate_id}")
                 resolved = (repo_root / path_value).resolve()
-                if not path_value.startswith("docs/"):
+                docs_root = (repo_root / "docs").resolve()
+                if not path_value.startswith("docs/") or not resolved.is_relative_to(docs_root):
                     findings.append(f"evidence_unsafe_path: {path_value} ({gate_id})")
                 elif not resolved.is_file():
                     findings.append(f"evidence_missing: {path_value} ({gate_id})")

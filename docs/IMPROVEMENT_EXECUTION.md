@@ -557,12 +557,14 @@ message-free report. The report is indexed at
 `docs/benchmarks/backup-recovery-drill-20261203.md`. No real store, message,
 identifier, model, or participant data was used.
 
-Verification: pytest 1681 passed, 66 skipped (branch rebased onto origin/main after #103/#105 merged); ruff check and format clean on all
-246 files; mypy clean on 54 source files; `make check-program-status` exit 0;
-`make g1b-status` exit 0 with 9 pending; `make check-g1b` exit 1 (expected
-unsigned state, deliberately not a CI gate); `make rehearse-backup` exit 0 with a
-message-free JSON report; `make check-api-contract` and `make check-docs-drift`
-exit 0; `npm run test:modules` passes. No
+Verification: pytest 1685 passed, 66 skipped at 94.93% coverage (above the
+92% floor; branch rebased onto origin/main after #103/#105 merged); ruff
+check and format clean on all 246 files; mypy clean on 54 source files;
+`make check-program-status` exit 0; `make g1b-status` exit 0 with 9 pending;
+`make check-g1b` exit 1 (expected unsigned state, deliberately not a CI
+gate); `make rehearse-backup` exit 0 with a message-free JSON report;
+`make check-api-contract` and `make check-docs-drift` exit 0;
+`npm run test:modules` passes. No
 gate status, countersign, model artifact, dataset, API contract, threshold,
 dependency, release, or deployment changed.
  (docs: record the program gate readiness slice)

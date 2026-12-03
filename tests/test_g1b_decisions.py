@@ -257,3 +257,64 @@ def test_status_never_prints_rationale_text() -> None:
     rendered = format_status(decisions, _template())
     assert "Two hundred" not in rendered
     assert "minimum_valid_cluster_fraction" in rendered
+
+
+def test_apply_refuses_to_overwrite_the_source_template(tmp_path: Path) -> None:
+    template_path = tmp_path / "plan.json"
+    template_path.write_text(json.dumps(_template()), encoding="utf-8")
+    before = template_path.read_bytes()
+    decisions = _decisions()
+    for decision in decisions["decisions"]:
+        decision["decision"] = "accept"
+    decisions["owner"] = {"name": "Owner", "date": "2026-12-03"}
+    decisions["reviewer"] = {"name": "Reviewer", "date": "2026-12-03"}
+    assert (
+        main(
+            [
+                "--decisions",
+                str(_write(tmp_path / "decisions.json", decisions)),
+                "--template",
+                str(template_path),
+                "--apply",
+                str(template_path),
+            ]
+        )
+        == 2
+    )
+    assert template_path.read_bytes() == before
+
+
+def test_template_prefilled_without_decision_is_a_finding(tmp_path: Path) -> None:
+    decisions = _decisions()
+    template = _template()
+    template["minimum_valid_cluster_fraction"] = 0.8
+    findings = validate_decisions(decisions, template)
+    assert any(
+        item.startswith("template_prefilled_without_decision: minimum_valid_cluster_fraction") for item in findings
+    )
+
+
+def test_declined_complete_record_passes_require_complete(tmp_path: Path, capsys) -> None:
+    decisions = _decisions()
+    for index, decision in enumerate(decisions["decisions"]):
+        if index == 0:
+            decision["decision"] = "decline"
+            decision["reason"] = "No bound on this dimension for this gate."
+        else:
+            decision["decision"] = "accept"
+    decisions["owner"] = {"name": "Owner", "date": "2026-12-03"}
+    decisions["reviewer"] = {"name": "Reviewer", "date": "2026-12-03"}
+    applied = apply_decisions(_template(), decisions)
+    assert (
+        main(
+            [
+                "--decisions",
+                str(_write(tmp_path / "decisions.json", decisions)),
+                "--template",
+                str(_write(tmp_path / "template.json", applied)),
+                "--require-complete",
+            ]
+        )
+        == 0
+    )
+    assert "decline_requires_evaluator_check" in capsys.readouterr().err

@@ -159,3 +159,12 @@ def test_main_exits_1_on_finding_and_prints_to_stderr(tmp_path: Path, capsys) ->
     assert "program-status:" in captured.err
     assert "gate_status_mismatch" in captured.err
     assert captured.out == ""
+
+
+def test_evidence_path_cannot_escape_docs_via_traversal(tmp_path: Path) -> None:
+    manifest = _manifest(tmp_path)
+    private = tmp_path / "data" / "private.csv"
+    private.parent.mkdir(parents=True, exist_ok=True)
+    private.write_text("private\n", encoding="utf-8")
+    manifest["gates"][0]["evidence"] = [{"path": "docs/../data/private.csv", "date": "2026-12-03"}]
+    assert "evidence_unsafe_path: docs/../data/private.csv (G0)" in validate_manifest(manifest, tmp_path)

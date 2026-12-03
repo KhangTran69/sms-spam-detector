@@ -87,6 +87,24 @@ def _value_valid(field: str, value: Any) -> tuple[bool, str]:
     return False, "unknown_field"
 
 
+def _template_field_empty(field: str, value: Any) -> bool:
+    """A field is empty while a decision is pending."""
+    if value is None or value == "":
+        return True
+    if isinstance(value, list) and field == "subgroup_error_gates":
+        return all(
+            isinstance(row, dict)
+            and row.get("code") == ""
+            and row.get("minimum_groups") is None
+            and row.get("maximum_upper_bound") is None
+            and row.get("maximum_interval_width") is None
+            for row in value
+        )
+    if isinstance(value, dict) and field.startswith("annotation_quality_gates."):
+        return value.get("minimum_pairs") is None and value.get("rationale") == ""
+    return False
+
+
 def _lookup_template(template: dict[str, Any], dotted: str) -> Any:
     """Read a dotted path from the template (e.g. minimum_cluster_lower_bound.precision)."""
     current: Any = template
@@ -137,6 +155,10 @@ def validate_decisions(
         field = decision.get("field")
         if field not in FIELDS:
             continue
+        if decision.get("decision") is None:
+            template_value = _lookup_template(template, field)
+            if not _template_field_empty(field, template_value):
+                findings.append(f"template_prefilled_without_decision: {field}")
         proposed = decision.get("proposed")
         decision_state = decision.get("decision")
         value = decision.get("value")
@@ -171,8 +193,6 @@ def validate_decisions(
                 findings.append(f"decline_with_value: {field}")
             if not isinstance(reason, str) or not reason.strip():
                 findings.append(f"decline_without_reason: {field}")
-            else:
-                findings.append(f"decline_requires_evaluator_check: {field}")
 
     if require_complete:
         for decision in decisions.get("decisions", []):
@@ -265,18 +285,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply:
         if any(decision.get("decision") is None for decision in decisions.get("decisions", [])):
             findings.append("apply_refused: pending decisions remain")
+        output_path = Path(args.apply).resolve()
+        template_path_resolved = Path(args.template).resolve()
+        if output_path == template_path_resolved or output_path.is_relative_to((ROOT / "docs" / "templates").resolve()):
+            findings.append("apply_refused_unsafe_path: refuses to write the source template")
         if not findings:
             applied = apply_decisions(template, decisions)
-            output_path = Path(args.apply)
             output_path.write_text(json.dumps(applied, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             print(str(output_path))
             return 0
         for finding in findings:
             print(f"{_FINDING_PREFIX} {finding}", file=sys.stderr)
-        return 1
+        return 2 if any("unsafe" in f for f in findings) else 1
 
     for finding in findings:
         print(f"{_FINDING_PREFIX} {finding}", file=sys.stderr)
+    warnings = [
+        f"decline_requires_evaluator_check: {decision.get('field')}"
+        for decision in decisions.get("decisions", [])
+        if decision.get("decision") == "decline"
+    ]
+    for warning in warnings:
+        print(f"{_FINDING_PREFIX} {warning}", file=sys.stderr)
     if not findings:
         print(format_status(decisions, template))
     return 1 if findings else 0
