@@ -859,9 +859,9 @@ def test_program_status_guard_is_wired_into_make_and_ci() -> None:
     ci = _text(".github/workflows/ci.yml")
     assert "python scripts/check_program_status.py" in ci
     manifest = json.loads(_text("docs/program-status.json"))
-    assert [gate["id"] for gate in manifest["gates"]] == [
-        "G0", "G1", "G1b", "G2", "G3", "G4", "G5", "G6", "G7"
-    ]
+    assert [gate["id"] for gate in manifest["gates"]] == ["G0", "G1", "G1b", "G2", "G3", "G4", "G5", "G6", "G7"]
+
+
 def test_g1b_decision_guard_is_wired_into_make_and_ci() -> None:
     """The G1b decision guard must stay reachable and advisory.
     Renaming a target, dropping the CI step, or turning the completion

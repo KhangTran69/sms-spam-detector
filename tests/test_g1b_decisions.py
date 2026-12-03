@@ -39,12 +39,54 @@ PROPOSED_ANNOTATIONS = {
 }
 
 PROPOSED_SUBGROUPS = [
-    {"dimension": "language", "code": "en", "metric": "false_negative_rate", "minimum_groups": 4, "maximum_upper_bound": 0.2, "maximum_interval_width": 0.15},
-    {"dimension": "language", "code": "tl", "metric": "false_negative_rate", "minimum_groups": 4, "maximum_upper_bound": 0.2, "maximum_interval_width": 0.15},
-    {"dimension": "language", "code": "tl-en", "metric": "false_negative_rate", "minimum_groups": 4, "maximum_upper_bound": 0.2, "maximum_interval_width": 0.15},
-    {"dimension": "category", "code": "otp", "metric": "false_positive_rate", "minimum_groups": 4, "maximum_upper_bound": 0.08, "maximum_interval_width": 0.1},
-    {"dimension": "category", "code": "bank_alert", "metric": "false_positive_rate", "minimum_groups": 4, "maximum_upper_bound": 0.08, "maximum_interval_width": 0.1},
-    {"dimension": "category", "code": "delivery", "metric": "false_positive_rate", "minimum_groups": 4, "maximum_upper_bound": 0.08, "maximum_interval_width": 0.1},
+    {
+        "dimension": "language",
+        "code": "en",
+        "metric": "false_negative_rate",
+        "minimum_groups": 4,
+        "maximum_upper_bound": 0.2,
+        "maximum_interval_width": 0.15,
+    },
+    {
+        "dimension": "language",
+        "code": "tl",
+        "metric": "false_negative_rate",
+        "minimum_groups": 4,
+        "maximum_upper_bound": 0.2,
+        "maximum_interval_width": 0.15,
+    },
+    {
+        "dimension": "language",
+        "code": "tl-en",
+        "metric": "false_negative_rate",
+        "minimum_groups": 4,
+        "maximum_upper_bound": 0.2,
+        "maximum_interval_width": 0.15,
+    },
+    {
+        "dimension": "category",
+        "code": "otp",
+        "metric": "false_positive_rate",
+        "minimum_groups": 4,
+        "maximum_upper_bound": 0.08,
+        "maximum_interval_width": 0.1,
+    },
+    {
+        "dimension": "category",
+        "code": "bank_alert",
+        "metric": "false_positive_rate",
+        "minimum_groups": 4,
+        "maximum_upper_bound": 0.08,
+        "maximum_interval_width": 0.1,
+    },
+    {
+        "dimension": "category",
+        "code": "delivery",
+        "metric": "false_positive_rate",
+        "minimum_groups": 4,
+        "maximum_upper_bound": 0.08,
+        "maximum_interval_width": 0.1,
+    },
 ]
 
 PROPOSED = {
@@ -69,12 +111,31 @@ def _template() -> dict:
         "minimum_cluster_lower_bound": {"precision": None, "recall": None, "f1": None},
         "maximum_cluster_upper_bound": {"false_positive_rate": None, "false_negative_rate": None},
         "subgroup_error_gates": [
-            {"dimension": "language", "code": "", "metric": "false_negative_rate", "minimum_groups": None, "maximum_upper_bound": None, "maximum_interval_width": None},
-            {"dimension": "category", "code": "", "metric": "false_positive_rate", "minimum_groups": None, "maximum_upper_bound": None, "maximum_interval_width": None},
+            {
+                "dimension": "language",
+                "code": "",
+                "metric": "false_negative_rate",
+                "minimum_groups": None,
+                "maximum_upper_bound": None,
+                "maximum_interval_width": None,
+            },
+            {
+                "dimension": "category",
+                "code": "",
+                "metric": "false_positive_rate",
+                "minimum_groups": None,
+                "maximum_upper_bound": None,
+                "maximum_interval_width": None,
+            },
         ],
         "annotation_quality_gates": {
             "spam_label": {"minimum_pairs": None, "minimum_agreement": None, "minimum_kappa": None, "rationale": ""},
-            "scam_assessment": {"minimum_pairs": None, "minimum_agreement": None, "minimum_kappa": None, "rationale": ""},
+            "scam_assessment": {
+                "minimum_pairs": None,
+                "minimum_agreement": None,
+                "minimum_kappa": None,
+                "rationale": "",
+            },
         },
     }
 
@@ -98,10 +159,16 @@ def _decisions() -> dict:
 def test_pending_real_record_is_valid_but_not_complete() -> None:
     root = Path(__file__).resolve().parents[1]
     assert main(["--decisions", str(root / "docs/templates/g1b-decisions.json")]) == 0
-    assert main([
-        "--decisions", str(root / "docs/templates/g1b-decisions.json"),
-        "--require-complete",
-    ]) == 1
+    assert (
+        main(
+            [
+                "--decisions",
+                str(root / "docs/templates/g1b-decisions.json"),
+                "--require-complete",
+            ]
+        )
+        == 1
+    )
 
 
 def test_complete_record_requires_applied_template(tmp_path: Path) -> None:
@@ -168,11 +235,19 @@ def test_apply_never_modifies_the_source_template(tmp_path: Path) -> None:
     decisions["owner"] = {"name": "Owner", "date": "2026-12-03"}
     decisions["reviewer"] = {"name": "Reviewer", "date": "2026-12-03"}
     output = tmp_path / "candidate.json"
-    assert main([
-        "--decisions", str(_write(tmp_path / "decisions.json", decisions)),
-        "--template", str(template_path),
-        "--apply", str(output),
-    ]) == 0
+    assert (
+        main(
+            [
+                "--decisions",
+                str(_write(tmp_path / "decisions.json", decisions)),
+                "--template",
+                str(template_path),
+                "--apply",
+                str(output),
+            ]
+        )
+        == 0
+    )
     assert template_path.read_bytes() == before
     assert json.loads(output.read_text(encoding="utf-8"))["minimum_valid_cluster_fraction"] == 0.8
 

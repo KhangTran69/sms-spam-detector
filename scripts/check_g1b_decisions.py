@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # pragma: no cover - guard against odd cwd
     sys.path.insert(0, str(ROOT))
 
-from src.public_evaluation import _valid_annotation_gates, _valid_subgroup_gates
+from src.public_evaluation import _valid_annotation_gates, _valid_subgroup_gates  # noqa: E402
 
 FIELDS = [
     "minimum_valid_cluster_fraction",
@@ -120,14 +120,11 @@ def validate_decisions(
         if extra:
             findings.append(f"unknown_field: {','.join(extra)}")
 
-    decided_any = any(
-        decision.get("decision") is not None for decision in decisions.get("decisions", [])
-    )
+    decided_any = any(decision.get("decision") is not None for decision in decisions.get("decisions", []))
     owner = decisions.get("owner", {})
     reviewer = decisions.get("reviewer", {})
-    if decided_any:
-        if not isinstance(owner, dict) or not owner.get("name") or not owner.get("date"):
-            findings.append("owner_unsigned: decisions exist without an owner signature")
+    if decided_any and (not isinstance(owner, dict) or not owner.get("name") or not owner.get("date")):
+        findings.append("owner_unsigned: decisions exist without an owner signature")
     for identity, label in ((owner, "owner"), (reviewer, "reviewer")):
         if not isinstance(identity, dict):
             continue
@@ -228,9 +225,7 @@ def apply_decisions(template: dict[str, Any], decisions: dict[str, Any]) -> dict
 
 def format_status(decisions: dict[str, Any], template: dict[str, Any]) -> str:
     """Render a message-free readiness summary."""
-    decided = [
-        decision for decision in decisions.get("decisions", []) if decision.get("decision") is not None
-    ]
+    decided = [decision for decision in decisions.get("decisions", []) if decision.get("decision") is not None]
     pending = [
         decision.get("field", "<missing>")
         for decision in decisions.get("decisions", [])

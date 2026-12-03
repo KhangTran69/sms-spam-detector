@@ -56,9 +56,7 @@ def validate_manifest(manifest: dict[str, Any], repo_root: Path) -> list[str]:
 
     ids = [gate.get("id") for gate in gates if isinstance(gate, dict)]
     if ids != GATES:
-        findings.append(
-            f"gate_set_mismatch: manifest={ids!r} expected={GATES!r}"
-        )
+        findings.append(f"gate_set_mismatch: manifest={ids!r} expected={GATES!r}")
     seen: set[str] = set()
     for gate in gates:
         if not isinstance(gate, dict):
@@ -168,9 +166,7 @@ def compare_with_program(manifest: dict[str, Any], program_text: str) -> list[st
         manifest_status = manifest_statuses[gate_id]
         program_status = program_statuses[gate_id]
         if manifest_status != program_status:
-            findings.append(
-                f"gate_status_mismatch: {gate_id} manifest={manifest_status} program={program_status}"
-            )
+            findings.append(f"gate_status_mismatch: {gate_id} manifest={manifest_status} program={program_status}")
     return findings
 
 

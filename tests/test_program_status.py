@@ -42,9 +42,7 @@ def _manifest(repo: Path, **overrides: object) -> dict:
 
 
 def _program(statuses: dict[str, str]) -> str:
-    rows = "\n".join(
-        f"| {gate} - Fixture | **{statuses[gate]}** | fixture |" for gate in GATES
-    )
+    rows = "\n".join(f"| {gate} - Fixture | **{statuses[gate]}** | fixture |" for gate in GATES)
     return f"### Gate status\n\n| Gate | Status | Evidence or blocker |\n|---|---|---|\n{rows}\n"
 
 
@@ -110,7 +108,9 @@ def test_real_repo_manifest_passes() -> None:
     assert [gate["id"] for gate in manifest["gates"]] == GATES
 
 
-@pytest.mark.parametrize("prefix", ["duplicate_gate_id:", "unknown_status:", "invalid_target_date:", "invalid_review_date:", "empty_signer:"])
+@pytest.mark.parametrize(
+    "prefix", ["duplicate_gate_id:", "unknown_status:", "invalid_target_date:", "invalid_review_date:", "empty_signer:"]
+)
 def test_manifest_parametrized_invariants(tmp_path: Path, prefix: str) -> None:
     manifest = _manifest(tmp_path)
     if prefix == "duplicate_gate_id:":
@@ -128,8 +128,15 @@ def test_manifest_parametrized_invariants(tmp_path: Path, prefix: str) -> None:
 
 
 def test_parse_program_gate_statuses_rejects_empty_and_duplicate_rows() -> None:
-    assert parse_program_gate_statuses("### Gate status\n\n| Gate | Status | Evidence or blocker |\n|---|---|---|\n") == {}
-    assert parse_program_gate_statuses("### Gate status\n\n| Gate | Status | Evidence or blocker |\n|---|---|---|\n| G0 - A | **met** | x |\n| G0 - B | **open** | x |\n") == {}
+    assert (
+        parse_program_gate_statuses("### Gate status\n\n| Gate | Status | Evidence or blocker |\n|---|---|---|\n") == {}
+    )
+    assert (
+        parse_program_gate_statuses(
+            "### Gate status\n\n| Gate | Status | Evidence or blocker |\n|---|---|---|\n| G0 - A | **met** | x |\n| G0 - B | **open** | x |\n"
+        )
+        == {}
+    )
 
 
 def test_parse_normalizes_status_variants() -> None:
@@ -144,7 +151,9 @@ def test_main_exits_1_on_finding_and_prints_to_stderr(tmp_path: Path, capsys) ->
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     program = _program({gate: "met" if gate == "G0" else "blocked" for gate in GATES})
     program_path = tmp_path / "program.md"
-    program_path.write_text(program.replace("| G1 - Fixture | **blocked**", "| G1 - Fixture | **open**"), encoding="utf-8")
+    program_path.write_text(
+        program.replace("| G1 - Fixture | **blocked**", "| G1 - Fixture | **open**"), encoding="utf-8"
+    )
     assert main(["--manifest", str(manifest_path), "--program", str(program_path)]) == 1
     captured = capsys.readouterr()
     assert "program-status:" in captured.err
