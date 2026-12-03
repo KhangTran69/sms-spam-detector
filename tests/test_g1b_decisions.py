@@ -387,3 +387,33 @@ def test_invalid_decision_record_is_refused_without_traceback(tmp_path, capsys, 
     path.write_text(raw)
     assert main(["--decisions", str(path), "--template", str(_write(tmp_path / "template.json", _template()))]) == 1
     assert str(path) not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("schema_version", 1),
+        ("registered_at", "2026-12-03T00:00:00Z"),
+        ("test_split_sealed", True),
+        ("campaign_overlap_checked", True),
+        ("test_membership_sha256", "a" * 64),
+        ("decision_threshold", 0.5),
+    ],
+)
+def test_apply_refuses_to_clone_registered_plan(tmp_path, field, value):
+    decisions = _decisions()
+    for row in decisions["decisions"]:
+        row["decision"] = "accept"
+    decisions["owner"] = {"name": "Fictional owner", "date": "2026-12-03"}
+    decisions["reviewer"] = {"name": "Fictional reviewer", "date": "2026-12-03"}
+    template = _template()
+    template[field] = value
+    source = _write(tmp_path / "plan.json", template)
+    original = source.read_bytes()
+    output = tmp_path / "candidate.json"
+    assert main([
+        "--decisions", str(_write(tmp_path / "decisions.json", decisions)),
+        "--template", str(source), "--apply", str(output),
+    ]) == 1
+    assert not output.exists()
+    assert source.read_bytes() == original

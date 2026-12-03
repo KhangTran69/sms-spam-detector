@@ -333,6 +333,28 @@ def main(argv: list[str] | None = None) -> int:
     findings.extend(validate_decisions(decisions, template, require_complete=args.require_complete and not args.apply))
 
     if args.apply and not findings:
+        # Do not edit or clone an already registered or sealed evaluation plan.
+        if (
+            type(template.get("schema_version")) is not int
+            or template["schema_version"] != 2
+            or template.get("registered_at") is not None
+            or template.get("test_split_sealed", False) is not False
+            or template.get("campaign_overlap_checked", False) is not False
+            or any(
+                template.get(key)
+                for key in (
+                    "dataset_sha256",
+                    "training_dataset_sha256",
+                    "training_membership_sha256",
+                    "test_membership_sha256",
+                    "model_sha256",
+                    "model_version",
+                )
+            )
+            or template.get("decision_threshold") is not None
+        ):
+            print(f"{_FINDING_PREFIX} apply_refused_registered_or_invalid_template", file=sys.stderr)
+            return 1
         # A candidate output is not a signed registration. Require the completed
         # record and the same numerical draft rules as the sealed evaluator.
         try:
@@ -367,6 +389,8 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError, RuntimeError):
                 findings.append("apply_refused_output_unavailable")
     elif args.require_complete and not findings:
+        if type(template.get("schema_version")) is not int or template["schema_version"] != 2:
+            findings.append("invalid_template_schema")
         findings.extend(draft_rule_blockers(template))
 
     for finding in findings:

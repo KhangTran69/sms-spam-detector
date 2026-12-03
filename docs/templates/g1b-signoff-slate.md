@@ -137,3 +137,9 @@ PRIVATE_DRAFT --apply NEW_PRIVATE_PLAN` with a new file outside the repository
 in an existing private directory. It refuses existing outputs and symbolic
 links; it never replaces the source template. This only prepares a candidate
 draft, not a registered plan or permission to open an evaluation.
+
+The equivalent Make target is `make apply-g1b DECISIONS=PRIVATE_RECORD
+TEMPLATE=PRIVATE_DRAFT OUTPUT=NEW_PRIVATE_PLAN`. Inputs must be an unregistered
+and unbound draft; the export refuses an already registered plan, a seal or
+artifact/dataset membership binding. Use the separate registration workflow
+only after approval, development evidence and independent custody.
