@@ -118,7 +118,11 @@ def _template() -> dict:
         "minimum_campaign_groups": 12,
         "minimum_coverage": {"language": {"en": 100}, "category": {"otp": 150}},
         "maximum_cluster_interval_width": {
-            "precision": 0.1, "recall": 0.15, "f1": 0.12, "false_positive_rate": 0.1, "false_negative_rate": 0.15
+            "precision": 0.1,
+            "recall": 0.15,
+            "f1": 0.12,
+            "false_positive_rate": 0.1,
+            "false_negative_rate": 0.15,
         },
         "minimum_valid_cluster_fraction": None,
         "minimum_cluster_lower_bound": {"precision": None, "recall": None, "f1": None},
@@ -333,7 +337,9 @@ def test_declined_record_cannot_close_required_evaluator_rule(tmp_path: Path, ca
     assert "decline_requires_evaluator_check" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("fault", ["unsigned", "same_signer", "invalid_date", "missing_proposal", "declined", "missing_rationale"])
+@pytest.mark.parametrize(
+    "fault", ["unsigned", "same_signer", "invalid_date", "missing_proposal", "declined", "missing_rationale"]
+)
 def test_apply_refuses_unapproved_or_invalid_draft(tmp_path, fault):
     decisions = _decisions()
     for row in decisions["decisions"]:
@@ -354,8 +360,19 @@ def test_apply_refuses_unapproved_or_invalid_draft(tmp_path, fault):
     else:
         template["coverage_rationale"] = ""
     output = tmp_path / "candidate.json"
-    assert main(["--decisions", str(_write(tmp_path / "decisions.json", decisions)),
-                 "--template", str(_write(tmp_path / "template.json", template)), "--apply", str(output)]) != 0
+    assert (
+        main(
+            [
+                "--decisions",
+                str(_write(tmp_path / "decisions.json", decisions)),
+                "--template",
+                str(_write(tmp_path / "template.json", template)),
+                "--apply",
+                str(output),
+            ]
+        )
+        != 0
+    )
     assert not output.exists()
 
 
@@ -366,8 +383,14 @@ def test_apply_uses_private_exclusive_output(tmp_path):
     decisions["owner"] = {"name": "Fictional owner", "date": "2026-12-03"}
     decisions["reviewer"] = {"name": "Fictional reviewer", "date": "2026-12-03"}
     output = tmp_path / "candidate.json"
-    args = ["--decisions", str(_write(tmp_path / "decisions.json", decisions)),
-            "--template", str(_write(tmp_path / "template.json", _template())), "--apply", str(output)]
+    args = [
+        "--decisions",
+        str(_write(tmp_path / "decisions.json", decisions)),
+        "--template",
+        str(_write(tmp_path / "template.json", _template())),
+        "--apply",
+        str(output),
+    ]
     assert main(args) == 0
     assert output.stat().st_mode & 0o077 == 0
     before = output.read_bytes()
@@ -381,7 +404,9 @@ def test_apply_uses_private_exclusive_output(tmp_path):
     assert target.read_text() == "fictional protected record"
 
 
-@pytest.mark.parametrize("raw", ["[]", '{"decisions": [], "decisions": []}', '{"decisions": null}', '{"decisions": [1]}'])
+@pytest.mark.parametrize(
+    "raw", ["[]", '{"decisions": [], "decisions": []}', '{"decisions": null}', '{"decisions": [1]}']
+)
 def test_invalid_decision_record_is_refused_without_traceback(tmp_path, capsys, raw):
     path = tmp_path / "fictional-private-decision.json"
     path.write_text(raw)
@@ -411,9 +436,18 @@ def test_apply_refuses_to_clone_registered_plan(tmp_path, field, value):
     source = _write(tmp_path / "plan.json", template)
     original = source.read_bytes()
     output = tmp_path / "candidate.json"
-    assert main([
-        "--decisions", str(_write(tmp_path / "decisions.json", decisions)),
-        "--template", str(source), "--apply", str(output),
-    ]) == 1
+    assert (
+        main(
+            [
+                "--decisions",
+                str(_write(tmp_path / "decisions.json", decisions)),
+                "--template",
+                str(source),
+                "--apply",
+                str(output),
+            ]
+        )
+        == 1
+    )
     assert not output.exists()
     assert source.read_bytes() == original
