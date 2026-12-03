@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import sqlite3
+import sys
 import tempfile
 import time
 from contextlib import closing
@@ -25,6 +27,8 @@ from src.consented_data import RATIFIED_NOTICE
 from src.donation_backup import create_private_backup
 from src.donation_restore import restore_private_backup
 from src.review_reconciliation import donation_record_digest
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def rehearse() -> dict[str, object]:
@@ -65,6 +69,23 @@ def rehearse() -> dict[str, object]:
             stale_count = copy.execute("SELECT COUNT(*) FROM donations WHERE withdrawn_at IS NULL").fetchone()[0]
         if stale_count != 2:
             raise RuntimeError("Stale backup fixture did not reproduce the expected risk.")
+        # Capture the pre-withdrawal snapshot fingerprint for the report.
+        pre_withdrawal_backup_sha256 = str(backup_report["snapshot_sha256"])
+        # A second backup taken after the withdrawal must show the withdrawn row
+        # already gone: the current state, not the stale pre-withdrawal state.
+        second_backup = Path(root) / "backup-post-withdrawal.sqlite3"
+        started = time.monotonic()
+        second_report = create_private_backup(source, second_backup, authorized=True)
+        post_withdrawal_backup_seconds = time.monotonic() - started
+        post_withdrawal_backup_sha256 = str(second_report["snapshot_sha256"])
+        if second_report["snapshot_sha256"] != hashlib.sha256(second_backup.read_bytes()).hexdigest():
+            raise RuntimeError("Fixture second backup fingerprint mismatch.")
+        with closing(sqlite3.connect(second_backup.as_uri() + "?mode=ro", uri=True)) as post:
+            post_withdrawal_backup_active_rows = post.execute(
+                "SELECT COUNT(*) FROM donations WHERE withdrawn_at IS NULL"
+            ).fetchone()[0]
+        if post_withdrawal_backup_active_rows != 1:
+            raise RuntimeError("Post-withdrawal backup did not reflect the withdrawal.")
         # In a real recovery the custodian must reconcile against current
         # consent/withdrawal records BEFORE reopening or exporting the store.
         register = Path(root) / "independent-current.json"
@@ -127,6 +148,8 @@ def rehearse() -> dict[str, object]:
             raise RuntimeError("Fixture retention left an active donation.")
 
         backup.unlink()
+        second_backup.unlink()
+        fixture_backups_removed = 2
         removed_backup_restore = Path(root) / "removed-backup-restore.sqlite3"
         try:
             restore_private_backup(backup, register, removed_backup_restore, **approval)
@@ -139,6 +162,13 @@ def rehearse() -> dict[str, object]:
 
         return {
             "purpose": "synthetic_recovery_rehearsal_only",
+            "backup_cycles": 2,
+            "pre_withdrawal_backup_sha256": pre_withdrawal_backup_sha256,
+            "post_withdrawal_backup_sha256": post_withdrawal_backup_sha256,
+            "pre_withdrawal_backup_active_rows": 2,
+            "post_withdrawal_backup_active_rows": post_withdrawal_backup_active_rows,
+            "post_withdrawal_backup_seconds": round(post_withdrawal_backup_seconds, 6),
+            "fixture_backups_removed": fixture_backups_removed,
             "sqlite_integrity_ok": integrity,
             "private_backup_verified": backup_report["integrity_check_passed"],
             "approved_backup_restoration_verified": result["backup_fingerprint_matched"],
@@ -158,10 +188,22 @@ def rehearse() -> dict[str, object]:
         }
 
 
-def main() -> int:
-    print(json.dumps(rehearse(), sort_keys=True))
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the disposable synthetic backup/recovery drill")
+    parser.add_argument("--output", metavar="PATH", help="write the JSON report to PATH instead of stdout")
+    args = parser.parse_args(argv if argv is not None else [])
+
+    report = rehearse()
+    if args.output:
+        output_path = Path(args.output).resolve()
+        if output_path.is_relative_to(ROOT / "data") or output_path.is_relative_to(ROOT / "models"):
+            print(json.dumps({"status": "unsafe_output_path"}), file=sys.stderr)
+            return 2
+        output_path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        return 0
+    print(json.dumps(report, sort_keys=True))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

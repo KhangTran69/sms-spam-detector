@@ -502,6 +502,7 @@ artifact, dataset, API contract, threshold, dependency, release, deployment,
 real backup drill, consent evidence, countersign, collection, or field
 evaluation changed.
 
+
 ## 21. 2026-12-02 — Input-integrity contract coverage
 
 Focused synthetic contracts now cover artifact sidecar, integrity-hash, and
@@ -529,3 +530,41 @@ The full isolated suite passed 1654 tests with 66 skips and 94.93% coverage.
 The enforced 92% floor is unchanged. These are synthetic engineering checks
 only: no real evaluation, participant data, sealed-test opening, model
 promotion, release, deployment, or field-performance claim is established.
+
+## 23. 2026-12-03 — Program gate readiness tooling
+
+The 18-month program now has a machine-checkable gate index rather than only a
+prose table. `docs/program-status.json` records G0-G7, their status, target,
+signer, review date, and evidence paths; `scripts/check_program_status.py`
+requires a `met` gate to cite dated evidence that exists under `docs/`, rejects
+missing/duplicate/unknown gates, and compares the manifest with the gate table
+in `PROGRAM_18M.md`. `make check-program-status` runs it locally and in the
+Python quality CI legs.
+
+The unsigned G1b slate now has a machine-readable companion,
+`docs/templates/g1b-decisions.json`, seeded with the same proposed values and
+no decisions. `scripts/check_g1b_decisions.py` validates every proposal and
+amendment against the evaluator's own rules, reports the nine pending fields,
+and refuses to treat a proposed value as decided. `make g1b-status` is the
+advisory check; `make check-g1b` is the owner/reviewer completion check and is
+deliberately not a CI gate while the slate is unsigned. `--apply` writes only a
+candidate under `build/` and never rewrites the evaluation template.
+
+The disposable recovery rehearsal now runs two backup cycles across a
+withdrawal, records both fixture fingerprints and timings, demonstrates that
+the stale pre-withdrawal snapshot is reconciled before export, and writes a
+message-free report. The report is indexed at
+`docs/benchmarks/backup-recovery-drill-20261203.md`. No real store, message,
+identifier, model, or participant data was used.
+
+Verification: pytest 1685 passed, 66 skipped at 94.93% coverage (above the
+92% floor; branch rebased onto origin/main after #103/#105 merged); ruff
+check and format clean on all 246 files; mypy clean on 54 source files;
+`make check-program-status` exit 0; `make g1b-status` exit 0 with 9 pending;
+`make check-g1b` exit 1 (expected unsigned state, deliberately not a CI
+gate); `make rehearse-backup` exit 0 with a message-free JSON report;
+`make check-api-contract` and `make check-docs-drift` exit 0;
+`npm run test:modules` passes. No
+gate status, countersign, model artifact, dataset, API contract, threshold,
+dependency, release, or deployment changed.
+ (docs: record the program gate readiness slice)

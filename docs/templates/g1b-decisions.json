@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-03",
+  "source_slate": "docs/templates/g1b-signoff-slate.md",
+  "template": "docs/templates/consented-evaluation-plan.json",
+  "owner": {"name": "", "date": null},
+  "reviewer": {"name": "", "date": null},
+  "decisions": [
+    {"field": "minimum_valid_cluster_fraction", "proposed": 0.8, "decision": null, "value": null, "reason": ""},
+    {"field": "minimum_cluster_lower_bound.precision", "proposed": 0.85, "decision": null, "value": null, "reason": ""},
+    {"field": "minimum_cluster_lower_bound.recall", "proposed": 0.8, "decision": null, "value": null, "reason": ""},
+    {"field": "minimum_cluster_lower_bound.f1", "proposed": 0.8, "decision": null, "value": null, "reason": ""},
+    {"field": "maximum_cluster_upper_bound.false_positive_rate", "proposed": 0.08, "decision": null, "value": null, "reason": ""},
+    {"field": "maximum_cluster_upper_bound.false_negative_rate", "proposed": 0.2, "decision": null, "value": null, "reason": ""},
+    {
+      "field": "subgroup_error_gates",
+      "proposed": [
+        {"dimension": "language", "code": "en", "metric": "false_negative_rate", "minimum_groups": 4, "maximum_upper_bound": 0.2, "maximum_interval_width": 0.15},
+        {"dimension": "language", "code": "tl", "metric": "false_negative_rate", "minimum_groups": 4, "maximum_upper_bound": 0.2, "maximum_interval_width": 0.15},
+        {"dimension": "language", "code": "tl-en", "metric": "false_negative_rate", "minimum_groups": 4, "maximum_upper_bound": 0.2, "maximum_interval_width": 0.15},
+        {"dimension": "category", "code": "otp", "metric": "false_positive_rate", "minimum_groups": 4, "maximum_upper_bound": 0.08, "maximum_interval_width": 0.1},
+        {"dimension": "category", "code": "bank_alert", "metric": "false_positive_rate", "minimum_groups": 4, "maximum_upper_bound": 0.08, "maximum_interval_width": 0.1},
+        {"dimension": "category", "code": "delivery", "metric": "false_positive_rate", "minimum_groups": 4, "maximum_upper_bound": 0.08, "maximum_interval_width": 0.1}
+      ],
+      "decision": null,
+      "value": null,
+      "reason": ""
+    },
+    {
+      "field": "annotation_quality_gates.spam_label",
+      "proposed": {"minimum_pairs": 200, "minimum_agreement": 0.9, "minimum_kappa": 0.8, "rationale": "Two hundred double-labeled pairs with 0.90 agreement and 0.80 kappa."},
+      "decision": null,
+      "value": null,
+      "reason": ""
+    },
+    {
+      "field": "annotation_quality_gates.scam_assessment",
+      "proposed": {"minimum_pairs": 200, "minimum_agreement": 0.85, "minimum_kappa": 0.7, "rationale": "Two hundred scam-assessment pairs with 0.85 agreement and 0.70 kappa."},
+      "decision": null,
+      "value": null,
+      "reason": ""
+    }
+  ]
+}
