@@ -191,9 +191,12 @@ def validate_decisions(
             continue
         if (identity.get("name") or identity.get("date")) and not _signature_valid(identity):
             findings.append(f"partial_{label}_block: invalid name or date")
-    if _signature_valid(owner) and _signature_valid(reviewer):
-        if owner["name"].strip().casefold() == reviewer["name"].strip().casefold():
-            findings.append("reviewer_not_independent")
+    if (
+        _signature_valid(owner)
+        and _signature_valid(reviewer)
+        and owner["name"].strip().casefold() == reviewer["name"].strip().casefold()
+    ):
+        findings.append("reviewer_not_independent")
 
     for decision in decisions.get("decisions", []):
         field = decision.get("field")
