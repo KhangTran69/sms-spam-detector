@@ -147,7 +147,16 @@ def test_draft_reports_stable_blockers_for_invalid_rules(tmp_path, capsys):
         (b'{"schema_version":2,"minimum_coverage":{"language":{},"language":{}}}', "evaluation_plan_unavailable"),
         (b" " * (check_evaluation_plan.MAX_PLAN_BYTES + 1), "evaluation_plan_metadata_too_large"),
     ],
-    ids=["absent", "malformed-json", "malformed-encoding", "wrong-schema", "oversize"],
+    ids=[
+        "absent",
+        "malformed-json",
+        "malformed-encoding",
+        "wrong-schema",
+        "noninteger-schema",
+        "duplicate-schema",
+        "duplicate-nested-key",
+        "oversize",
+    ],
 )
 def test_read_failure_does_not_echo_private_path_or_content(tmp_path, capsys, contents, code):
     selected = tmp_path / "fictional-private-plan-marker.json"
