@@ -48,7 +48,7 @@ httpx==0.29.0
     # via philippine-sms-spam-detector (pyproject.toml)
 httpx2==2.17.0
     # via philippine-sms-spam-detector (pyproject.toml)
-hypothesis==6.170.27
+hypothesis==6.179.0
     # via philippine-sms-spam-detector (pyproject.toml)
 idna==3.20
     # via
