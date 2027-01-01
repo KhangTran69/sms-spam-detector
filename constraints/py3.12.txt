@@ -65,7 +65,7 @@ librt==0.17.0
     # via mypy
 matplotlib==3.11.2
     # via philippine-sms-spam-detector (pyproject.toml)
-mypy==2.4.1
+mypy==2.5.0
     # via philippine-sms-spam-detector (pyproject.toml)
 mypy-extensions==1.2.0
     # via
