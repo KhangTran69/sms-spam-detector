@@ -121,7 +121,7 @@ python-dateutil==4.0.0
     # via
     #   matplotlib
     #   pandas
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via uvicorn
 pyyaml==6.0.4
     # via uvicorn
